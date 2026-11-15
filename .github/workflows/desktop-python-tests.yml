@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/full-studio-validation
+      - feature/full-system-validation
   pull_request:
     branches:
       - feature/owner-admin-control-center
