@@ -19,8 +19,10 @@ function label(value:string){return value.replaceAll("_"," ").replaceAll("-"," "
 
 function useInventory<T>(path:string,field:"devices"|"tasks"|"subscriptions"|"events"){
  const [items,setItems]=useState<T[]>([]);const [total,setTotal]=useState(0);const [loading,setLoading]=useState(true);const [error,setError]=useState("");const [reload,setReload]=useState(0);const [offset,setOffset]=useState(0);const pageSize=25;
- const refresh=useCallback(()=>{setLoading(true);setError("");const separator=path.includes("?")?"&":"?";void getData<Inventory<T>>(path+separator+"limit="+pageSize+"&offset="+offset).then(data=>{setItems(data[field]??[]);setTotal(data.total??0);}).catch(e=>setError(e instanceof Error?e.message:"Noma’lum xatolik")).finally(()=>setLoading(false));},[path,field,reload,offset]);
- useEffect(()=>{refresh();},[refresh]);
+ const refresh=useCallback(()=>{setLoading(true);setError("");const separator=path.includes("?")?"&":"?";void getData<Inventory<T>>(path+separator+"limit="+pageSize+"&offset="+offset).then(data=>{setItems(data[field]??[]);setTotal(data.total??0);}).catch(e=>setError(e instanceof Error?e.message:"Noma’lum xatolik")).finally(()=>setLoading(false));},[path,field,offset]);
+ // The effect synchronizes this panel with the remote inventory API.
+ // eslint-disable-next-line react-hooks/set-state-in-effect
+ useEffect(()=>{refresh();},[refresh,reload]);
  return {items,total,loading,error,offset,pageSize,setOffset,retry:()=>setReload(x=>x+1)};
 }
 function StatePill({value}:{value:string}){const good=["ready","online","completed","active","resolved"].includes(value);const warning=["queued","pending","busy","running","in_progress"].includes(value);return <span className={"admin-user-verified "+(good?"yes":warning?"no":"")}>{label(value)}</span>;}
