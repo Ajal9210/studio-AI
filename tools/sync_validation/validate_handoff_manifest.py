@@ -4,8 +4,11 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import xml.etree.ElementTree as ET
 from pathlib import Path, PurePosixPath
 from typing import Any
+from urllib.parse import unquote, urlsplit
+from urllib.request import url2pathname
 
 SCHEMA = "studio-ai-premiere-handoff/1"
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
@@ -28,7 +31,59 @@ def _safe_relative(raw: Any, label: str) -> PurePosixPath:
     return value
 
 
-def validate_manifest(manifest_path: Path, output_root: Path) -> dict[str, int | str]:
+def _normal_path(path: Path) -> str:
+    return str(path.resolve(strict=False)).casefold()
+
+
+def _validate_xml_media_mapping(xml_path: Path, media: list[dict[str, Any]],
+                                source_root: Path) -> int:
+    root = source_root.resolve(strict=True)
+    if not root.is_dir():
+        raise ValueError("Source root must be an existing directory")
+    expected: dict[str, str] = {}
+    for item in media:
+        relative = _safe_relative(item.get("relative_path"), "media relative_path")
+        candidate = (root / Path(*relative.parts)).resolve(strict=False)
+        if not candidate.is_relative_to(root):
+            raise ValueError("Media path escapes the configured source root")
+        key = _normal_path(candidate)
+        if key in expected:
+            raise ValueError("Manifest media paths resolve to duplicate source files")
+        expected[key] = str(relative)
+
+    actual: dict[str, str] = {}
+    try:
+        document = ET.parse(xml_path).getroot()
+    except ET.ParseError as exc:
+        raise ValueError(f"XML parse failed during media identity check: {exc}") from exc
+    for file_node in document.findall(".//file"):
+        raw_uri = file_node.findtext("pathurl")
+        if not raw_uri:
+            continue
+        parsed = urlsplit(raw_uri)
+        if parsed.scheme != "file" or parsed.netloc not in ("", "localhost"):
+            raise ValueError("XML media references must be local file URIs")
+        decoded = url2pathname(unquote(parsed.path))
+        # url2pathname may retain a leading slash before a Windows drive.
+        if len(decoded) >= 4 and decoded[0] in ("/", "\\") and decoded[2:4] == ":\\":
+            decoded = decoded[1:]
+        candidate = Path(decoded).resolve(strict=False)
+        key = _normal_path(candidate)
+        if key in actual:
+            continue
+        actual[key] = raw_uri
+    if set(actual) != set(expected):
+        missing = len(set(expected) - set(actual))
+        unexpected = len(set(actual) - set(expected))
+        raise ValueError(
+            f"XML/manifest media identity mismatch (missing XML refs: {missing}, "
+            f"unlisted XML refs: {unexpected})"
+        )
+    return len(actual)
+
+
+def validate_manifest(manifest_path: Path, output_root: Path,
+                      source_root: Path | None = None) -> dict[str, int | str]:
     manifest = manifest_path.resolve(strict=True)
     root = output_root.resolve(strict=True)
     if not root.is_dir() or not manifest.is_relative_to(root) or not manifest.is_file():
@@ -79,8 +134,10 @@ def validate_manifest(manifest_path: Path, output_root: Path) -> dict[str, int |
             raise ValueError("Media SHA-256 must be a lowercase digest")
         ids.add(media_id)
         paths.add(str(relative))
+
+    mapped_count = _validate_xml_media_mapping(xml_path, media, source_root) if source_root else -1
     return {"status": "PASS", "media_count": len(media), "xml_bytes": xml_path.stat().st_size,
-            "xml_file": str(xml_rel)}
+            "xml_file": str(xml_rel), "xml_media_mapped": mapped_count}
 
 
 def main() -> int:
@@ -88,9 +145,11 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("manifest", type=Path)
     parser.add_argument("--output-root", required=True, type=Path)
+    parser.add_argument("--source-root", type=Path,
+                        help="Optionally verify every XML file URI maps to a manifest media path.")
     args = parser.parse_args()
     try:
-        result = validate_manifest(args.manifest, args.output_root)
+        result = validate_manifest(args.manifest, args.output_root, args.source_root)
     except (OSError, ValueError, json.JSONDecodeError) as exc:
         print(f"Hand-off manifest: FAIL: {exc}")
         return 1
