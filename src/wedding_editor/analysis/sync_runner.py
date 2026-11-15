@@ -1,4 +1,4 @@
-"""Protected FFmpeg audio extraction and camera-pair synchronization."""
+﻿"""Protected FFmpeg audio extraction and camera-pair synchronization."""
 
 from __future__ import annotations
 
@@ -17,6 +17,7 @@ from wedding_editor.core.source_reader import SourceReader
 
 from .audio_sync import estimate_audio_offset
 from .media_model import build_media_file
+from .multicam_sync import estimate_multicam_sync
 
 
 def _camera_name(record: dict[str, Any]) -> str:
@@ -132,35 +133,89 @@ def run_audio_sync(
         decoded[camera] = (samples, rate)
 
     reference_camera = camera_names[0]
-    reference_audio, _ = decoded[reference_camera]
+    sequence_fps = config.export.sequence_fps_num / config.export.sequence_fps_den
+    audio_by_camera = {camera: decoded[camera][0] for camera in camera_names}
+    use_windowed_multicam = len(camera_names) <= 3 and all(
+        samples.size >= config.sync.sample_rate * 4 for samples in audio_by_camera.values()
+    )
     pairs: list[dict[str, Any]] = []
-    for camera in camera_names[1:]:
-        candidate_audio, _ = decoded[camera]
-        estimate = estimate_audio_offset(
-            reference_camera,
-            camera,
-            reference_audio,
-            candidate_audio,
+
+    if use_windowed_multicam:
+        multicam_report = estimate_multicam_sync(
+            audio_by_camera,
             sample_rate=config.sync.sample_rate,
-            sequence_fps=config.export.sequence_fps_num / config.export.sequence_fps_den,
-            max_offset_seconds=config.sync.coarse_window_s,
+            sequence_fps=sequence_fps,
+            window_seconds=config.sync.drift_window_s,
+            step_seconds=config.sync.drift_step_s,
+            max_initial_offset_seconds=config.sync.coarse_window_s,
+            max_local_adjustment_seconds=config.sync.fine_window_s,
             min_confidence_db=config.sync.min_confidence_db,
         )
-        pairs.append(
-            {
-                "camera_a": estimate.camera_a,
-                "camera_b": estimate.camera_b,
-                "offset_frames": estimate.offset_frames,
-                "offset_seconds": estimate.offset_frames
-                * config.export.sequence_fps_den
-                / config.export.sequence_fps_num,
-                "confidence_db": estimate.confidence_db,
-                "method": estimate.method,
-                "status": estimate.status,
-                "needs_manual_review": estimate.needs_manual_review,
-            }
-        )
-
+        for camera_result in multicam_report.cameras:
+            segments = [
+                {
+                    "reference_start_seconds": segment.reference_start_seconds,
+                    "offset_seconds": segment.offset_seconds,
+                    "offset_frames": segment.offset_frames,
+                    "confidence_db": segment.confidence_db,
+                    "status": segment.status,
+                }
+                for segment in camera_result.segments
+            ]
+            uncertain_segments = [segment for segment in segments if segment["status"] != "ok"]
+            review_reasons = []
+            if camera_result.status != "ok":
+                review_reasons.append("low_confidence_alignment")
+            if camera_result.drift_status == "review_required":
+                review_reasons.append("drift_out_of_bounds")
+                if not uncertain_segments:
+                    uncertain_segments = segments
+            pairs.append(
+                {
+                    "camera_a": reference_camera,
+                    "camera_b": camera_result.camera_id,
+                    "offset_frames": camera_result.offset_frames,
+                    "offset_seconds": camera_result.offset_seconds,
+                    "confidence_db": camera_result.confidence_db,
+                    "method": "windowed_fft_envelope",
+                    "status": camera_result.status,
+                    "needs_manual_review": camera_result.status != "ok",
+                    "drift_ppm": camera_result.drift_ppm,
+                    "drift_status": camera_result.drift_status,
+                    "segments": segments,
+                    "uncertain_segments": uncertain_segments,
+                    "review_reasons": review_reasons,
+                }
+            )
+    else:
+        for camera in camera_names[1:]:
+            candidate_audio, _ = decoded[camera]
+            estimate = estimate_audio_offset(
+                reference_camera,
+                camera,
+                decoded[reference_camera][0],
+                candidate_audio,
+                sample_rate=config.sync.sample_rate,
+                sequence_fps=sequence_fps,
+                max_offset_seconds=config.sync.coarse_window_s,
+                min_confidence_db=config.sync.min_confidence_db,
+            )
+            pairs.append(
+                {
+                    "camera_a": estimate.camera_a,
+                    "camera_b": estimate.camera_b,
+                    "offset_frames": estimate.offset_frames,
+                    "offset_seconds": estimate.offset_frames / sequence_fps,
+                    "confidence_db": estimate.confidence_db,
+                    "method": estimate.method,
+                    "status": estimate.status,
+                    "needs_manual_review": estimate.needs_manual_review,
+                    "drift_ppm": None,
+                    "drift_status": "insufficient_windows",
+                    "segments": [],
+                    "uncertain_segments": [],
+                }
+            )
     all_ok = bool(pairs) and all(pair["status"] == "ok" for pair in pairs)
     report = {
         "schema": "ai-editor-audio-sync/1",
@@ -176,6 +231,9 @@ def run_audio_sync(
         "source_policy": "read_only",
         "extraction_method": "pinned_ffmpeg_pcm_wav",
         "automatic_timeline_alignment": False,
+        "sync_mode": "windowed_multicam" if use_windowed_multicam else "pairwise_fallback",
+        "drift_window_seconds": config.sync.drift_window_s,
+        "drift_step_seconds": config.sync.drift_step_s,
     }
     writer.write_json("sync_report.json", report)
     return report

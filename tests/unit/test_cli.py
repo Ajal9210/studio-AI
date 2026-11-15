@@ -23,7 +23,7 @@ runner = CliRunner()
 def test_version_command() -> None:
     result = runner.invoke(app, ["version"])
     assert result.exit_code == 0
-    assert "AI Editor" in result.output
+    assert "Studio AI" in result.output
 
 
 def test_config_command_prints_json() -> None:
