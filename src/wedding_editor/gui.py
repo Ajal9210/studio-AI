@@ -12,12 +12,12 @@ import os
 import queue
 import threading
 import tkinter as tk
+from typing import TYPE_CHECKING
 from pathlib import Path
-from tkinter import filedialog, messagebox, ttk
+from tkinter import filedialog, messagebox, simpledialog, ttk
 
 from . import gui_media
 from .automation import run_auto_pipeline
-from .bridge_pairing import BridgeCredentialError, BridgeCredentialStore
 from .core.config import AppConfig, load_config
 from .core.creative_profiles import (
     CreativeProfile,
@@ -51,6 +51,9 @@ from .premiere_bridge import PremiereBridge
 from .render.executor import RenderExecutionResult
 from .render.plan import RenderJob
 from .render.progress import RenderProgress
+
+if TYPE_CHECKING:
+    from .licensing.runtime import LicenseRuntime
 
 __all__ = [
     "LEGACY_PROJECT_SCHEMA",
@@ -95,6 +98,13 @@ def render_single_clip_preview(
         reader_factory=SourceReader,
         pinned_loader=load_pinned_tools,
     )
+
+
+def _create_license_runtime() -> LicenseRuntime:
+    """Lazy import keeps non-licensing GUI helpers importable in minimal test envs."""
+    from .licensing.runtime import create_license_runtime
+
+    return create_license_runtime()
 
 
 class WeddingEditorWindow:
@@ -922,14 +932,31 @@ class WeddingEditorWindow:
             )
             return
         try:
-            credential = BridgeCredentialStore().load_or_create()
+            runtime = _create_license_runtime()
+            try:
+                credential = runtime.require_active_bridge_credential()
+            except RuntimeError:
+                token = simpledialog.askstring(
+                    "Studio AI litsenziyasi",
+                    f"Qurilma ID: {runtime.device_id}\n"
+                    "Litsenziya serveri bergan imzolangan tokenni kiriting:",
+                    show="*",
+                    parent=self.root,
+                )
+                if not token:
+                    self.preview_status.configure(
+                        text="Litsenziya kiritilmadi. Bridge ishga tushmadi."
+                    )
+                    return
+                runtime.activate(token.strip())
+                credential = runtime.require_active_bridge_credential()
             bridge = PremiereBridge(
                 self.policy.output_root,
                 source_root=self.policy.sources[0],
                 token=credential.token,
             )
             host, port = bridge.start()
-        except (OSError, ValueError, BridgeCredentialError) as exc:
+        except (OSError, ValueError, RuntimeError) as exc:
             self.preview_status.configure(text=f"Bridge ishga tushmadi: {exc}")
             return
         self.premiere_bridge = bridge

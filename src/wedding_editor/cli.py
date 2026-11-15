@@ -23,7 +23,6 @@ from .analysis import params_from_config, run_scene_detection
 from .analysis.edl_builder import build_edl
 from .analysis.shots_io import SHOTS_SCHEMA, ShotsDocument
 from .automation import run_auto_pipeline
-from .bridge_pairing import BridgeCredentialError, BridgeCredentialStore
 from .core.audit import AUDIT_RELATIVE, AuditLog, verify_chain
 from .core.config import AppConfig, load_config
 from .core.errors import AuditIntegrityError, ConfigError, WeddingEditorError
@@ -37,6 +36,13 @@ from .core.safe_io import SafeWriter
 from .doctor import Check, has_failures, run_doctor
 from .premiere_bridge import PremiereBridge
 
+license_app = typer.Typer(
+    name="license",
+    help="Studio AI litsenziyasini boshqarish.",
+    no_args_is_help=True,
+)
+
+
 app = typer.Typer(
     name="studio-ai",
     help="Studio AI: universal video-production workflow and Premiere Pro integration.",
@@ -44,6 +50,7 @@ app = typer.Typer(
     no_args_is_help=True,
 )
 console = Console()
+app.add_typer(license_app, name="license")
 err_console = Console(stderr=True)
 
 _STATUS_STYLE = {"ok": "green", "warn": "yellow", "fail": "red"}
@@ -581,10 +588,14 @@ def premiere_bridge(
         raise typer.BadParameter(
             "--source-root config'dagi ruxsat etilgan SOURCE ichida bo'lishi kerak"
         )
+    from .licensing.runtime import LicenseRuntimeError, create_license_runtime
+
     try:
-        credential = BridgeCredentialStore().load_or_create()
-    except BridgeCredentialError as exc:
-        err_console.print(f"[red]Bridge credential xatosi:[/red] {exc}")
+        credential = create_license_runtime().require_active_bridge_credential()
+    except LicenseRuntimeError as exc:
+        err_console.print(
+            f"[red]Litsenziya Bridge'ni ishga tushirishga ruxsat bermadi:[/red] {exc}"
+        )
         raise typer.Exit(code=1) from exc
     bridge = PremiereBridge(policy.output_root, source_root=source_root, token=credential.token)
     try:
@@ -609,6 +620,64 @@ def premiere_bridge(
         console.print("Bridge to'xtatilmoqda...")
     finally:
         bridge.stop()
+
+
+@license_app.command("activate")
+def license_activate(
+    token_file: Annotated[
+        Path,
+        typer.Option("--token-file", exists=True, dir_okay=False, readable=True,
+                     help="Server bergan imzolangan litsenziya tokeni fayli."),
+    ],
+) -> None:
+    """Imzolangan litsenziyani joriy Windows qurilmasida faollashtiradi."""
+    from .licensing.runtime import LicenseRuntimeError, create_license_runtime
+
+    try:
+        token = token_file.read_text(encoding="utf-8").strip()
+        activation = create_license_runtime().activate(token)
+    except (OSError, LicenseRuntimeError) as exc:
+        err_console.print(f"[red]Litsenziya faollashtirilmadi:[/red] {exc}")
+        raise typer.Exit(code=1) from exc
+    console.print("[green]Litsenziya faollashtirildi.[/green]")
+    console.print(f"Reja: {activation.plan}")
+    expires = datetime.fromtimestamp(activation.expires_at).isoformat()
+    console.print(f"Amal qilish muddati: {expires}")
+    console.print("Bridge pairing xavfsiz saqlandi. Token ekranga chiqarilmadi.")
+
+
+@license_app.command("status")
+def license_status() -> None:
+    """Saqlangan litsenziyaning joriy lokal holatini ko'rsatadi."""
+    from .licensing.runtime import LicenseRuntimeError, create_license_runtime
+
+    try:
+        decision = create_license_runtime().status()
+    except LicenseRuntimeError as exc:
+        err_console.print(f"[red]Litsenziya holatini o'qib bo'lmadi:[/red] {exc}")
+        raise typer.Exit(code=1) from exc
+    console.print(f"Holat: [bold]{decision.state}[/bold]")
+    console.print(f"Sabab: {decision.reason}")
+    if decision.plan:
+        console.print(f"Reja: {decision.plan}")
+    if decision.expires_at:
+        expires = datetime.fromtimestamp(decision.expires_at).isoformat()
+        console.print(f"Muddati: {expires}")
+
+
+
+@license_app.command("device-id")
+def license_device_id() -> None:
+    """Litsenziya serveriga yuboriladigan joriy Windows qurilma ID sini ko'rsatadi."""
+    from .licensing.runtime import LicenseRuntimeError, get_installation_device_id
+
+    try:
+        device_id = get_installation_device_id()
+    except LicenseRuntimeError as exc:
+        err_console.print(f"[red]Qurilma ID sini aniqlab bo'lmadi:[/red] {exc}")
+        raise typer.Exit(code=1) from exc
+    console.print(device_id)
+
 
 
 def gui(config: _ConfigOption = None) -> None:

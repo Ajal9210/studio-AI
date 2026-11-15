@@ -52,8 +52,8 @@ def test_gui_bridge_starts_with_the_single_configured_source(monkeypatch, tmp_pa
     class FakeCredential:
         token = "test-token"
 
-    class FakeCredentialStore:
-        def load_or_create(self):
+    class FakeRuntime:
+        def require_active_bridge_credential(self):
             return FakeCredential()
 
     class FakeBridge:
@@ -66,7 +66,7 @@ def test_gui_bridge_starts_with_the_single_configured_source(monkeypatch, tmp_pa
         def start(self) -> tuple[str, int]:
             return "127.0.0.1", 8765
 
-    monkeypatch.setattr(gui, "BridgeCredentialStore", FakeCredentialStore)
+    monkeypatch.setattr(gui, "_create_license_runtime", FakeRuntime)
     monkeypatch.setattr(gui, "PremiereBridge", FakeBridge)
     window = _window(SimpleNamespace(sources=(source,), output_root=output))
     window.start_premiere_bridge()

@@ -66,3 +66,20 @@ Never delete, move, rename, overwrite, relink, trim, save, or otherwise modify o
 - RT-15 remains **REAL TEST REQUIRED**. Production key configuration, backend
   renewal, entitlement gating in GUI/CLI, expiry/revocation handling, and the
   actual billing lifecycle must be connected before claiming automatic renewal.
+
+## Additional license runtime real-test requirements
+
+- RT-16: Windows DPAPI protection/recovery for the separate signed-license
+  token file, atomic replacement, same-user access, other-user rejection, and
+  corrupt-file fail-closed behavior.
+- RT-17: Publisher release public-key provisioning, key rotation and emergency
+  revocation policy. Environment-supplied keys are development-only and must
+  not be used for production entitlement.
+- RT-18: GUI paste/activation flow and CLI `license activate/status` on a
+  provisioned Windows installation; ensure expired, wrong-device, malformed,
+  and offline-grace-only tokens cannot start Bridge.
+- RT-19: End-to-end renewal with the real licensing/payment backend: new signed
+  period, Bridge credential rotation, CEP old-token rejection, one-time entry
+  of the new pairing token, and reconnection after Premiere restart.
+- None of RT-16 through RT-19 has been run. No real license, billing account,
+  Windows DPAPI, Premiere, CEP install, or user project was used.
