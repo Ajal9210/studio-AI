@@ -17,7 +17,12 @@ from tkinter import filedialog, messagebox, ttk
 
 from . import gui_media
 from .automation import run_auto_pipeline
-from .cloud.connector import (\n    CloudConfig,\n    CloudConnector,\n    CloudConnectorError,\n    desktop_capabilities,\n)
+from .cloud.connector import (
+    CloudConfig,
+    CloudConnector,
+    CloudConnectorError,
+    desktop_capabilities,
+)
 from .cloud.session import CloudSessionStore, TokenStoreError
 from .core.config import AppConfig, load_config
 from .core.creative_profiles import (
@@ -482,8 +487,10 @@ class WeddingEditorWindow:
         self.diag.pack(fill="both", expand=True, padx=14, pady=(0, 14))
         self.diag.insert(
             "1.0",
-            "Lokal konfiguratsiya yuklandi.\n"
-            "Asl media avtomatik ochilmadi.\n"
+            "Lokal konfiguratsiya yuklandi.
+"
+            "Asl media avtomatik ochilmadi.
+"
             "Diagnostika tugmasini bosing.",
         )
         self.diag.configure(state="disabled")
@@ -794,10 +801,13 @@ class WeddingEditorWindow:
             self.tree.selection_set(payload["project_id"])
             self.active.configure(
                 text=(
-                    f"Faol loyiha: {payload['title']}\nProfil: {payload['profile_name']}\n{folder}"
+                    f"Faol loyiha: {payload['title']}
+Profil: {payload['profile_name']}
+{folder}"
                 )
             )
-            messagebox.showinfo("Tayyor", f"Loyiha yaratildi:\n{folder}", parent=self.root)
+            messagebox.showinfo("Tayyor", f"Loyiha yaratildi:
+{folder}", parent=self.root)
 
         row = ttk.Frame(frame, style="Panel.TFrame")
         row.pack(fill="x")
@@ -838,13 +848,16 @@ class WeddingEditorWindow:
         self.active_profile_id = profile.profile_id
         self.active.configure(
             text=(
-                f"Faol loyiha: {payload.get('title', folder.name)}\\n"
-                f"Profil: {profile.name}\\n{folder}"
+                f"Faol loyiha: {payload.get('title', folder.name)}\
+"
+                f"Profil: {profile.name}\
+{folder}"
             )
         )
         messagebox.showinfo(
             "Loyiha ochildi",
-            f"Metadata o'qildi. Media fayllar ochilmadi.\n{folder}",
+            f"Metadata o'qildi. Media fayllar ochilmadi.
+{folder}",
             parent=self.root,
         )
 
@@ -894,8 +907,10 @@ class WeddingEditorWindow:
         )
         messagebox.showinfo(
             "Media indeksi tayyor",
-            f"Video davomiyligi: {hours:02d}:{minutes:02d}:{seconds:02d}\n"
-            f"Tanlash mumkin bo'lgan video: {len(choices)} ta.\n"
+            f"Video davomiyligi: {hours:02d}:{minutes:02d}:{seconds:02d}
+"
+            f"Tanlash mumkin bo'lgan video: {len(choices)} ta.
+"
             "Hozircha media fayllari ochilmadi.",
             parent=self.root,
         )
@@ -919,7 +934,9 @@ class WeddingEditorWindow:
             return
         approved = messagebox.askyesno(
             "AI Auto Montaj",
-            f"{video_count} ta videoni lokal tahlil qilishga ruxsat berasizmi?\n\n"
+            f"{video_count} ta videoni lokal tahlil qilishga ruxsat berasizmi?
+
+"
             "Asl fayllar faqat o'qiladi. Barcha natijalar output papkasiga yoziladi. "
             "Premiere loyihasi hozircha o'zgartirilmaydi.",
             parent=self.root,
@@ -1005,10 +1022,13 @@ class WeddingEditorWindow:
             text=(
                 f"AI TAHLIL TAYYOR | {result['source_files']} video | "
                 f"{result['shots']} sahna | {result['selected_shots']} tanlandi | "
-                f"{result['duration_seconds']:.1f} soniya\n"
+                f"{result['duration_seconds']:.1f} soniya
+"
                 f"Audio sync: {result['sync_status']} | Musiqa: "
-                f"{'bor' if result['music_included'] else 'topilmadi'}\n"
-                f"{render_status}\nPremiere XML: {self.auto_xml_path}"
+                f"{'bor' if result['music_included'] else 'topilmadi'}
+"
+                f"{render_status}
+Premiere XML: {self.auto_xml_path}"
             )
         )
 
@@ -1030,9 +1050,13 @@ class WeddingEditorWindow:
         audio_count = len(job.plan.audio_inputs)
         approved = messagebox.askyesno(
             "Yakuniy video renderi",
-            f"Davomiylik: {duration:.1f} soniya\n"
-            f"Audio manbalari: {audio_count} ta\n"
-            f"Natija: {job.output_path}\n\n"
+            f"Davomiylik: {duration:.1f} soniya
+"
+            f"Audio manbalari: {audio_count} ta
+"
+            f"Natija: {job.output_path}
+
+"
             "FFmpeg lokal kompyuterda ishga tushadi. Asl video va audio fayllar "
             "faqat o?qiladi. Mavjud fayl ustidan yozilmaydi. Renderni boshlaysizmi?",
             parent=self.root,
@@ -1112,8 +1136,10 @@ class WeddingEditorWindow:
                 self.preview_status.configure(
                     text=(
                         f"YAKUNIY VIDEO TAYYOR | {payload.frame_count} kadr | "
-                        f"{payload.duration_seconds:.1f} soniya\n"
-                        f"Audio QC: PASS | SHA-256: {payload.output_sha256[:16]}...\n"
+                        f"{payload.duration_seconds:.1f} soniya
+"
+                        f"Audio QC: PASS | SHA-256: {payload.output_sha256[:16]}...
+"
                         f"{payload.output_path}"
                     )
                 )
@@ -1136,7 +1162,9 @@ class WeddingEditorWindow:
         self.premiere_bridge = bridge
         self._sync_cloud_device_capabilities()
         self.preview_status.configure(
-            text=f"Bridge ishlayapti: http://{host}:{port}\nToken: {bridge.token}\n"
+            text=f"Bridge ishlayapti: http://{host}:{port}
+Token: {bridge.token}
+"
             "Premiere panelida tokenni kiriting."
         )
         self.bridge_button.configure(state="disabled")
@@ -1154,7 +1182,9 @@ class WeddingEditorWindow:
             self.preview_status.configure(text=f"XML uzatilmadi: {exc}")
             return
         self.preview_status.configure(
-            text=f"XML Premiere paneliga yuborildi.\nBuyruq: {command['id']}\n"
+            text=f"XML Premiere paneliga yuborildi.
+Buyruq: {command['id']}
+"
             "Import faqat Premiere panelidagi tasdiq tugmasi bosilganda bajariladi."
         )
 
@@ -1229,7 +1259,8 @@ class WeddingEditorWindow:
         assert isinstance(result, Path)
         self.preview_path = result
         self.preview_status.configure(
-            text=f"TAYYOR | MP4 tekshirildi | Asl klip SHA-256 o'zgarmagan\n{result}"
+            text=f"TAYYOR | MP4 tekshirildi | Asl klip SHA-256 o'zgarmagan
+{result}"
         )
 
     def on_close(self) -> None:
@@ -1262,19 +1293,23 @@ class WeddingEditorWindow:
     def diagnose(self) -> None:
         self.diag.configure(state="normal")
         self.diag.delete("1.0", "end")
-        self.diag.insert("end", "Tekshirilmoqda...\n")
+        self.diag.insert("end", "Tekshirilmoqda...
+")
         self.root.update_idletasks()
         try:
             checks: list[Check] = run_doctor(self.config)
         except Exception as exc:
-            self.diag.insert("end", f"Diagnostika xatosi: {exc}\n")
+            self.diag.insert("end", f"Diagnostika xatosi: {exc}
+")
             self.diag.configure(state="disabled")
             return
         for check in checks:
             mark = {"ok": "PASS", "warn": "WARN", "fail": "FAIL"}[check.status]
-            self.diag.insert("end", f"[{mark}] {check.name}: {check.detail}\n")
+            self.diag.insert("end", f"[{mark}] {check.name}: {check.detail}
+")
         passed = sum(item.status == "ok" for item in checks)
-        self.diag.insert("end", f"\nNatija: {passed}/{len(checks)} tekshiruv muvaffaqiyatli.")
+        self.diag.insert("end", f"
+Natija: {passed}/{len(checks)} tekshiruv muvaffaqiyatli.")
         self.diag.configure(state="disabled")
 
 
