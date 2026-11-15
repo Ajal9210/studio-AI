@@ -63,6 +63,7 @@ def register_device(
     if device is None:
         device = Device(user_id=user.id, device_key=payload.device_id)
         db.add(device)
+        db.flush()
     device.app_version = payload.app_version
     device.platform = payload.platform.lower()
     device.capabilities = sorted(set(payload.capabilities))
