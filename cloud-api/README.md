@@ -6,10 +6,10 @@ FastAPI service for account sessions, feature licensing, registered desktop devi
 
 From this directory, create/activate a Python environment, install requirements, then run:
 
-    uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
+    uvicorn app.main:app --reload --host 127.0.0.1 --port 8001
 
-Health: http://127.0.0.1:8000/api/v1/health
-Development API docs: http://127.0.0.1:8000/docs
+Health: http://127.0.0.1:8001/api/v1/health
+Development API docs: http://127.0.0.1:8001/docs
 
 ## Device and task endpoints
 
