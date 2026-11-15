@@ -66,8 +66,16 @@ def register_device(
     device.app_version = payload.app_version
     device.platform = payload.platform.lower()
     device.capabilities = sorted(set(payload.capabilities))
-    device.state = "ready"
+    active_task = db.scalar(select(CloudTask).where(
+        CloudTask.device_id == device.id,
+        CloudTask.status.in_(("running", "cancel_requested")),
+        CloudTask.lease_expires_at > now,
+    ).limit(1))
+    device.state = "busy" if active_task is not None else "ready"
     device.last_seen_at = now
+    if active_task is not None:
+        active_task.lease_expires_at = now + timedelta(minutes=10)
+        active_task.updated_at = now
     db.commit()
     db.refresh(device)
     return {"registered": True, "device": device_payload(device)}
