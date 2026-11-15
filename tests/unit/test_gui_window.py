@@ -567,7 +567,7 @@ def test_poll_auto_result_reschedules_when_empty(
 
 def _allow_test_license(monkeypatch: pytest.MonkeyPatch) -> None:
     class _Credential:
-        token = "synthetic-license-bridge-token"
+        token = "test-token"
 
     class _Runtime:
         def require_active_bridge_credential(self) -> _Credential:
