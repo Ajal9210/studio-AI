@@ -1,6 +1,7 @@
 ﻿"use client";
 import { useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import "./studio.css";
 type Lang = "uz" | "ru" | "en";
 const copy = {
@@ -11,14 +12,16 @@ en:{nav:["Creative Studio","AI Capabilities","Pricing","Support"],login:"Sign in
 const icons=["▶","♫","✧","T","◉","◎","⌘"];
 const profileIcons=["✦","◇","▣","⌁","✳","✺","♡","＋"];
 export default function StudioPage(){
+const router=useRouter();
 const [lang,setLang]=useState<Lang>("uz");const [active,setActive]=useState(0);const [prompt,setPrompt]=useState("");const [files,setFiles]=useState<File[]>([]);const [status,setStatus]=useState("");const picker=useRef<HTMLInputElement>(null);const t=copy[lang];
+const openWorkspace=()=>{if(!prompt.trim()){if(files.length)setStatus(lang==="uz"?"Media fayllar hozircha yuklanmaydi. Davom etish uchun matnli topshiriq ham yozing.":lang==="ru"?"Медиафайлы пока не загружаются. Добавьте текстовый запрос, чтобы продолжить.":"Media files are not uploaded yet. Add a text brief to continue.");return;}const params=new URLSearchParams({prompt:prompt.trim()});if(files.length)params.set("mediaSelected","1");router.push("/workspace?"+params.toString());};
 return <main className="nexora-shell"><div className="aurora aurora-a"/><div className="aurora aurora-b"/><div className="starfield"/>
 <header className="nx-header"><Link href="/studio" className="nx-brand"><span className="nx-mark">✳</span><span>STUDIO<span className="nx-ai"> AI</span><small>BY KARIMOV PRODUCTION</small></span></Link>
 <nav className="nx-nav">{t.nav.map((v,i)=><a key={v} href={i===0?"#top":i===1?"#tools":i===2?"#directions":"#footer"}>{v}{i===0&&<span className="nav-caret">⌄</span>}</a>)}</nav>
 <div className="nx-actions"><div className="nx-languages" aria-label="Language selector">{(["uz","ru","en"] as const).map(x=><button key={x} onClick={()=>setLang(x)} className={lang===x?"chosen":""} aria-pressed={lang===x}>{x.toUpperCase()}</button>)}</div><Link href="/account" className="nx-login">{t.login}</Link><Link href="/account" className="nx-signup">{t.signup}<span>↗</span></Link></div></header>
 <section className="nx-hero" id="top"><div className="hero-orbit orbit-one"/><div className="hero-orbit orbit-two"/><div className="nx-kicker"><i/> {t.eyebrow} <span>✦</span></div><h1>{t.titleA}<br/><em>{t.titleB}</em></h1><p className="nx-lead">{t.sub}</p>
 <div className="nx-composer"><div className="composer-top"><div><span className="composer-spark">✧</span><strong>{t.prompt}</strong></div><span className="composer-ready"><i/> {t.ready}</span></div>
-<textarea value={prompt} onChange={e=>setPrompt(e.target.value)} placeholder={t.placeholder} aria-label={t.prompt}/><div className="composer-bottom"><div className="composer-controls"><input ref={picker} type="file" multiple hidden onChange={e=>setFiles(Array.from(e.target.files||[]))}/><button className="attach-btn" onClick={()=>picker.current?.click()}><span>＋</span>{t.attach}</button><span className="composer-model"><small>{t.model}</small><b>Studio Core <span>⌄</span></b></span></div><button className="create-btn" onClick={()=>setStatus(t.noAI)} disabled={!prompt.trim()&&!files.length}>{t.create}<span>✦</span></button></div>
+<textarea value={prompt} onChange={e=>setPrompt(e.target.value)} placeholder={t.placeholder} aria-label={t.prompt}/><div className="composer-bottom"><div className="composer-controls"><input ref={picker} type="file" multiple hidden onChange={e=>setFiles(Array.from(e.target.files||[]))}/><button className="attach-btn" onClick={()=>picker.current?.click()}><span>＋</span>{t.attach}</button><span className="composer-model"><small>{t.model}</small><b>Studio Core <span>⌄</span></b></span></div><button className="create-btn" onClick={openWorkspace} disabled={!prompt.trim()&&!files.length}>{t.create}<span>✦</span></button></div>
 <div className="composer-note">{t.local}</div>{files.length>0&&<div className="file-chips"><b>{t.files}:</b> {files.map((f,i)=><span key={i}>▧ {f.name}</span>)}</div>}{status&&<div className="nx-status" role="status">{status}</div>}</div>
 <div className="nx-trustline"><span>✧ PRIVATE BY DESIGN</span><span>◈ CREATOR IN CONTROL</span><span>⌁ ORIGINALS PROTECTED</span></div></section>
 <section className="nx-tools-section" id="tools"><div className="section-heading"><div><span className="section-eyebrow">01 / STUDIO TOOLKIT</span><h2>{t.toolsTitle}</h2><p>{t.toolsSub}</p></div><a href="#directions">{t.explore} <span>↗</span></a></div>

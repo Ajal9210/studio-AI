@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import "./workspace.css";
 
-const profiles = ["AI Wedding","AI Commercial","AI Product","AI Social Media","AI Automotive","AI Motion Design","AI Events","AI Custom"];
+const profiles = ["AI Family & Stories","AI Commercial","AI Product","AI Social Media","AI Automotive","AI Motion Design","AI Events","AI Custom"];
 const modules = ["Media Analyzer","Scene Intelligence","Synchronization","Quality Control","Creative Director","Editing Intelligence","Motion Engine","Audio Engine","Text Engine","Quality Inspector"];
 type Message = { role:"assistant"|"user"; text:string };
 type Project = { id:string; name:string; profile:string; created:string; note:string };
@@ -20,7 +20,7 @@ export default function WorkspacePage(){
  const [messages,setMessages]=useState<Message[]>(initialMessages),[prompt,setPrompt]=useState(""),[notice,setNotice]=useState("");
  const [bridge,setBridge]=useState<"unknown"|"checking"|"offline">("unknown"),[showNew,setShowNew]=useState(false),[newName,setNewName]=useState("");
  const [module,setModule]=useState("Creative Director"),[compute,setCompute]=useState("Balanced"),[tab,setTab]=useState("assistant");
- useEffect(()=>{Promise.resolve().then(()=>{try{const raw=localStorage.getItem(KEY);if(raw){const parsed=JSON.parse(raw);if(Array.isArray(parsed)&&parsed.length)setProjects(parsed)}}catch{}setLoaded(true)})},[]);
+ useEffect(()=>{Promise.resolve().then(()=>{const params=new URLSearchParams(window.location.search);const incoming=params.get("prompt");if(incoming)setPrompt(incoming);if(incoming&&params.get("mediaSelected")==="1")setNotice("Matnli topshiriq ish maydoniga olib kelindi. Tanlangan media fayllar yuklanmadi va qurilmangizda qoldi.");else if(incoming)setNotice("Bosh sahifadagi matnli topshiriq ish maydoniga olib kelindi.");try{const raw=localStorage.getItem(KEY);if(raw){const parsed=JSON.parse(raw);if(Array.isArray(parsed)&&parsed.length)setProjects(parsed)}}catch{}setLoaded(true)})},[]);
  useEffect(()=>{if(loaded)localStorage.setItem(KEY,JSON.stringify(projects))},[projects,loaded]);
  const current=projects.find(p=>p.id===selected)??projects[0];
  const send=()=>{const value=prompt.trim();if(!value)return;setMessages(m=>[...m,{role:"user",text:value}]);setPrompt("");setNotice("So‘rov qabul qilindi. AI Core serveri ulanmagani sababli hozircha real tahlil bajarilmadi. Backend integratsiyasi keyingi bosqichda ulanadi.");};
@@ -39,7 +39,7 @@ export default function WorkspacePage(){
    <div className="nav-caption second">CONNECTIONS</div>
    <button className="nav-item" onClick={checkBridge}><span>⌁</span> Premiere Bridge <i className="dot off"/></button>
    <button className="nav-item" onClick={()=>setNotice("Cloud compute tanlovi vazifa og‘irligiga qarab boshqariladi. Hozircha real GPU sessiyasi ishga tushirilmaydi.")}><span>▦</span> Cloud compute</button>
-   <div className="sidebar-bottom"><div className="privacy-card"><span>⬡</span><div><b>Private by design</b><small>Original media stays local</small></div><i/></div><Link href="/account" className="account-link">◎ &nbsp; Account & License</Link><div className="byline">PRODUCT BY<br/><b>KARIMOV PRODUCTION</b></div></div>
+   <div className="sidebar-bottom"><div className="privacy-card"><span>⬡</span><div><b>Private by design</b><small>Original media stays local</small></div><i/></div><Link href="/devices" className="account-link">⌁ &nbsp; Qurilmalar va vazifalar</Link><Link href="/account" className="account-link">◎ &nbsp; Account & License</Link><div className="byline">PRODUCT BY<br/><b>KARIMOV PRODUCTION</b></div></div>
   </aside>
   <section className="cloud-main">
    <header className="cloud-top"><div className="crumb">Studio AI <span>/</span> Workspace <span>/</span> <b>{tab==="assistant"?"AI Assistant":tab==="projects"?"Projects":tab==="modules"?"AI Core":"Activity"}</b></div><div className="top-actions"><span className="secure-tag">⬡ PRIVATE SESSION</span><Link href="/account" className="user-avatar">KP</Link></div></header>
