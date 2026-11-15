@@ -8,6 +8,7 @@ from typing import Any
 
 import pytest
 
+from wedding_editor.core.errors import SourceIntegrityError
 from wedding_editor.core.policy import build_policy
 from wedding_editor.orchestration.contracts import (
     JobRequest,
@@ -265,6 +266,123 @@ def test_review_gate_waits_for_explicit_approval(tmp_path: Path) -> None:
     assert checkpoint.job_state is JobState.WAITING_FOR_USER
     assert checkpoint.completed_stage_ids[-1] == "review"
     assert "package" not in checkpoint.completed_stage_ids
+
+
+def test_waiting_checkpoint_resumes_after_explicit_approval(tmp_path: Path) -> None:
+    request, policy, media = _environment(tmp_path)
+    registry, requested, states = _plan()
+
+    waiting = run_registered_job(
+        request,
+        registry=registry,
+        requested_module_ids=requested,
+        stage_states=states,
+        policy=policy,
+        source_paths=(media,),
+        approval_granted=lambda _checkpoint: False,
+    )
+    assert waiting.job_state is JobState.WAITING_FOR_USER
+    assert waiting.completed_stage_ids[-1] == "review"
+
+    resumed = run_registered_job(
+        request,
+        registry=registry,
+        requested_module_ids=requested,
+        stage_states=states,
+        policy=policy,
+        source_paths=(media,),
+        approval_granted=lambda _checkpoint: True,
+        resume_from=waiting,
+    )
+
+    workspace = policy.output_root / "jobs" / str(request.job_id)
+    assert resumed.job_state is JobState.COMPLETED
+    assert resumed.completed_stage_ids == requested
+    assert (workspace / "artifacts" / "package.json").is_file()
+    assert media.read_bytes() == b"synthetic-media-fixture"
+
+
+def test_resume_rejects_changed_source_and_persists_diagnostic(tmp_path: Path) -> None:
+    request, policy, media = _environment(tmp_path)
+    registry, requested, states = _plan()
+    waiting = run_registered_job(
+        request,
+        registry=registry,
+        requested_module_ids=requested,
+        stage_states=states,
+        policy=policy,
+        source_paths=(media,),
+    )
+    media.write_bytes(b"changed-after-review")
+
+    with pytest.raises(SourceIntegrityError):
+        run_registered_job(
+            request,
+            registry=registry,
+            requested_module_ids=requested,
+            stage_states=states,
+            policy=policy,
+            source_paths=(media,),
+            approval_granted=lambda _checkpoint: True,
+            resume_from=waiting,
+        )
+
+    workspace = policy.output_root / "jobs" / str(request.job_id)
+    assert (workspace / "manifest.resume.diff.json").is_file()
+    assert not (workspace / "artifacts" / "package.json").exists()
+
+
+def test_resume_rejects_missing_completed_artifact(tmp_path: Path) -> None:
+    request, policy, media = _environment(tmp_path)
+    registry, requested, states = _plan()
+    waiting = run_registered_job(
+        request,
+        registry=registry,
+        requested_module_ids=requested,
+        stage_states=states,
+        policy=policy,
+        source_paths=(media,),
+    )
+    workspace = policy.output_root / "jobs" / str(request.job_id)
+    (workspace / "artifacts" / "ingest.json").unlink()
+
+    with pytest.raises(ValueError, match="Declared stage output is missing"):
+        run_registered_job(
+            request,
+            registry=registry,
+            requested_module_ids=requested,
+            stage_states=states,
+            policy=policy,
+            source_paths=(media,),
+            approval_granted=lambda _checkpoint: True,
+            resume_from=waiting,
+        )
+    assert not (workspace / "artifacts" / "package.json").exists()
+
+
+def test_resume_requires_matching_job_and_policy_identity(tmp_path: Path) -> None:
+    request, policy, media = _environment(tmp_path)
+    registry, requested, states = _plan()
+    waiting = run_registered_job(
+        request,
+        registry=registry,
+        requested_module_ids=requested,
+        stage_states=states,
+        policy=policy,
+        source_paths=(media,),
+    )
+    wrong_job = waiting.model_copy(update={"job_id": __import__("uuid").uuid4()})
+
+    with pytest.raises(ValueError, match="job_id does not match"):
+        run_registered_job(
+            request,
+            registry=registry,
+            requested_module_ids=requested,
+            stage_states=states,
+            policy=policy,
+            source_paths=(media,),
+            resume_from=wrong_job,
+        )
 
 def test_source_files_must_be_inside_the_selected_source_root(tmp_path: Path) -> None:
     request, policy, media = _environment(tmp_path)
