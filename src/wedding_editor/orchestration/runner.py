@@ -82,7 +82,9 @@ def run_registered_job(
     """
     source_root = request.source_root.resolve(strict=True)
     if not source_root.is_dir() or policy.role_of(source_root) is not PathRole.SOURCE:
-        raise ValueError("Job source_root must be an existing directory inside an approved SOURCE root.")
+        raise ValueError(
+            "Job source_root must be an existing directory inside an approved SOURCE root."
+        )
     if policy.role_of(request.output_root) is not PathRole.OUTPUT:
         raise ValueError("Job output_root is not inside the approved OUTPUT root.")
     if request.output_root.resolve() != policy.output_root.resolve():
@@ -116,7 +118,9 @@ def run_registered_job(
             or policy.role_of(source) is not PathRole.SOURCE
             or not source.is_file()
         ):
-            raise ValueError(f"Source manifest path is not inside the selected source root: {source}")
+            raise ValueError(
+                f"Source manifest path is not inside the selected source root: {source}"
+            )
 
     workspace = policy.output_root / "jobs" / str(request.job_id)
     if policy.role_of(workspace) is not PathRole.OUTPUT:
@@ -196,7 +200,10 @@ def run_registered_job(
                     **{
                         **result.model_dump(),
                         "status": StageStatus.FAILED,
-                        "warnings": (*result.warnings, "required_module_noncompletion_blocks_delivery"),
+                        "warnings": (
+                            *result.warnings,
+                            "required_module_noncompletion_blocks_delivery",
+                        ),
                     }
                 )
             elif result.status is StageStatus.FAILED and not module.required:
