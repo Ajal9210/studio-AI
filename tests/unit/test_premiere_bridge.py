@@ -22,7 +22,7 @@ def _xml_file(root: Path) -> Path:
 def test_bridge_queues_only_valid_output_xml(tmp_path: Path) -> None:
     bridge = PremiereBridge(tmp_path)
     xml = _xml_file(tmp_path)
-    command = bridge.enqueue_import_xml(str(xml))
+    command = bridge._enqueue_import_xml(str(xml))
     assert command["action"] == "import_xml"
     assert command["confirmation_required"] is True
     assert Path(command["path"]) == xml.resolve()
@@ -34,7 +34,7 @@ def test_bridge_rejects_paths_outside_output_root(tmp_path: Path) -> None:
     outside = _xml_file(tmp_path)
     bridge = PremiereBridge(output)
     with pytest.raises(PremiereBridgeError, match="output"):
-        bridge.enqueue_import_xml(str(outside))
+        bridge._enqueue_import_xml(str(outside))
 
 
 def test_bridge_rejects_non_fcp_xml(tmp_path: Path) -> None:
@@ -42,7 +42,7 @@ def test_bridge_rejects_non_fcp_xml(tmp_path: Path) -> None:
     path.write_text("<project/>", encoding="utf-8")
     bridge = PremiereBridge(tmp_path)
     with pytest.raises(PremiereBridgeError, match="FCP7"):
-        bridge.enqueue_import_xml(str(path))
+        bridge._enqueue_import_xml(str(path))
 
 
 def test_bridge_rejects_oversized_xml(tmp_path: Path) -> None:
@@ -50,7 +50,7 @@ def test_bridge_rejects_oversized_xml(tmp_path: Path) -> None:
     path.write_bytes(b" " * (PremiereBridge.MAX_XML_BYTES + 1))
     bridge = PremiereBridge(tmp_path)
     with pytest.raises(PremiereBridgeError, match="16 MB"):
-        bridge.enqueue_import_xml(str(path))
+        bridge._enqueue_import_xml(str(path))
 
 
 def test_bridge_rejects_results_for_unissued_commands(tmp_path: Path) -> None:
@@ -61,7 +61,7 @@ def test_bridge_rejects_results_for_unissued_commands(tmp_path: Path) -> None:
 
 def test_bridge_rejects_duplicate_or_malformed_results(tmp_path: Path) -> None:
     bridge = PremiereBridge(tmp_path)
-    command = bridge.enqueue_import_xml(str(_xml_file(tmp_path)))
+    command = bridge._enqueue_import_xml(str(_xml_file(tmp_path)))
     with pytest.raises(PremiereBridgeError, match="boolean ok"):
         bridge.record_result(command["id"], {"ok": "true", "message": "bad"})
     bridge.record_result(command["id"], {"ok": True, "message": "imported"})
@@ -73,20 +73,20 @@ def test_bridge_queue_is_bounded(tmp_path: Path) -> None:
     bridge = PremiereBridge(tmp_path)
     xml = _xml_file(tmp_path)
     for _ in range(PremiereBridge.MAX_PENDING_COMMANDS):
-        bridge.enqueue_import_xml(str(xml))
+        bridge._enqueue_import_xml(str(xml))
     with pytest.raises(PremiereBridgeError, match="navbati to'la"):
-        bridge.enqueue_import_xml(str(xml))
+        bridge._enqueue_import_xml(str(xml))
 
 
 def test_bridge_bounds_commands_even_after_the_panel_polls_them(tmp_path: Path) -> None:
     bridge = PremiereBridge(tmp_path)
     xml = _xml_file(tmp_path)
     for _ in range(PremiereBridge.MAX_PENDING_COMMANDS):
-        bridge.enqueue_import_xml(str(xml))
+        bridge._enqueue_import_xml(str(xml))
     for _ in range(PremiereBridge.MAX_PENDING_COMMANDS):
         assert bridge._take_next_command() is not None
     with pytest.raises(PremiereBridgeError, match="navbati to'la"):
-        bridge.enqueue_import_xml(str(xml))
+        bridge._enqueue_import_xml(str(xml))
 
 
 def test_bridge_http_requires_token_and_stays_on_loopback(tmp_path: Path) -> None:
@@ -173,7 +173,7 @@ def test_bridge_recovers_delivered_command_after_panel_reconnect(tmp_path: Path)
     bridge = PremiereBridge(tmp_path, token="unit-test-token")
     host, port = bridge.start(port=0)
     try:
-        command = bridge.enqueue_import_xml(str(_xml_file(tmp_path)))
+        command = bridge._enqueue_import_xml(str(_xml_file(tmp_path)))
         request = urllib.request.Request(
             f"http://{host}:{port}/next",
             headers={"Authorization": "Bearer unit-test-token"},
