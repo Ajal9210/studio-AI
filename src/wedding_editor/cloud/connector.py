@@ -1,0 +1,173 @@
+"""Authenticated metadata-only client for Studio AI Cloud.
+
+This module deliberately has no media upload, filesystem scanning, or path
+serialization capability. The cloud receives task metadata only; source media
+continues to be processed by the local desktop application.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import platform
+import re
+import urllib.error
+import urllib.parse
+import urllib.request
+from collections.abc import Mapping
+from dataclasses import dataclass
+from typing import Any
+
+
+class CloudConnectorError(RuntimeError):
+    """A safe, user-displayable cloud connection error."""
+
+
+@dataclass(frozen=True, slots=True)
+class CloudConfig:
+    base_url: str
+    access_token: str
+    timeout_seconds: float = 12.0
+    app_version: str = "0.1.0"
+
+    @classmethod
+    def from_environment(cls) -> CloudConfig:
+        return cls(
+            base_url=os.environ.get("STUDIO_AI_CLOUD_URL", "").strip(),
+            access_token=os.environ.get("STUDIO_AI_ACCESS_TOKEN", "").strip(),
+            timeout_seconds=float(os.environ.get("STUDIO_AI_CLOUD_TIMEOUT", "12")),
+            app_version=os.environ.get("STUDIO_AI_APP_VERSION", "0.1.0").strip(),
+        )
+
+    def validated_base_url(self) -> str:
+        if not self.base_url:
+            raise CloudConnectorError("Studio AI Cloud manzili sozlanmagan.")
+        parsed = urllib.parse.urlsplit(self.base_url)
+        local_http = parsed.scheme == "http" and parsed.hostname in {
+            "127.0.0.1",
+            "localhost",
+            "::1",
+        }
+        if parsed.scheme != "https" and not local_http:
+            raise CloudConnectorError("Cloud ulanishi HTTPS orqali bo'''lishi kerak.")
+        if (
+            not parsed.netloc
+            or parsed.username
+            or parsed.password
+            or parsed.query
+            or parsed.fragment
+        ):
+            raise CloudConnectorError("Studio AI Cloud manzili noto'''g'''ri.")
+        if not self.access_token:
+            raise CloudConnectorError("Cloud hisobiga kirish tokeni mavjud emas.")
+        if not 1 <= self.timeout_seconds <= 60:
+            raise CloudConnectorError("Cloud timeout 1 va 60 soniya oralig'''ida bo'''lishi kerak.")
+        return self.base_url.rstrip("/")
+
+
+class CloudConnector:
+    """Small API client that exchanges metadata and never reads local media."""
+
+    _SAFE_DEVICE_ID = re.compile(r"^[A-Za-z0-9._:-]{8,128}$")
+    _SAFE_TASK_ID = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
+
+    def __init__(self, config: CloudConfig) -> None:
+        self._config = config
+        self._base_url = config.validated_base_url()
+
+    def register_device(
+        self, device_id: str, capabilities: list[str] | None = None
+    ) -> dict[str, Any]:
+        self._validate_device_id(device_id)
+        safe_capabilities = sorted({self._safe_label(item) for item in (capabilities or [])})
+        return self._request(
+            "POST",
+            "/devices/register",
+            {
+                "device_id": device_id,
+                "app_version": self._config.app_version,
+                "platform": platform.system().lower(),
+                "capabilities": [item for item in safe_capabilities if item][:32],
+            },
+        )
+
+    def heartbeat(self, device_id: str, state: str = "ready") -> dict[str, Any]:
+        self._validate_device_id(device_id)
+        if state not in {"ready", "busy", "offline"}:
+            raise CloudConnectorError("Qurilma holati ruxsat etilmagan.")
+        return self._request(
+            "POST",
+            "/devices/heartbeat",
+            {
+                "device_id": device_id,
+                "app_version": self._config.app_version,
+                "state": state,
+            },
+        )
+
+    def list_tasks(self, limit: int = 20) -> dict[str, Any]:
+        if not 1 <= limit <= 100:
+            raise CloudConnectorError("Vazifalar soni 1 dan 100 gacha bo'''lishi kerak.")
+        return self._request("GET", f"/tasks?limit={limit}")
+
+    def get_task(self, task_id: str) -> dict[str, Any]:
+        self._validate_task_id(task_id)
+        return self._request("GET", f"/tasks/{task_id}")
+
+    def cancel_task(self, task_id: str) -> dict[str, Any]:
+        self._validate_task_id(task_id)
+        return self._request("POST", f"/tasks/{task_id}/cancel", {})
+
+    @staticmethod
+    def _validate_device_id(device_id: str) -> None:
+        if not CloudConnector._SAFE_DEVICE_ID.fullmatch(device_id):
+            raise CloudConnectorError("Qurilma identifikatori noto'''g'''ri.")
+
+    @staticmethod
+    def _validate_task_id(task_id: str) -> None:
+        if not CloudConnector._SAFE_TASK_ID.fullmatch(task_id):
+            raise CloudConnectorError("Vazifa identifikatori noto'''g'''ri.")
+
+    @staticmethod
+    def _safe_label(value: str) -> str:
+        return "".join(ch for ch in str(value) if ch.isalnum() or ch in "._-")[:48]
+
+    def _request(
+        self, method: str, path: str, payload: Mapping[str, Any] | None = None
+    ) -> dict[str, Any]:
+        url = self._base_url + "/api/v1" + path
+        body = (
+            None if payload is None else json.dumps(payload, separators=(",", ":")).encode("utf-8")
+        )
+        request = urllib.request.Request(
+            url,
+            data=body,
+            method=method,
+            headers={
+                "Authorization": "Bearer " + self._config.access_token,
+                "Accept": "application/json",
+                **({"Content-Type": "application/json"} if body is not None else {}),
+                "User-Agent": "StudioAI-Desktop/" + self._config.app_version,
+            },
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=self._config.timeout_seconds) as response:
+                raw = response.read(1_000_001)
+                if len(raw) > 1_000_000:
+                    raise CloudConnectorError("Cloud javobi ruxsat etilgan hajmdan katta.")
+                data = json.loads(raw.decode("utf-8")) if raw else {}
+                if not isinstance(data, dict):
+                    raise CloudConnectorError("Cloud javobi kutilgan formatda emas.")
+                return data
+        except urllib.error.HTTPError as exc:
+            if exc.code == 401:
+                raise CloudConnectorError("Cloud sessiyasi tugagan. Qayta tizimga kiring.") from exc
+            if exc.code == 403:
+                raise CloudConnectorError("Bu qurilma uchun Cloud ruxsati yo'''q.") from exc
+            if exc.code == 404:
+                raise CloudConnectorError("Cloud API manzili topilmadi.") from exc
+            raise CloudConnectorError(f"Cloud so'''rovi bajarilmadi (HTTP {exc.code}).") from exc
+        except urllib.error.URLError as exc:
+            raise CloudConnectorError("Studio AI Cloud bilan aloqa o'''rnatilmadi.") from exc
+        except (TimeoutError, json.JSONDecodeError, UnicodeDecodeError) as exc:
+            raise CloudConnectorError("Cloud javobini o'''qib bo'''lmadi.") from exc
