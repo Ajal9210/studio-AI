@@ -186,6 +186,7 @@ def preflight_handoff_package(
         "xml_media_count": len(xml_media_paths),
         "manifest_sha256": hashlib.sha256(manifest_bytes).hexdigest(),
         "xml_sha256": actual_xml_hash,
+        "xml_path": str(xml_path),
         "import_authorized": False,
         "user_confirmation_required": True,
         "bridge_command_queued": False,

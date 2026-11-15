@@ -13,6 +13,11 @@ from typing import Any
 from urllib.parse import urlparse
 from xml.etree import ElementTree as ET
 
+from wedding_editor.premiere_handoff import (
+    PremiereHandoffPreflightError,
+    preflight_handoff_package,
+)
+
 
 class PremiereBridgeError(ValueError):
     """Raised when a bridge request violates its local safety contract."""
@@ -25,9 +30,19 @@ class PremiereBridge:
     MAX_XML_BYTES = 16 * 1024 * 1024
     MAX_PENDING_COMMANDS = 64
     MAX_STORED_RESULTS = 128
+    MAX_STORED_RECEIPTS = 128
 
-    def __init__(self, output_root: Path, *, token: str | None = None) -> None:
+    def __init__(
+        self, output_root: Path, *, source_root: Path | None = None, token: str | None = None
+    ) -> None:
         self.output_root = output_root.resolve(strict=True)
+        self.source_root = source_root.resolve(strict=True) if source_root is not None else None
+        if self.source_root is not None and (
+            self.source_root == self.output_root
+            or self.source_root.is_relative_to(self.output_root)
+            or self.output_root.is_relative_to(self.source_root)
+        ):
+            raise PremiereBridgeError("SOURCE and OUTPUT roots must be separate.")
         if not self.output_root.is_dir():
             raise PremiereBridgeError("Output root must be an existing directory.")
         self.token = token or secrets.token_urlsafe(32)
@@ -36,6 +51,9 @@ class PremiereBridge:
         self._commands_by_id: dict[str, dict[str, Any]] = {}
         self._delivered_commands: set[str] = set()
         self._results: dict[str, dict[str, Any]] = {}
+        self._preflight_receipts: dict[str, dict[str, Any]] = {}
+        self._receipts_by_manifest: dict[str, str] = {}
+        self._confirming_receipts: set[str] = set()
         self._lock = threading.Lock()
         self._server: ThreadingHTTPServer | None = None
         self._thread: threading.Thread | None = None
@@ -138,11 +156,22 @@ class PremiereBridge:
                             "ok": True,
                             "service": "AI Editor Premiere Bridge",
                             "protocol_version": 2,
-                            "capabilities": ["import_fcp7_xml"],
+                            "capabilities": [
+                                "preflight_handoff_package",
+                                "confirm_import_with_receipt",
+                            ],
                         },
                     )
                 elif route == "/next":
                     self._send(200, {"command": bridge._take_next_command()})
+                elif route.startswith("/preflight/"):
+                    receipt_id = route.rsplit("/", 1)[-1]
+                    with bridge._lock:
+                        receipt = bridge._preflight_receipts.get(receipt_id)
+                    if receipt is None:
+                        self._send(404, {"error": "unknown_preflight_receipt"})
+                    else:
+                        self._send(200, {"receipt": dict(receipt)})
                 elif route == "/pending":
                     self._send(200, {"commands": bridge._pending_commands()})
                 elif route.startswith("/result/"):
@@ -171,12 +200,31 @@ class PremiereBridge:
                     payload = json.loads(self.rfile.read(length).decode("utf-8"))
                     if not isinstance(payload, dict):
                         raise PremiereBridgeError("JSON object required.")
-                    if route == "/command":
-                        raw_path = payload.get("path")
-                        if not isinstance(raw_path, str) or not raw_path.strip():
-                            raise PremiereBridgeError("A non-empty XML path is required.")
-                        command = bridge.enqueue_import_xml(raw_path)
+                    if route == "/preflight":
+                        raw_manifest = payload.get("manifest_path")
+                        if not isinstance(raw_manifest, str) or not raw_manifest.strip():
+                            raise PremiereBridgeError(
+                                "A non-empty handoff manifest path is required."
+                            )
+                        if bridge.source_root is None:
+                            raise PremiereBridgeError(
+                                "Bridge SOURCE root is not configured for package preflight."
+                            )
+                        receipt = bridge.preflight_package(raw_manifest)
+                        self._send(200, {"receipt": receipt})
+                    elif route.startswith("/confirm/"):
+                        receipt_id = route.rsplit("/", 1)[-1]
+                        if payload.get("confirmed") is not True:
+                            raise PremiereBridgeError(
+                                "Explicit confirmed=true is required before queuing import."
+                            )
+                        command = bridge.confirm_package_import(receipt_id, confirmed=True)
                         self._send(202, {"command": command})
+                    elif route == "/command":
+                        raise PremiereBridgeError(
+                            "Direct XML import is disabled. Preflight a handoff package and "
+                            "confirm its receipt explicitly."
+                        )
                     elif route.startswith("/result/"):
                         command_id = route.rsplit("/", 1)[-1]
                         bridge.record_result(command_id, payload)
@@ -188,7 +236,100 @@ class PremiereBridge:
 
         return Handler
 
-    def enqueue_import_xml(self, raw_path: str) -> dict[str, Any]:
+    def preflight_package(self, raw_manifest_path: str) -> dict[str, Any]:
+        """Validate a handoff package and issue a non-authorizing review receipt."""
+        if self.source_root is None:
+            raise PremiereBridgeError("Bridge SOURCE root is not configured for package preflight.")
+        try:
+            manifest = Path(raw_manifest_path).resolve(strict=True)
+            if not manifest.is_relative_to(self.output_root) or not manifest.is_file():
+                raise PremiereBridgeError("Manifest must be inside the configured OUTPUT root.")
+            result = preflight_handoff_package(
+                manifest, output_root=self.output_root, source_root=self.source_root
+            )
+        except (PremiereHandoffPreflightError, OSError) as exc:
+            raise PremiereBridgeError(f"Handoff package preflight failed: {exc}") from exc
+        manifest_digest = str(result["manifest_sha256"])
+        with self._lock:
+            existing_id = self._receipts_by_manifest.get(manifest_digest)
+            if existing_id is not None:
+                return dict(self._preflight_receipts[existing_id])
+            receipt_id = uuid.uuid4().hex
+            receipt = {
+                "schema": "studio-ai-bridge-receipt/1",
+                "receipt_id": receipt_id,
+                "status": "ready_for_user_review",
+                "manifest_sha256": manifest_digest,
+                "manifest_path": str(manifest),
+                "xml_sha256": result["xml_sha256"],
+                "confirmed": False,
+                "command_id": None,
+                "media_count": result["media_count"],
+                "import_authorized": False,
+                "user_confirmation_required": True,
+                "bridge_command_queued": False,
+            }
+            self._preflight_receipts[receipt_id] = receipt
+            self._receipts_by_manifest[manifest_digest] = receipt_id
+            while len(self._preflight_receipts) > self.MAX_STORED_RECEIPTS:
+                oldest_id = next(iter(self._preflight_receipts))
+                oldest = self._preflight_receipts.pop(oldest_id)
+                self._receipts_by_manifest.pop(str(oldest["manifest_sha256"]), None)
+            return dict(receipt)
+
+    def confirm_package_import(self, receipt_id: str, *, confirmed: bool) -> dict[str, Any]:
+        """Queue an import only after an explicit confirmation tied to a fresh receipt."""
+        if confirmed is not True:
+            raise PremiereBridgeError("Explicit user confirmation is required.")
+        with self._lock:
+            receipt = self._preflight_receipts.get(receipt_id)
+            if receipt is None:
+                raise PremiereBridgeError("Unknown or expired preflight receipt.")
+            if receipt.get("confirmed") is True:
+                command = receipt.get("command")
+                if isinstance(command, dict):
+                    return dict(command)
+                raise PremiereBridgeError("Confirmed command record is unavailable.")
+            if receipt_id in self._confirming_receipts:
+                raise PremiereBridgeError("This receipt is already being confirmed.")
+            self._confirming_receipts.add(receipt_id)
+
+        try:
+            manifest_path = str(receipt["manifest_path"])
+            result = preflight_handoff_package(
+                Path(manifest_path),
+                output_root=self.output_root,
+                source_root=self.source_root,  # type: ignore[arg-type]
+            )
+            if (
+                result["manifest_sha256"] != receipt["manifest_sha256"]
+                or result["xml_sha256"] != receipt["xml_sha256"]
+            ):
+                raise PremiereBridgeError(
+                    "Handoff package changed after preflight; create a new receipt."
+                )
+            command = self._enqueue_import_xml(str(result["xml_path"]))
+            command["confirmation_required"] = False
+            command["user_confirmed"] = True
+            command["receipt_id"] = receipt_id
+            with self._lock:
+                current = self._preflight_receipts.get(receipt_id)
+                if current is None:
+                    raise PremiereBridgeError("Preflight receipt expired during confirmation.")
+                current["status"] = "import_queued"
+                current["confirmed"] = True
+                current["import_authorized"] = True
+                current["bridge_command_queued"] = True
+                current["command_id"] = command["id"]
+                current["command"] = dict(command)
+            return dict(command)
+        except (PremiereHandoffPreflightError, OSError) as exc:
+            raise PremiereBridgeError(f"Pre-import verification failed: {exc}") from exc
+        finally:
+            with self._lock:
+                self._confirming_receipts.discard(receipt_id)
+
+    def _enqueue_import_xml(self, raw_path: str) -> dict[str, Any]:
         candidate = Path(raw_path).resolve(strict=True)
         if not candidate.is_relative_to(self.output_root):
             raise PremiereBridgeError("XML faqat tasdiqlangan output papkasidan bo'lishi mumkin.")

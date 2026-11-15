@@ -131,3 +131,45 @@ Asosiy kompyuterda `src/wedding_editor/premiere_handoff.py` qo'shildi. `prefligh
 - Abdulloh branch yangi commit: `e8e54a8 Verify XML media paths against handoff manifest` (GitHub'ga push qilindi).
 
 Yakuniy integratsiya branchi: `work/integration-handoff-review`. Unga Abdullohning yangilangan validator branchi merge qilindi. Bu alohida review branch bo'lib qoladi. `main` ga merge qilinmadi; haqiqiy Premiere importi, CEP/extension ishga tushirish va foydalanuvchi media fayllari bilan test bajarilmadi.
+
+
+## 10. Bridge preflight receipt protocol (2026-11-15)
+
+Asosiy kompyuterda PremiereBridge ga alohida, xavfsiz /preflight endpoint qo'shildi. Bridge faqat OUTPUT ichidagi handoff.json faylini qabul qiladi, SOURCE ildizini alohida konfiguratsiya sifatida talab qiladi va paketni preflight_handoff_package orqali tekshiradi. Muvaffaqiyatli tekshiruv bir martalik receipt ID qaytaradi; GET /preflight/{receipt_id} orqali receiptni qayta ko'rish mumkin.
+
+Receipt idempotent: manifest SHA-256 o'zgarmasa takroriy preflight ayni receiptni qaytaradi. Receipt ombori 128 ta yozuv bilan cheklangan. Bu bosqichda import command yaratilmaydi, /next navbatiga hech narsa qo'shilmaydi, Premiere ishga tushirilmaydi. Receipt import_authorized=false va bridge_command_queued=false deb qayd etadi.
+
+Yangi testlar HTTP endpointni, receiptni qayta olishni, takroriy preflightni, SOURCE konfiguratsiyasi yo'qligini, OUTPUT tashqarisidagi manifestni va XML xeshining buzilishini qamrab oladi.
+
+- Asosiy kompyuter: tests/unit 959 PASS (48.64 s).
+- Ruff: PASS; Mypy: PASS; git diff --check: PASS.
+- Abdulloh: mustaqil FCP7 + manifest validator 19 PASS; Python compile: PASS.
+- Asl media ochilmadi, o'zgartirilmadi; haqiqiy Premiere importi bajarilmadi.
+
+
+## 11. Explicit confirmation gate for Premiere import
+
+Bridge'ning import yo'li endi receipt bilan bog'landi. To'g'ridan-to'g'ri HTTP POST /command orqali XML yo'lini yuborib import navbatiga kiritish bloklandi. Oqim quyidagicha:
+
+1. POST /preflight: manifest va XML tekshiriladi, import navbati bo'sh qoladi.
+2. GET /preflight/{receipt_id}: foydalanuvchi ko'rib chiqishi uchun tekshiruv receipt'i olinadi.
+3. POST /confirm/{receipt_id} faqat JSON confirmed=true bo'lsa qabul qilinadi.
+4. Tasdiqlashdan oldin manifest/XML/SOURCE path mapping qayta tekshiriladi. SHA-256 o'zgargan bo'lsa navbatga hech narsa qo'shilmaydi.
+5. Bitta receipt faqat bitta import command yaratadi. Takroriy tasdiq ayni command ID ni qaytaradi.
+6. Command navbatga qo'shiladi, lekin Bridge Premiere'ni o'zi ishga tushirmaydi. CEP paneli keyin commandni oladi.
+
+Raw XML queue metodi ichki metodga aylantirildi. HTTP orqali import faqat preflight receipt va aniq tasdiqdan o'tishi mumkin. Tasdiqdan so'ng receipt statusi import_queued bo'ladi; bu render/import tugadi degani emas.
+
+
+## 12. Final integrated verification (2026-11-15)
+
+Bridge receipt schema studio-ai-bridge-receipt/1 qo'shildi. Asosiy kompyuterning end-to-end HTTP testi preflight receiptni Abdulloh yozgan mustaqil validator orqali ikki holatda tekshiradi: pending review va confirmed/import_queued. Confirm qilingan holatda command ID, receipt ID, user_confirmed flag va import action o'zaro mosligi tasdiqlanadi.
+
+- Asosiy unit suite: **913 PASS**, GUI oynasini yaratadigan test fayli chiqarib turildi.
+- Ruff: PASS.
+- Mypy: PASS.
+- Abdullohning mustaqil FCP7, handoff manifest va Bridge receipt validatorlari: **26 PASS**.
+- Python compile: PASS; git diff --check: PASS.
+- Alohida to'liq suite urinishida 960 test o'tdi, bitta Tk GUI testi esa muhitdagi tk.tcl/icons.tcl yo'qligi sabab setup bosqichida xato berdi. Tcl/Tk o'rnatilmadi va muhit sozlamalari o'zgartirilmadi.
+
+Haqiqiy Premiere/CEP paneli ishga tushirilmadi. Testlar faqat vaqtinchalik sintetik SOURCE/OUTPUT papkalaridan foydalandi. Tasdiqlash endpointi faqat test HTTP serverida sintetik receipt bilan chaqirildi; foydalanuvchi loyihasiga import qilinmadi.
