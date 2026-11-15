@@ -565,9 +565,20 @@ def test_poll_auto_result_reschedules_when_empty(
 # --- premiere bridge -------------------------------------------------------
 
 
+def _allow_test_license(monkeypatch: pytest.MonkeyPatch) -> None:
+    class _Credential:
+        token = "synthetic-license-bridge-token"
+
+    class _Runtime:
+        def require_active_bridge_credential(self) -> _Credential:
+            return _Credential()
+
+    monkeypatch.setattr(gui, "_create_license_runtime", _Runtime)
+
+
 class FakeBridge:
-    def __init__(self) -> None:
-        self.token = "test-token"
+    def __init__(self, *_args: object, **kwargs: object) -> None:
+        self.token = str(kwargs.get("token") or "test-token")
         self.stopped = False
 
     def start(self) -> tuple[str, int]:
@@ -579,11 +590,23 @@ class FakeBridge:
     def enqueue_import_xml(self, path: str) -> dict[str, str]:
         return {"id": "abc123", "path": path}
 
+    def preflight_package(self, _path: str) -> dict[str, object]:
+        return {
+            "receipt_id": "r" * 32,
+            "media_count": 2,
+            "xml_sha256": "a" * 64,
+        }
+
+    def confirm_package_import(self, _receipt_id: str, *, confirmed: bool) -> dict[str, str]:
+        assert confirmed is True
+        return {"id": "abc123"}
+
 
 def test_start_premiere_bridge_success(
     window: WeddingEditorWindow, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(gui, "PremiereBridge", lambda _root: FakeBridge())
+    _allow_test_license(monkeypatch)
+    monkeypatch.setattr(gui, "PremiereBridge", lambda _root, **kwargs: FakeBridge(**kwargs))
 
     window.start_premiere_bridge()
 
@@ -605,7 +628,9 @@ def test_start_premiere_bridge_is_idempotent(window: WeddingEditorWindow) -> Non
 def test_start_premiere_bridge_reports_os_error(
     window: WeddingEditorWindow, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    def boom(_root: object) -> FakeBridge:
+    _allow_test_license(monkeypatch)
+
+    def boom(_root: object, **_kwargs: object) -> FakeBridge:
         raise OSError("port band")
 
     monkeypatch.setattr(gui, "PremiereBridge", boom)
@@ -627,40 +652,40 @@ def test_send_to_premiere_requires_xml(window: WeddingEditorWindow) -> None:
 
     window.send_to_premiere()
 
-    assert "Premiere XML topilmadi" in str(window.preview_status.cget("text"))
+    assert "Handoff manifest tanlanmadi" in str(window.preview_status.cget("text"))
 
 
 def test_send_to_premiere_reports_enqueue_error(
     window: WeddingEditorWindow, config: AppConfig
 ) -> None:
     assert config.output_root is not None
-    xml = config.output_root / "x.xml"
-    xml.write_text("<xmeml/>", encoding="utf-8")
+    manifest = config.output_root / "handoff.json"
+    manifest.write_text("{}", encoding="utf-8")
     bridge = FakeBridge()
 
-    def boom(_path: str) -> dict[str, str]:
+    def boom(_receipt_id: str, *, confirmed: bool) -> dict[str, str]:
         raise ValueError("navbat to'la")
 
-    bridge.enqueue_import_xml = boom  # type: ignore[method-assign]
+    bridge.confirm_package_import = boom  # type: ignore[method-assign]
     window.premiere_bridge = bridge  # type: ignore[assignment]
-    window.auto_xml_path = xml
+    _dialogs_on(window).path = str(manifest)
 
     window.send_to_premiere()
 
-    assert "XML uzatilmadi: navbat to'la" in str(window.preview_status.cget("text"))
+    assert "Import navbatga qo'shilmadi: navbat to'la" in str(window.preview_status.cget("text"))
 
 
 def test_send_to_premiere_queues_command(window: WeddingEditorWindow, config: AppConfig) -> None:
     assert config.output_root is not None
-    xml = config.output_root / "x.xml"
-    xml.write_text("<xmeml/>", encoding="utf-8")
+    manifest = config.output_root / "handoff.json"
+    manifest.write_text("{}", encoding="utf-8")
     window.premiere_bridge = FakeBridge()  # type: ignore[assignment]
-    window.auto_xml_path = xml
+    _dialogs_on(window).path = str(manifest)
 
     window.send_to_premiere()
 
     status = str(window.preview_status.cget("text"))
-    assert "XML Premiere paneliga yuborildi" in status
+    assert "Import buyrug'i navbatga qo'shildi" in status
     assert "abc123" in status
 
 

@@ -765,11 +765,16 @@ def _allow_test_license(monkeypatch: pytest.MonkeyPatch) -> None:
 
 class _FakeBridge:
     def __init__(
-        self, output: Path, *, source_root: Path | None = None, fail: bool = False
+        self,
+        output: Path,
+        *,
+        source_root: Path | None = None,
+        token: str | None = None,
+        fail: bool = False,
     ) -> None:
         self.output = output
         self.source_root = source_root
-        self.token = "synthetic-token"
+        self.token = token or "synthetic-token"
         self.stopped = False
         self.port: int | None = None
         self._fail = fail

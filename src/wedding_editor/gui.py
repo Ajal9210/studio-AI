@@ -1200,6 +1200,9 @@ class WeddingEditorWindow:
             ],
         )
         if not manifest_path:
+            self.preview_status.configure(
+                text="Handoff manifest tanlanmadi. Import bajarilmadi."
+            )
             return
         try:
             receipt = self.premiere_bridge.preflight_package(manifest_path)
