@@ -59,6 +59,7 @@ class JobContext:
 
 
 ProgressCallback = Callable[[ProgressEvent], None]
+ApprovalCallback = Callable[[JobCheckpoint], bool]
 
 
 def run_registered_job(
@@ -71,6 +72,7 @@ def run_registered_job(
     source_paths: Sequence[Path],
     cancellation_requested: Callable[[], bool] = lambda: False,
     on_progress: ProgressCallback | None = None,
+    approval_granted: ApprovalCallback = lambda _checkpoint: False,
 ) -> JobCheckpoint:
     """Run a sequential module plan and persist every checkpoint.
 
@@ -220,7 +222,9 @@ def run_registered_job(
                         state=state,
                     )
                 )
-            checkpoint(state)
+            current_checkpoint = checkpoint(state)
+            if state is JobState.READY_FOR_REVIEW and not approval_granted(current_checkpoint):
+                return checkpoint(JobState.WAITING_FOR_USER)
 
         manifest.end()
         return checkpoint(JobState.COMPLETED)
