@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from wedding_editor.core.errors import MediaError
+from wedding_editor.core.safe_io import sha256_file
 from wedding_editor.core.timeline_v3 import (
     TimelineSequence,
     TimelineTrack,
@@ -20,6 +21,7 @@ from wedding_editor.core.timeline_v3 import (
 )
 
 from .sync_map import validate_verified_sync_map
+from .timeline_v3_xml_exporter import build_fcp7_xml_v3
 
 
 def build_multicam_timeline(
@@ -152,3 +154,67 @@ def build_multicam_timeline(
 
 
 __all__ = ["build_multicam_timeline"]
+
+
+def build_verified_multicam_xml(
+    sync_map: Mapping[str, Any],
+    *,
+    source_root: str | Path,
+    camera_metadata: Mapping[str, Mapping[str, Any]],
+    sequence_name: str = "Studio AI Multicam",
+    sequence_width: int = 1920,
+    sequence_height: int = 1080,
+    audio_sample_rate: int = 48000,
+) -> str:
+    """Build FCP7 XML only after before/after source size and SHA-256 checks.
+
+    Source media is opened read-only for hashing. No XML file is written and no
+    Premiere command is sent; the returned XML string is ready for a later
+    SafeWriter OUTPUT-only step after explicit user confirmation.
+    """
+    root = Path(source_root).resolve(strict=True)
+    if not root.is_dir():
+        raise MediaError("Multicam source root must be a directory.")
+    verified = validate_verified_sync_map(sync_map)
+    timeline, media_paths, media_manifest = build_multicam_timeline(
+        verified,
+        source_root=root,
+        camera_metadata=camera_metadata,
+        sequence_width=sequence_width,
+        sequence_height=sequence_height,
+        audio_sample_rate=audio_sample_rate,
+    )
+
+    expected: dict[str, tuple[int, str]] = {}
+    resolved_paths: dict[str, Path] = {}
+    for camera in verified["cameras"]:
+        camera_id = camera["camera_id"]
+        metadata = camera_metadata[camera_id]
+        media_id = metadata["media_id"]
+        relative = Path(camera["source"]["relative_path"])
+        source = (root / relative).resolve(strict=True)
+        if not source.is_relative_to(root) or not source.is_file():
+            raise MediaError(f"{camera_id}: source is outside the approved root or not a file.")
+        expected[media_id] = (camera["source"]["size_bytes"], camera["source"]["sha256"])
+        resolved_paths[media_id] = source
+
+    def assert_sources_unchanged() -> None:
+        for media_id, source in resolved_paths.items():
+            expected_size, expected_hash = expected[media_id]
+            try:
+                actual_size = source.stat().st_size
+                actual_hash = sha256_file(source)
+            except OSError as exc:
+                raise MediaError(f"Source could not be verified: {source.name}") from exc
+            if actual_size != expected_size or actual_hash != expected_hash:
+                raise MediaError(f"Source identity changed or differs from Sync Map: {source.name}")
+
+    assert_sources_unchanged()
+    xml_text = build_fcp7_xml_v3(
+        timeline,
+        media_paths,
+        media_manifest=media_manifest,
+        sequence_name=sequence_name,
+    )
+    assert_sources_unchanged()
+    return xml_text

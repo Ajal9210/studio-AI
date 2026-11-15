@@ -1,10 +1,14 @@
 from __future__ import annotations
 
+import hashlib
 from copy import deepcopy
 
 import pytest
 
-from wedding_editor.analysis.multicam_timeline import build_multicam_timeline
+from wedding_editor.analysis.multicam_timeline import (
+    build_multicam_timeline,
+    build_verified_multicam_xml,
+)
 from wedding_editor.analysis.sync_map import SYNC_MAP_SCHEMA
 from wedding_editor.analysis.timeline_v3_xml_exporter import build_fcp7_xml_v3
 from wedding_editor.core.errors import MediaError
@@ -132,3 +136,44 @@ def test_metadata_camera_set_must_match_sync_map(tmp_path) -> None:
     metadata.pop("CAM_B")
     with pytest.raises(MediaError, match="camera set exactly"):
         build_multicam_timeline(_sync_map(), source_root=tmp_path, camera_metadata=metadata)
+
+
+def test_verified_xml_rechecks_real_source_identity_read_only(tmp_path) -> None:
+    payload = _sync_map()
+    metadata = _metadata()
+    (tmp_path / "CAM_A").mkdir()
+    (tmp_path / "CAM_B").mkdir()
+    source_a = tmp_path / "CAM_A" / "a.mp4"
+    source_b = tmp_path / "CAM_B" / "b.mp4"
+    source_a.write_bytes(b"synthetic-camera-a")
+    source_b.write_bytes(b"synthetic-camera-b")
+    for camera_id, source in (("CAM_A", source_a), ("CAM_B", source_b)):
+        payload_camera = next(item for item in payload["cameras"] if item["camera_id"] == camera_id)
+        payload_camera["source"]["size_bytes"] = source.stat().st_size
+        payload_camera["source"]["sha256"] = hashlib.sha256(source.read_bytes()).hexdigest()
+
+    xml = build_verified_multicam_xml(
+        payload,
+        source_root=tmp_path,
+        camera_metadata=metadata,
+        sequence_name="Studio AI Verified Multicam",
+    )
+    assert '<xmeml version="5">' in xml
+    assert "<start>12</start>" in xml
+    assert source_a.read_bytes() == b"synthetic-camera-a"
+    assert source_b.read_bytes() == b"synthetic-camera-b"
+
+
+def test_verified_xml_rejects_changed_source_hash(tmp_path) -> None:
+    payload = _sync_map()
+    metadata = _metadata()
+    (tmp_path / "CAM_A").mkdir()
+    (tmp_path / "CAM_B").mkdir()
+    (tmp_path / "CAM_A" / "a.mp4").write_bytes(b"not-the-expected-source")
+    (tmp_path / "CAM_B" / "b.mp4").write_bytes(b"synthetic-camera-b")
+    with pytest.raises(MediaError, match="Source identity changed"):
+        build_verified_multicam_xml(
+            payload,
+            source_root=tmp_path,
+            camera_metadata=metadata,
+        )

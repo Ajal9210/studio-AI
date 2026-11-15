@@ -83,3 +83,9 @@ Current safe-export boundary:
 - FCP7 XML serialization is delegated to the existing `build_fcp7_xml_v3` implementation.
 
 Tests cover positive and negative offsets, XML serialization, camera-set/path mismatch, non-zero drift, and variable offsets. This is not yet a Premiere Bridge import or a real-project validation.
+
+### Read-only source verification before XML serialization
+
+`analysis.multicam_timeline.build_verified_multicam_xml` now wraps the Timeline V3 adapter and existing FCP7 XML serializer. It resolves each approved relative source path under the supplied source root, checks file size and SHA-256 against the verified Sync Map before serialization, and repeats the checks after serialization. It returns XML text only; it does not write an artifact or send a Bridge command. The future OUTPUT-only writer and user-confirmed Bridge import remain separate steps.
+
+Synthetic tests create temporary fake media files, verify matching hashes, and prove the source bytes remain unchanged. A mismatched source hash is rejected.
