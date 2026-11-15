@@ -9,6 +9,7 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.api.auth import _current_session, SESSION_COOKIE
+from app.core import ratelimit
 from app.core.database import get_db
 from app.models import CloudTask, Device
 
@@ -172,7 +173,11 @@ def task_payload(task: CloudTask) -> dict:
     }
 
 
-@router.post("", status_code=201)
+@router.post(
+    "",
+    status_code=201,
+    dependencies=[Depends(ratelimit.limiter("tasks.create", ratelimit.TASK_CREATION))],
+)
 def create_task(
     payload: TaskCreateRequest,
     authorization: str | None = Header(default=None),

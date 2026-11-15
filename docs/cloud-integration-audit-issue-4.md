@@ -24,7 +24,7 @@ Tasdiqlangan ish muhiti: Python 3.12.16 (`.venv`), pytest 9.x, ruff 0.14.x. Root
 - **FAIL**: 16 ta nuqson topildi (3 HIGH, 7 MEDIUM, 6 LOW).
 - **NOT VERIFIED**: 2 ta jihat (brauzer cookie/CORS, production deploy). Cloud API runtime (N1) keyinchalik vaqtinchalik venv'da **VERIFIED** qilindi.
 
-Eng muhim xulosa: **"Cloud faqat metadata oladi, media yo'li chiqmaydi" degan va'da to'liq bajarilmagan.** Audit paytida bir nechta mustaqil bypass mavjud edi (camelCase kalitlar, UNC/file URI, relative yo'llar, oddiy fayl nomi). **F1-F3 `work/opencode-fix-metadata` branchida tuzatildi** (9-bo'lim), qolgan 13 nuqson ochiq. Server ko'p holatda ikkinchi qatlam bo'lib ushlaydi, lekin desktop connector'ning o'zi ham mustaqil himoyalanishi shart, chunki u boshqa/kelajakdagi backend bilan ham ishlashi mumkin.
+Eng muhim xulosa: **"Cloud faqat metadata oladi, media yo'li chiqmaydi" degan va'da to'liq bajarilmagan.** Audit paytida bir nechta mustaqil bypass mavjud edi (camelCase kalitlar, UNC/file URI, relative yo'llar, oddiy fayl nomi). **F1-F4 `work/opencode-fix-metadata` branchida tuzatildi** (9 va 11-bo'limlar), qolgan 12 nuqson ochiq. Server ko'p holatda ikkinchi qatlam bo'lib ushlaydi, lekin desktop connector'ning o'zi ham mustaqil himoyalanishi shart, chunki u boshqa/kelajakdagi backend bilan ham ishlashi mumkin.
 
 ## 2. Topilmalar
 
@@ -59,11 +59,12 @@ Severity: **HIGH** = maxfiylik va'zasini buzadi yoki hisobni himoyasiz qoldiradi
 
 ### F4 — HIGH — Rate limiting umuman yo'q
 
-- Dalil: `cloud-api/app/` da `slowapi`/`Limiter`/`rate_limit`/`RateLimit` topilmadi (statik skan).
-- Talab: `docs/cloud-connector-api-contract.md:44`.
+- **HOLAT: TUZATILDI** — `cloud-api/app/core/ratelimit.py` qo'shildi (sliding window, 429 + `Retry-After`); login/desktop-login 5 muvaffaqiyatsiz urinish/15 daqiqa (IP + hisob), qurilma ro'yxati 60/min, heartbeat 240/min, vazifa yaratish 60/min. Runtime va statik xfail'lar oddiy PASS testga aylantirildi.
+- Dalil (audit paytida): `cloud-api/app/` da `slowapi`/`Limiter`/`rate_limit`/`RateLimit` topilmadi (statik skan).
+- Talab: `docs/cloud-connector-api-contract.md` "Security requirements" — qurilma ro'yxati, heartbeat va vazifa yaratish uchun rate limit.
 - Ta'sir: `POST /auth/login` (`auth.py:198-210`) va `POST /auth/desktop/login` (`auth.py:232-249`) cheksiz parol urinishlariga ochiq; argon2 hisoblash CPU DoS vektori ham.
-- Test: `test_api_enforces_rate_limit` (static xfail), `cloud-api/tests/test_integration_audit.py::test_repeated_login_failures_are_rate_limited` (runtime xfail).
-- Tavsiya: IP + email bo'yicha token bucket (masalan 5 urinish/15 daqiqa), javobda `Retry-After`.
+- Test: `test_api_enforces_rate_limit`, `test_rate_limits_are_wired_into_sensitive_routes` (statik), `...::test_repeated_login_failures_are_rate_limited`, `...::test_successful_login_clears_failed_attempts`, `...::test_failed_logins_for_one_account_do_not_block_another` (runtime).
+- Tuzatish tafsiloti: 9.1 va 11-bo'limlar.
 
 ### F5 — MEDIUM — Terminal holatdagi vazifani bekor qilish "muvaffaqiyatli" deb qaytadi
 
@@ -191,19 +192,19 @@ Qo'shimcha: to'liq root test suite **1006 passed, 27 xfailed, 0 failed** (44.77 
 
 Yangi fayllar (faqat qo'shilgan, hech qanday mavjud fayl o'zgartirilmagan):
 
-1. `tests/unit/test_cloud_integration_audit.py` — **88 test** (78 PASS, 10 strict xfail). F1-F3 tuzatilgach 17 xfail oddiy testga aylandi va 14 yangi himoya testi qo'shildi. Hozir ishlaydi:
+1. `tests/unit/test_cloud_integration_audit.py` — **89 test** (80 PASS, 9 strict xfail). F1-F3 tuzatilgach 17 xfail oddiy testga aylandi va 14 yangi himoya testi qo'shildi; F4 tuzatilganda 1 xfail 2 real testga almashtirildi. Hozir ishlaydi:
    - desktop connector/session xatti-harakati (mock'siz, sintetik qiymatlar),
    - Cloud API `_validate_metadata` AST orqali import'siz qayta qurilib tekshiriladi,
    - web va API statik kontraktlari,
    - har bir **ochiq** nuqson uchun aynan bitta xfail (tuzatilganda XPASS bo'lib signal beradi).
 
-2. `cloud-api/tests/test_integration_audit.py` — **29 test** (unittest + TestClient + temp SQLite; runtime'da **24 passed, 5 xfailed**):
+2. `cloud-api/tests/test_integration_audit.py` — **31 test** (unittest + TestClient + temp SQLite; runtime'da **27 passed, 4 xfailed**):
    - hisoblar/qurilmalar izolyatsiyasi, sessiya cookie bayroqlari, logout revoke, desktop bearer,
    - metadata filtri (snake_case, camelCase, relative, `file:` URI, fayl nomi — barchasi PASS),
    - vazifa holati mashinasi (claim → running, cancel → cancel_requested, complete acknowledge),
    - GET `/licenses/me` yozuvining runtime isboti (subscription'siz sintetik hisob),
-   - rate limit runtime xfail,
-   - `expectedFailure` bilan belgilangan **5** nuqson (F1-F3 tuzatilgach 3 tadan olib tashlandi).
+   - rate limit: 5 xato urinishdan keyin 429 + `Retry-After`, muvaffaqiyat hisoblagichni tozalaydi, boshqa hisob bloklanmaydi,
+   - `expectedFailure` bilan belgilangan **4** nuqson (F1-F4 tuzatilgach 3+1 tadan olib tashlandi).
 
 3. `docs/cloud-integration-audit-issue-4.md` — shu hisobot.
 
@@ -235,23 +236,24 @@ Natijalar (F1-F3 tuzatishidan keyin):
 
 | Buyruq | Natija |
 |---|---|
-| `pytest tests/unit/test_cloud_integration_audit.py` | **PASS** — 78 passed, 10 xfailed, 0 failed (0.8 s) |
-| `pytest` (to'liq root suite) | **PASS** — 1037 passed, 10 xfailed, 0 failed (34.36 s) |
-| `ruff check` (o'zgartirilgan 4 py fayl) | **PASS** — yangi xato yo'q; `cloud-api` faylida oldindan mavjud B008/I001/UP017 va testda SIM105 qoldi |
-| `ruff format --check` (F1-F3 da tegilgan qatorlar) | **PASS** — `connector.py`, ikkala test fayli toza; `cloud-api/app/api/tasks.py` da faqat oldindan mavjud format farqlari |
-| `py_compile` (4 py fayl) | **PASS** |
-| `mypy src` | **FAIL (oldindan mavjud)** — `connector.py:311` `no-any-return` auditgacha ham bor edi (baseline: `269`), F1-F3 bilan bog'liq emas |
-| `pytest cloud-api/tests/test_integration_audit.py` (vaqtinchalik venv) | **PASS** — 24 passed, 5 xfailed, 0 failed (13.59 s) |
-| `pytest tests` (to'liq cloud-api suite, vaqtinchalik venv) | **PASS** — 52 passed, 5 xfailed, 0 failed (19.80 s) |
+| `pytest tests/unit/test_cloud_integration_audit.py` | **PASS** — 80 passed, 9 xfailed, 0 failed (0.84 s) |
+| `pytest` (to'liq root suite) | **PASS** — 1039 passed, 9 xfailed, 0 failed (32.84 s); birinchi yurgizishda `test_gui_window.py` da Qt teardown error bir marta chiqdi, alohida va qayta yurgizishda PASS (cloud o'zgarishlariga aloqasi yo'q) |
+| `ruff check` (yangi `ratelimit.py` + root audit testi) | **PASS** — "All checks passed" |
+| `ruff check` (cloud-api fayllari) | **PASS (yangi xato yo'q)** — faqat oldindan mavjud B008/I001/UP017/RUF001/E501 qoldi (baseline backup'da ham bir xil) |
+| `ruff format --check` (`ratelimit.py`, root audit testi) | **PASS** |
+| `py_compile` (8 py fayl) | **PASS** |
+| `pytest cloud-api/tests/test_integration_audit.py` (vaqtinchalik venv) | **PASS** — 27 passed, 4 xfailed, 0 failed (15.68 s) |
+| `pytest tests` (to'liq cloud-api suite, vaqtinchalik venv) | **PASS** — 55 passed, 4 xfailed, 0 failed (22.05 s) |
 
 ## 7. Tavsiya etilgan tuzatish tartibi
 
 1. ~~**F1 + F2 + F3**~~ — **bajarildi (9-bo'lim)**: camelCase normalizatsiya, suffiks bloklash, `search` asosidagi yo'l patterni (`file:`, UNC, `~`, `./`, `../`, fayl kengaytmalari) ikkala tomonda bir xil.
-2. **F4** — login/desktop-login uchun rate limit; keyin F7/F8 (email tasdiqlash siyosati va dev token sharti).
-3. **F5 + F6** — cancel semantikasi (409) va GET yozuvini olib tashlash + `Subscription` unikalligi.
-4. **F9 + F13 + F14** — startup konfiguratsiya tekshiruvlari va xato tiplarini birxillashtirish.
-5. **F10** — same-origin proxy yoki cookie siyosatini qayta ko'rib chiqish (brauzerda tasdiqlash bilan).
-6. **F11 + F12 + F15 + F16** — qurilma revoke, sessiyani qurilmaga bog'lash, pattern va CORS gigienasi.
+2. ~~**F4**~~ — **bajarildi (11-bo'lim)**: login/desktop-login uchun 5 xato/15 daqiqa, qurilma ro'yxati 60/min, heartbeat 240/min, vazifa yaratish 60/min; 429 + `Retry-After`.
+3. **F7 + F8** — email tasdiqlash siyosati va dev token sharti.
+4. **F5 + F6** — cancel semantikasi (409) va GET yozuvini olib tashlash + `Subscription` unikalligi.
+5. **F9 + F13 + F14** — startup konfiguratsiya tekshiruvlari va xato tiplarini birxillashtirish.
+6. **F10** — same-origin proxy yoki cookie siyosatini qayta ko'rib chiqish (brauzerda tasdiqlash bilan).
+7. **F11 + F12 + F15 + F16** — qurilma revoke, sessiyani qurilmaga bog'lash, pattern va CORS gigienasi.
 
 Har bir tuzatishdan keyin mos strict xfail testini oddiy testga aylantirish va `docs/cloud-connector-api-contract.md` ni yangilash kerak.
 
@@ -261,7 +263,8 @@ Har bir tuzatishdan keyin mos strict xfail testini oddiy testga aylantirish va `
 - Brauzer cookie/CORS muammosi (F10) faqat kod daliliga asoslangan; foydalanuvchi oqimida bu "login ishlamaydi" ko'rinishida chiqishi mumkin.
 - Audit Issue #4 ning **aniq matni** bilan solishtirilmagan (N4); talablar boshqacha bo'lsa, doira kengaytirilishi kerak.
 - `web` build/lint tekshirilmadi (`node_modules` yo'q) — statik matn tekshiruvi TypeScript xatolarini ushlamaydi.
-- Bu hisobot "cloud 100% xavfsiz" degani emas: **13 nuqson ochiq (1 HIGH — F4), F1-F3 tuzatildi**. Runtime suite yashil, ammo 5 xfail aynan shu ochiq nuqsonlarni ko'rsatib turadi.
+- Rate limiter **jarayon ichida** (in-process) ishlaydi: bir nechta worker/replica bo'lsa, har biri o'z budjetini sanaydi. Production'da umumiy store (Redis) yoki gateway darajasidagi limit kerak — bu F4 tuzatishining ochiq cheklovi.
+- Bu hisobot "cloud 100% xavfsiz" degani emas: **12 nuqson ochiq (0 HIGH), F1-F4 tuzatildi**. Runtime suite yashil, ammo 4 xfail aynan shu ochiq nuqsonlarni ko'rsatib turadi.
 
 ## 9. F1-F3 tuzatish jurnali
 
@@ -278,7 +281,7 @@ Har bir tuzatishdan keyin mos strict xfail testini oddiy testga aylantirish va `
   - bloklanadi: `filePath`, `sourcePath`, `Path`, `FILE_PATH`, `image_path`, `\\\\server\\share\\clip.mp4`, `file:///C:/Media/clip.mp4`, `./relative/clip.mp4`, `../clips/a.mp4`, `~/Videos/a.mp4`, `IMG_0042.mov`, `video.MP4`;
   - o'tadi: `https://cloud.example.com/api/v1`, `http://127.0.0.1:8000/account`, `profile: wedding`, `file_size`, `source_media_policy`.
 - Cheklovlar: fayl nomi endi **barcha** matn maydonlarida (prompt, error, result) bloklanadi — bu contract talabiga mos, lekin foydalanuvchi promptida fayl nomi uchrasa 422 qaytadi. Kengaytma ro'yxati (`mp4`, `mov`, `mxf`, `wav`, `prproj`, `aep`, `jpg`, ...) kodda yagona ro'yxat sifatida ikkala faylda takrorlanadi — yangi format qo'shilsa ikkalasini ham yangilash shart.
-- Tekshirilmagan: cloud API runtime **keyinchalik tekshirildi** — 10-bo'limga qarang (24 passed, 5 xfailed; 52 passed, 5 xfailed).
+- Tekshirilmagan: cloud API runtime **keyinchalik tekshirildi** — 10-bo'limga qarang (24 passed, 5 xfailed; 52 passed, 5 xfailed). F4 tuzatilgach 27/4 va 55/4 bo'ldi (11-bo'lim).
 
 ## 10. Runtime tasdiq jurnali (N1 yopilishi)
 
@@ -295,3 +298,31 @@ Har bir tuzatishdan keyin mos strict xfail testini oddiy testga aylantirish va `
   2. media-upload route tekshiruvi `app.routes` → `app.openapi()["paths"]` (yangi FastAPI wrapper'lari `.path` bermaydi).
 - Backup: `backups/fix-metadata-20261115/cloud-api__tests__test_integration_audit.before-runtime-run.py` (SHA-256 `77FE8B52…`, manba bilan mos).
 - Xulosa: **F1-F3 statik + runtime dalil bilan PASS**; 5 xfail ochiq F4-F8 nuqsonlarini bildiradi va tuzatilganda XPASS signali beradi.
+
+## 11. F4 tuzatish jurnali (rate limiting)
+
+- Branch: `work/opencode-fix-metadata` (asos `629aaed`).
+- Yondashuv: yangi dependency qo'shilmadi. `cloud-api/app/core/ratelimit.py` — thread-safe sliding-window store, `math.ceil` bilan `Retry-After` (sekund), identifikatorlar SHA-256 qisqartmasi bilan kalitga aylanadi (xom email saqlanmaydi). `RATE_LIMIT_ENABLED` (default `true`) orqali o'chirish mumkin.
+- Limitlar:
+  | Scope | Limit | Kalit |
+  |---|---|---|
+  | `auth.login` | 5 xato / 15 daqiqa | client IP + email |
+  | `auth.desktop_login` | 5 xato / 15 daqiqa | client IP + email |
+  | `devices.register` | 60 / daqiqa | client IP |
+  | `devices.heartbeat` | 240 / daqiqa | client IP |
+  | `tasks.create` | 60 / daqiqa | client IP |
+- Xatti-harakat: login'da `check` parol tekshiruvidan **oldin** ishlaydi (argon2 CPU sarfi cheklanadi), xato urinishdan keyin `record`, muvaffaqiyatli kirishda `clear` — ya'ni to'g'ri parol kiritgan foydalanuvchi blokdan chiqadi. Limitdan oshgan so'rov `429` + `Retry-After` oladi; CORS `expose_headers=["Retry-After"]` qo'shildi.
+- O'zgargan fayllar:
+  1. `cloud-api/app/core/ratelimit.py` (yangi) — store, `Limit`, limitlar, `limiter()` dependency.
+  2. `cloud-api/app/core/config.py` — `rate_limit_enabled: bool = True`.
+  3. `cloud-api/app/api/auth.py` — `login` va `desktop_login` da check/record/clear.
+  4. `cloud-api/app/api/devices.py` — register/heartbeat route'larida limiter dependency.
+  5. `cloud-api/app/api/tasks.py` — task creation route'ida limiter dependency.
+  6. `cloud-api/app/main.py` — `Retry-After` sarlavhasini CORS orqali ochish.
+  7. `tests/unit/test_cloud_integration_audit.py` — xfail o'rniga 2 real statik test.
+  8. `cloud-api/tests/test_integration_audit.py` — `expectedFailure` olib tashlandi, 2 yangi runtime test, `setUp`/`tearDown` da limiter reset.
+  9. `docs/cloud-connector-api-contract.md` — aniq limitlar va 429 semantikasi.
+  10. shu hisobot.
+- Dalil (runtime): 12 xato urinish → `[401] * 5 + [429]`, `Retry-After >= 1`; muvaffaqiyatli login hisoblagichni tozalaydi; bir hisobning xatolari boshqa hisob login'iga ta'sir qilmaydi.
+- Backup: `backups/fix-ratelimit-20261115/` — 9 fayl (8 o'zgartirilgan + `main.py`), har biri SHA-256 bilan tasdiqlangan.
+- Ochiq cheklov: limiter in-process; ko'p worker'li deploy'da umumiy store kerak. Shu sabab F4 faqat **bitta jarayon** doirasida to'liq kafolat beradi.

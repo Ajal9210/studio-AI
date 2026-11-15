@@ -30,6 +30,7 @@ WEB_SRC = REPO_ROOT / "web" / "src"
 
 TASKS_MODULE = CLOUD_API / "app" / "api" / "tasks.py"
 AUTH_MODULE = CLOUD_API / "app" / "api" / "auth.py"
+RATELIMIT_MODULE = CLOUD_API / "app" / "core" / "ratelimit.py"
 LICENSES_MODULE = CLOUD_API / "app" / "api" / "licenses.py"
 MAIN_MODULE = CLOUD_API / "app" / "main.py"
 DEVICES_MODULE = CLOUD_API / "app" / "api" / "devices.py"
@@ -471,18 +472,24 @@ def test_api_status_enum_matches_connector_expectations():
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="contract:44 rate limit talab qiladi, amalda hech qanday limiter yo'q",
-)
 def test_api_enforces_rate_limit():
-    tokens = ("slowapi", "Limiter(", "rate_limit", "RateLimit")
-    hits = [
-        path.name
-        for path in (CLOUD_API / "app").rglob("*.py")
-        if any(token in path.read_text(encoding="utf-8") for token in tokens)
-    ]
-    assert hits, "Cloud API uchun rate limiting topilmadi"
+    source = _read(RATELIMIT_MODULE)
+    assert "class Limit" in source
+    assert "HTTP_429_TOO_MANY_REQUESTS" in source
+    assert "Retry-After" in source
+    assert "class _SlidingWindowStore" in source
+
+
+def test_rate_limits_are_wired_into_sensitive_routes():
+    auth = _read(AUTH_MODULE)
+    for scope in ("auth.login", "auth.desktop_login"):
+        assert f'ratelimit.check("{scope}"' in auth
+        assert f'ratelimit.record("{scope}"' in auth
+        assert f'ratelimit.clear("{scope}"' in auth
+    devices = _read(DEVICES_MODULE)
+    assert 'ratelimit.limiter("devices.register"' in devices
+    assert 'ratelimit.limiter("devices.heartbeat"' in devices
+    assert 'ratelimit.limiter("tasks.create"' in _read(TASKS_MODULE)
 
 
 @pytest.mark.xfail(

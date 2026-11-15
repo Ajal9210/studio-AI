@@ -6,6 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from authlib.integrations.starlette_client import OAuth
+from app.core import ratelimit
 from app.core.database import get_db
 from app.core.security import hash_password, verify_password, new_opaque_token, digest_token
 from app.models import User, UserSession, EmailVerification, Subscription
@@ -196,11 +197,19 @@ def verify_email(payload: VerifyEmailRequest, db: Session = Depends(get_db)):
     return {"verified": True, "user_id": user.id}
 
 @router.post("/login")
-def login(payload: LoginRequest, response: Response, db: Session = Depends(get_db)):
+def login(
+    payload: LoginRequest,
+    request: Request,
+    response: Response,
+    db: Session = Depends(get_db),
+):
     email = str(payload.email).strip().lower()
+    ratelimit.check("auth.login", ratelimit.LOGIN_FAILURES, request, email)
     user = db.scalar(select(User).where(User.email == email))
     if not user or not user.is_active or not verify_password(user.password_hash, payload.password):
+        ratelimit.record("auth.login", ratelimit.LOGIN_FAILURES, request, email)
         raise HTTPException(status_code=401, detail="Email yoki parol noto‘g‘ri.")
+    ratelimit.clear("auth.login", request, email)
     raw, expires = _issue_session(db, user)
     db.commit()
     _set_session_cookie(response, raw)
@@ -230,12 +239,15 @@ def logout(response: Response,
 
 
 @router.post("/desktop/login")
-def desktop_login(payload: LoginRequest, db: Session = Depends(get_db)):
+def desktop_login(payload: LoginRequest, request: Request, db: Session = Depends(get_db)):
     """Issue a revocable 12-hour bearer session for the installed desktop app."""
     email = str(payload.email).strip().lower()
+    ratelimit.check("auth.desktop_login", ratelimit.DESKTOP_LOGIN_FAILURES, request, email)
     user = db.scalar(select(User).where(User.email == email))
     if not user or not user.is_active or not verify_password(user.password_hash, payload.password):
+        ratelimit.record("auth.desktop_login", ratelimit.DESKTOP_LOGIN_FAILURES, request, email)
         raise HTTPException(status_code=401, detail="Email or password is incorrect.")
+    ratelimit.clear("auth.desktop_login", request, email)
     raw = new_opaque_token()
     expires = _now() + timedelta(hours=12)
     db.add(UserSession(user_id=user.id, token_digest=digest_token(raw), expires_at=expires))

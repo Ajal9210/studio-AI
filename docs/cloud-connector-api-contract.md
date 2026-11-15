@@ -63,7 +63,11 @@ weaken the guarantee. Rules must be changed in both files together.
 - Verify the bearer session on every request and scope every resource to its
 authenticated user.
 - Enforce device ownership, per-user task ownership and request-size limits.
-- Apply rate limits to device registration, heartbeat and task creation.
+- Apply rate limits to device registration (60/min), heartbeat (240/min) and
+  task creation (60/min), and to failed password checks on `POST /auth/login`
+  and `POST /auth/desktop/login` (5 failures per 15 minutes per client address
+  and account). A limited request returns `429` with `Retry-After` in seconds.
+  The limiter is in-process; multi-worker deployments need a shared store.
 - Store token digests, never raw long-lived tokens.
 - Log event IDs and status transitions, not prompts or local file paths.
 - Cancellation is a request; local workers stop only at safe checkpoints.

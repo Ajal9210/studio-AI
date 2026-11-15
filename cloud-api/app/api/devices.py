@@ -5,6 +5,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from app.api.auth import _current_session, SESSION_COOKIE
+from app.core import ratelimit
 from app.core.database import get_db
 from app.models import Device
 
@@ -46,7 +47,10 @@ def device_payload(device: Device) -> dict:
     }
 
 
-@router.post("/register")
+@router.post(
+    "/register",
+    dependencies=[Depends(ratelimit.limiter("devices.register", ratelimit.DEVICE_REGISTRATION))],
+)
 def register_device(
     payload: DeviceRegisterRequest,
     authorization: str | None = Header(default=None),
@@ -73,7 +77,10 @@ def register_device(
     return {"registered": True, "device": device_payload(device)}
 
 
-@router.post("/heartbeat")
+@router.post(
+    "/heartbeat",
+    dependencies=[Depends(ratelimit.limiter("devices.heartbeat", ratelimit.DEVICE_HEARTBEAT))],
+)
 def heartbeat(
     payload: DeviceHeartbeatRequest,
     authorization: str | None = Header(default=None),

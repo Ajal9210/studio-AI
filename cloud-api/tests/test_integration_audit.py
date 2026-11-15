@@ -26,6 +26,7 @@ from unittest.mock import patch
 
 from app.core.database import get_db
 from app.core.security import digest_token, hash_password, new_opaque_token
+from app.core import ratelimit
 from app.main import app
 from app.models import Base, Subscription, User, UserSession
 from fastapi.testclient import TestClient
@@ -39,6 +40,9 @@ API = "/api/v1"
 
 class IntegrationAuditTests(unittest.TestCase):
     def setUp(self):
+        # Rate-limit state is process-wide and keyed by client address, so every
+        # test starts from an empty budget instead of inheriting the previous one.
+        ratelimit.reset()
         handle, self.db_path = tempfile.mkstemp(suffix=".db")
         os.close(handle)
         self.engine = create_engine(
@@ -61,6 +65,7 @@ class IntegrationAuditTests(unittest.TestCase):
     def tearDown(self):
         self.client.close()
         app.dependency_overrides.clear()
+        ratelimit.reset()
         self.engine.dispose()
         # Windows'da SQLite fayli hali ochiq bo'lishi mumkin; best-effort cleanup.
         try:
@@ -454,18 +459,44 @@ class IntegrationAuditTests(unittest.TestCase):
 
     # -- rate limiting va umumiy API yuzasi -------------------------------
 
-    @unittest.expectedFailure
     def test_repeated_login_failures_are_rate_limited(self):
         # docs/cloud-connector-api-contract.md:44 rate limit talab qiladi.
         self.register()
-        statuses = [
+        responses = [
             self.client.post(
                 f"{API}/auth/login",
                 json={"email": "synthetic-a@example.com", "password": "wrong-password"},
-            ).status_code
+            )
             for _ in range(12)
         ]
+        statuses = [response.status_code for response in responses]
         self.assertIn(429, statuses)
+        limited = next(response for response in responses if response.status_code == 429)
+        self.assertGreaterEqual(int(limited.headers["retry-after"]), 1)
+        # 5 failed checks are allowed, the 6th is rejected before password hashing.
+        self.assertEqual(statuses[:5], [401] * 5)
+        self.assertEqual(statuses[5], 429)
+
+    def test_successful_login_clears_failed_attempts(self):
+        self.register()
+        wrong = {"email": "synthetic-a@example.com", "password": "wrong-password"}
+        for _ in range(4):
+            self.assertEqual(self.client.post(f"{API}/auth/login", json=wrong).status_code, 401)
+        self.login()
+        for _ in range(4):
+            self.assertEqual(self.client.post(f"{API}/auth/login", json=wrong).status_code, 401)
+
+    def test_failed_logins_for_one_account_do_not_block_another(self):
+        self.register("synthetic-a@example.com")
+        self.register("synthetic-b@example.com")
+        wrong = {"email": "synthetic-a@example.com", "password": "wrong-password"}
+        for _ in range(6):
+            self.client.post(f"{API}/auth/login", json=wrong)
+        response = self.client.post(
+            f"{API}/auth/login",
+            json={"email": "synthetic-b@example.com", "password": PASSWORD},
+        )
+        self.assertEqual(response.status_code, 200, response.text)
 
     def test_health_endpoint_is_public_and_minimal(self):
         response = self.client.get(f"{API}/health")
