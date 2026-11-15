@@ -47,7 +47,9 @@ jobs:
       - name: Ruff lint
         run: ruff check src tests backend
       - name: Strict typing
-        run: mypy --strict src/wedding_editor/licensing backend/licensing src/wedding_editor/updater backend/updates
+        run: >-
+          mypy --strict src/wedding_editor/licensing backend/licensing
+          src/wedding_editor/updater backend/updates
 
   cloud-api-tests:
     runs-on: ubuntu-latest
@@ -72,3 +74,5 @@ jobs:
         env:
           ENVIRONMENT: test
         run: pytest -q --disable-warnings --maxfail=1
+      - name: AI Core strict typing
+        run: mypy --strict src/wedding_editor/orchestration
