@@ -87,3 +87,23 @@ def test_project_browser_keeps_reading_legacy_wedding_projects(tmp_path: Path) -
     rows = _project_rows(policy)
     assert len(rows) == 1
     assert rows[0][1]["schema"] == "wedding-project/1"
+
+
+def test_create_project_supports_motion_design_profile_and_preserves_source(
+    tmp_path: Path,
+) -> None:
+    config, original = _setup(tmp_path)
+    before = original.read_bytes()
+
+    folder, payload = create_project(
+        config,
+        "Animated title package",
+        project_type="motion_design",
+        profile_id="motion_design",
+        now=datetime(2026, 11, 16, 10, 30),
+    )
+
+    assert payload["project_type"] == "motion_design"
+    assert payload["profile_id"] == "motion_design"
+    assert json.loads((folder / "project.json").read_text(encoding="utf-8")) == payload
+    assert original.read_bytes() == before
