@@ -1179,7 +1179,8 @@ class WeddingEditorWindow:
             self.preview_status.configure(text=f"Bridge ishga tushmadi: {exc}")
             return
         self.premiere_bridge = bridge
-        self._sync_cloud_device_capabilities()
+        if getattr(self, "cloud_session_store", None) is not None:
+            self._sync_cloud_device_capabilities()
         self.preview_status.configure(
             text=f"Bridge ishlayapti: http://{host}:{port}\nToken: {bridge.token}\n"
             "Premiere panelida tokenni kiriting."

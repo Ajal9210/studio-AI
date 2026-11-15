@@ -748,6 +748,21 @@ def test_auto_command_reports_pipeline_error(
 # --- bridge ----------------------------------------------------------------
 
 
+def _allow_test_license(monkeypatch: pytest.MonkeyPatch) -> None:
+    from wedding_editor.licensing import runtime as license_runtime
+
+    class _Credential:
+        token = "synthetic-license-bridge-token"
+
+    class _Runtime:
+        def require_active_bridge_credential(self) -> _Credential:
+            return _Credential()
+
+    monkeypatch.setattr(license_runtime, "create_license_runtime", _Runtime)
+
+
+
+
 class _FakeBridge:
     def __init__(
         self, output: Path, *, source_root: Path | None = None, fail: bool = False
@@ -774,6 +789,7 @@ def test_bridge_command_starts_serves_and_stops_on_interrupt(
 ) -> None:
     source, output = _dirs(tmp_path)
     config = _write_config(tmp_path, source, output)
+    _allow_test_license(monkeypatch)
     bridge = _FakeBridge(output)
     bridge_kwargs: dict[str, object] = {}
     monkeypatch.setattr(
@@ -799,6 +815,7 @@ def test_bridge_command_starts_serves_and_stops_on_interrupt(
 def test_bridge_command_reports_bind_error(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     source, output = _dirs(tmp_path)
     config = _write_config(tmp_path, source, output)
+    _allow_test_license(monkeypatch)
     monkeypatch.setattr(
         cli_mod,
         "PremiereBridge",
