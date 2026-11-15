@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from uuid import uuid4
 
 from fastapi import APIRouter, Cookie, Depends, Header, HTTPException, Query
 from pydantic import BaseModel, Field, ConfigDict, field_validator
@@ -23,7 +22,7 @@ def current_user(
 ) -> User:
     _, user = _current_session(authorization, session_cookie, db)
     if user.role in {"staff", "admin"} and user.email_verified_at is None:
-        raise HTTPException(status_code=403, detail="Verified owner access is required.")
+        raise HTTPException(status_code=403, detail="Verified staff or owner access is required.")
     return user
 
 
@@ -109,6 +108,14 @@ def list_conversations(
         statement = statement.where(SupportConversation.status == status)
     total = int(db.scalar(select(func.count()).select_from(statement.subquery())) or 0)
     items = db.scalars(statement.order_by(SupportConversation.updated_at.desc()).offset(offset).limit(limit)).all()
+    if user.role in {"staff", "admin"}:
+        db.add(AdminAuditEvent(
+            actor_user_id=user.id,
+            action="admin.support.inbox.read",
+            target_type="support_conversation",
+            details={"limit": limit, "offset": offset, "status_filter": bool(status)},
+        ))
+        db.commit()
     return {"total": total, "conversations": [_conversation_payload(item, user, db) for item in items]}
 
 
@@ -126,6 +133,15 @@ def list_messages(
     messages = db.scalars(select(SupportMessage).where(
         SupportMessage.conversation_id == conversation_id
     ).order_by(SupportMessage.created_at.asc())).all()
+    if user.role in {"staff", "admin"}:
+        db.add(AdminAuditEvent(
+            actor_user_id=user.id,
+            action="admin.support.messages.read",
+            target_type="support_conversation",
+            target_id=conversation.id,
+            details={},
+        ))
+        db.commit()
     return {"messages": [{
         "id": item.id,
         "sender_user_id": item.sender_user_id,
