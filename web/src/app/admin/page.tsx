@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import "./admin.css";
 import SupportInbox from "./SupportInbox";
 import UsersPanel from "./UsersPanel";
@@ -42,6 +43,7 @@ function dateLabel(value: string) {
 }
 
 export default function AdminPage() {
+  const router = useRouter();
   const [owner, setOwner] = useState<Owner | null>(null);
   const [overview, setOverview] = useState<Overview | null>(null);
   const [events, setEvents] = useState<AuditEvent[]>([]);
@@ -71,6 +73,8 @@ export default function AdminPage() {
     }
   }, []);
 
+  // Initial data load is an intentional network-sync effect.
+  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { void load(); }, [load]);
   // Hydration-safe preference restore: browser storage is only read after mount.
   useEffect(() => {
@@ -82,7 +86,7 @@ export default function AdminPage() {
 
   async function logout() {
     try { await fetch("/api/v1/auth/logout", { method: "POST", credentials: "include" }); }
-    finally { window.location.assign("/account"); }
+    finally { router.push("/account"); }
   }
 
   const activeLabel = nav.find(item => item.id === active)?.label ?? "Dashboard";
