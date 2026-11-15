@@ -1,4 +1,4 @@
-"""Independent stdlib-only checks for the synthetic Multicam Sync WAV fixtures."""
+"""Independent stdlib-only checks for synthetic Multicam Sync WAV fixtures."""
 from __future__ import annotations
 
 import hashlib
@@ -86,7 +86,7 @@ def main() -> int:
         measured.append((start * bin_seconds + window_bins * bin_seconds / 2, lag * bin_seconds, score))
     if len(measured) < 3:
         raise ValueError("Not enough overlapping validation windows.")
-    mean_offset = sorted(item[1] for item in measured)[len(measured) // 2]
+    median_offset = sorted(item[1] for item in measured)[len(measured) // 2]
     xs = [item[0] for item in measured]
     ys = [item[1] for item in measured]
     mean_x, mean_y = sum(xs) / len(xs), sum(ys) / len(ys)
@@ -95,12 +95,20 @@ def main() -> int:
     )
     measured_drift = slope * 1_000_000
     expected_drift = manifest["expected_candidate_drift_ppm"]
+    expected_median_offset = (
+        manifest["expected_candidate_offset_seconds"] + expected_drift * mean_x / 1_000_000
+    )
+    min_correlation = min(item[2] for item in measured)
+    print(f"Case: {manifest.get('case', 'baseline')}")
     print(f"SHA-256: PASS ({len(decoded)} synthetic files)")
-    print(f"Median offset: {mean_offset:.3f}s (expected about {manifest['expected_candidate_offset_seconds']:.3f}s)")
+    print(
+        f"Median offset: {median_offset:.3f}s "
+        f"(drift-adjusted expectation {expected_median_offset:.3f}s)"
+    )
     print(f"Measured drift: {measured_drift:.0f}ppm (expected about {expected_drift:.0f}ppm)")
-    print(f"Minimum local envelope correlation: {min(item[2] for item in measured):.3f}")
+    print(f"Minimum local envelope correlation: {min_correlation:.3f}")
     print("Independent fixture check completed. This is not a production-algorithm pass.")
-    if abs(mean_offset - manifest["expected_candidate_offset_seconds"]) > 0.03:
+    if abs(median_offset - expected_median_offset) > 0.03:
         return 1
     if abs(measured_drift - expected_drift) > 900:
         return 1
