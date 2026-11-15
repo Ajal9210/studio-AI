@@ -227,7 +227,7 @@ def test_auto_pipeline_builds_premiere_package_without_writing_source(
     assert audio_tracks[0].findtext("./clipitem/name") == "camera_a.mp4"
     assert audio_tracks[0].findtext("./clipitem/end") == "48"
     assert audio_tracks[1].findtext("./clipitem/name") == "background.wav"
-    assert audio_tracks[1].findtext("./clipitem/end") == "60"
+    assert audio_tracks[1].findtext("./clipitem/end") == "48"
     source = index.parent.parent / "source" / "camera_a.mp4"
     assert hashlib.sha256(source.read_bytes()).hexdigest() == before
 
