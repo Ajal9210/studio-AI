@@ -88,7 +88,7 @@ export default function SupportInbox() {
       </div>
       <div className="admin-support-chat">{current ? <>
         <div className="support-chat-head"><div><b>{current.subject}</b><small>{current.customer_email}</small></div><select aria-label="Murojaat holati" value={current.status} disabled={busy} onChange={event => void setStatus(event.target.value as Conversation["status"])}><option value="open">Yangi</option><option value="in_progress">Jarayonda</option><option value="resolved">Hal qilindi</option></select></div>
-        <div className="support-message-list">{messages.map(message => <div key={message.id} className={"support-message " + (message.sender_role === "admin" ? "owner" : "customer")}><div>{message.body}</div><time>{message.sender_role === "admin" ? "Studio AI Support" : "Foydalanuvchi"} · {stamp(message.created_at)}</time></div>)}</div>
+        <div className="support-message-list">{messages.map(message => <div key={message.id} className={"support-message " + ((message.sender_role === "admin" || message.sender_role === "staff") ? "owner" : "customer")}><div>{message.body}</div><time>{(message.sender_role === "admin" || message.sender_role === "staff") ? "Studio AI Support" : "Foydalanuvchi"} · {stamp(message.created_at)}</time></div>)}</div>
         <form className="support-reply-form" onSubmit={send}><textarea value={reply} onChange={event => setReply(event.target.value)} placeholder="Foydalanuvchiga javob yozing..." maxLength={4000}/><button className="admin-primary" disabled={busy || !reply.trim()}>{busy ? "Yuborilmoqda..." : "Javob yuborish ↗"}</button></form>
       </> : <div className="admin-support-empty">Suhbatni ko‘rish uchun chap tomondan murojaatni tanlang.</div>}</div>
     </div>
