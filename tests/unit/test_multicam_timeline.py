@@ -1,0 +1,134 @@
+from __future__ import annotations
+
+from copy import deepcopy
+
+import pytest
+
+from wedding_editor.analysis.multicam_timeline import build_multicam_timeline
+from wedding_editor.analysis.sync_map import SYNC_MAP_SCHEMA
+from wedding_editor.analysis.timeline_v3_xml_exporter import build_fcp7_xml_v3
+from wedding_editor.core.errors import MediaError
+
+
+def _sync_map() -> dict:
+    return {
+        "schema": SYNC_MAP_SCHEMA,
+        "status": "verified",
+        "sequence_timebase": {"fps_num": 25, "fps_den": 1},
+        "reference_camera": "CAM_A",
+        "source_policy": "read_only",
+        "automatic_timeline_alignment": False,
+        "cameras": [
+            {
+                "camera_id": "CAM_A",
+                "source": {"relative_path": "CAM_A/a.mp4", "size_bytes": 100, "sha256": "a" * 64},
+                "offset_frames": 0,
+                "drift_ppm": 0.0,
+                "confidence_db": 20.0,
+                "drift_status": "reference",
+                "segments": [
+                    {
+                        "reference_start_frame": 0,
+                        "offset_frames": 0,
+                        "confidence_db": 20.0,
+                        "status": "ok",
+                    }
+                ],
+                "uncertain_ranges": [],
+            },
+            {
+                "camera_id": "CAM_B",
+                "source": {"relative_path": "CAM_B/b.mp4", "size_bytes": 200, "sha256": "b" * 64},
+                "offset_frames": 12,
+                "drift_ppm": 0.0,
+                "confidence_db": 18.0,
+                "drift_status": "estimated",
+                "segments": [
+                    {
+                        "reference_start_frame": 0,
+                        "offset_frames": 12,
+                        "confidence_db": 18.0,
+                        "status": "ok",
+                    }
+                ],
+                "uncertain_ranges": [],
+            },
+        ],
+    }
+
+
+def _metadata() -> dict:
+    return {
+        "CAM_A": {
+            "media_id": "media-a",
+            "relative_path": "CAM_A/a.mp4",
+            "duration_frames": 250,
+            "fps_num": 25,
+            "fps_den": 1,
+        },
+        "CAM_B": {
+            "media_id": "media-b",
+            "relative_path": "CAM_B/b.mp4",
+            "duration_frames": 250,
+            "fps_num": 25,
+            "fps_den": 1,
+        },
+    }
+
+
+def test_constant_offset_map_builds_multitrack_timeline_and_fcp7_xml(tmp_path) -> None:
+    timeline, paths, manifest = build_multicam_timeline(
+        _sync_map(), source_root=tmp_path, camera_metadata=_metadata()
+    )
+    assert len(timeline.tracks) == 2
+    assert timeline.clips[0].record_in_frames == 0
+    assert timeline.clips[1].record_in_frames == 12
+    xml = build_fcp7_xml_v3(
+        timeline, paths, media_manifest=manifest, sequence_name="Studio AI Multicam"
+    )
+    assert '<xmeml version="5">' in xml
+    assert xml.count("<track>") == 2
+    assert "<start>12</start>" in xml
+
+
+def test_negative_offset_trims_candidate_source_in(tmp_path) -> None:
+    payload = _sync_map()
+    payload["cameras"][1]["offset_frames"] = -8
+    payload["cameras"][1]["segments"][0]["offset_frames"] = -8
+    timeline, _, _ = build_multicam_timeline(
+        payload, source_root=tmp_path, camera_metadata=_metadata()
+    )
+    candidate = timeline.clips[1]
+    assert candidate.source_in_frames == 8
+    assert candidate.record_in_frames == 0
+    assert candidate.record_out_frames == 242
+
+
+def test_nonzero_clock_drift_is_rejected_until_retime_support_exists(tmp_path) -> None:
+    payload = _sync_map()
+    payload["cameras"][1]["drift_ppm"] = 25.0
+    with pytest.raises(MediaError, match="non-zero clock drift"):
+        build_multicam_timeline(payload, source_root=tmp_path, camera_metadata=_metadata())
+
+
+def test_variable_segment_offset_is_rejected(tmp_path) -> None:
+    payload = _sync_map()
+    payload["cameras"][1]["segments"].append(
+        {"reference_start_frame": 100, "offset_frames": 13, "confidence_db": 18.0, "status": "ok"}
+    )
+    with pytest.raises(MediaError, match="variable segment offsets"):
+        build_multicam_timeline(payload, source_root=tmp_path, camera_metadata=_metadata())
+
+
+def test_source_identity_path_mismatch_is_rejected(tmp_path) -> None:
+    metadata = _metadata()
+    metadata["CAM_B"]["relative_path"] = "CAM_B/other.mp4"
+    with pytest.raises(MediaError, match="differs from verified source identity"):
+        build_multicam_timeline(_sync_map(), source_root=tmp_path, camera_metadata=metadata)
+
+
+def test_metadata_camera_set_must_match_sync_map(tmp_path) -> None:
+    metadata = deepcopy(_metadata())
+    metadata.pop("CAM_B")
+    with pytest.raises(MediaError, match="camera set exactly"):
+        build_multicam_timeline(_sync_map(), source_root=tmp_path, camera_metadata=metadata)

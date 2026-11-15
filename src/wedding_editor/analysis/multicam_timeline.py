@@ -1,0 +1,154 @@
+"""Convert a verified constant-offset Sync Map into a multi-track Timeline V3.
+
+Metadata-only: no source files are inspected, no XML is written, and Premiere
+is not contacted. Drift compensation and variable-offset segments are rejected.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from pathlib import Path
+from typing import Any
+
+from wedding_editor.core.errors import MediaError
+from wedding_editor.core.timeline_v3 import (
+    TimelineSequence,
+    TimelineTrack,
+    TimelineV3,
+    VideoClip,
+    VideoRole,
+)
+
+from .sync_map import validate_verified_sync_map
+
+
+def build_multicam_timeline(
+    sync_map: Mapping[str, Any],
+    *,
+    source_root: str | Path,
+    camera_metadata: Mapping[str, Mapping[str, Any]],
+    sequence_width: int = 1920,
+    sequence_height: int = 1080,
+    audio_sample_rate: int = 48000,
+) -> tuple[TimelineV3, dict[str, Path], dict[str, Any]]:
+    """Build one video lane per camera from a verified constant-offset map.
+
+    camera_metadata entries require media_id, relative_path, duration_frames,
+    fps_num and fps_den. The relative path must match the Sync Map identity.
+    Source frame rate must equal sequence frame rate for now.
+    """
+    verified = validate_verified_sync_map(sync_map)
+    root = Path(source_root)
+    if not root.is_absolute():
+        raise MediaError("Multicam source root must be absolute.")
+    fps_num = verified["sequence_timebase"]["fps_num"]
+    fps_den = verified["sequence_timebase"]["fps_den"]
+    cameras = verified["cameras"]
+    reference_id = verified["reference_camera"]
+    if set(camera_metadata) != {item["camera_id"] for item in cameras}:
+        raise MediaError("Camera metadata must match the Sync Map camera set exactly.")
+
+    tracks: list[TimelineTrack] = []
+    clips: list[VideoClip] = []
+    media_paths: dict[str, Path] = {}
+    media_assets: list[dict[str, Any]] = []
+    used_media_ids: set[str] = set()
+
+    for index, camera in enumerate(cameras, start=1):
+        camera_id = camera["camera_id"]
+        metadata = camera_metadata[camera_id]
+        media_id = metadata.get("media_id")
+        relative_path = metadata.get("relative_path")
+        duration = metadata.get("duration_frames")
+        source_num = metadata.get("fps_num")
+        source_den = metadata.get("fps_den")
+        identity = camera["source"]
+        if not isinstance(media_id, str) or not media_id.strip() or media_id in used_media_ids:
+            raise MediaError(f"{camera_id}: media_id must be unique and non-empty.")
+        used_media_ids.add(media_id)
+        if relative_path != identity["relative_path"]:
+            raise MediaError(f"{camera_id}: media path differs from verified source identity.")
+        if (
+            isinstance(duration, bool)
+            or not isinstance(duration, int)
+            or duration <= 0
+            or isinstance(source_num, bool)
+            or not isinstance(source_num, int)
+            or source_num <= 0
+            or isinstance(source_den, bool)
+            or not isinstance(source_den, int)
+            or source_den <= 0
+        ):
+            raise MediaError(f"{camera_id}: duration and source frame rate metadata are invalid.")
+        if (source_num, source_den) != (fps_num, fps_den):
+            raise MediaError(f"{camera_id}: mixed source/sequence frame rates are not supported.")
+        if abs(float(camera["drift_ppm"] or 0.0)) > 1e-9:
+            raise MediaError(
+                f"{camera_id}: non-zero clock drift requires retiming and cannot be flattened."
+            )
+        offset = camera["offset_frames"]
+        segment_offsets = {segment["offset_frames"] for segment in camera["segments"]}
+        if segment_offsets != {offset}:
+            raise MediaError(f"{camera_id}: variable segment offsets require retiming.")
+        source_in = max(0, -offset)
+        record_in = max(0, offset)
+        if source_in >= duration:
+            raise MediaError(f"{camera_id}: sync offset removes the entire source clip.")
+        record_duration = duration - source_in
+        record_out = record_in + record_duration
+        track_id = f"video-{index}"
+        role: VideoRole = "MAIN_VIDEO" if camera_id == reference_id else "BROLL"
+        tracks.append(
+            TimelineTrack(
+                track_id=track_id,
+                media_type="VIDEO",
+                role=role,
+                index=index,
+                name=f"{camera_id} ({'Reference' if role == 'MAIN_VIDEO' else 'Camera'})",
+            )
+        )
+        clips.append(
+            VideoClip(
+                clip_id=f"clip-{index}",
+                track_id=track_id,
+                media_id=media_id,
+                source_in_frames=source_in,
+                source_out_frames=duration,
+                source_duration_frames=duration,
+                source_fps_num=source_num,
+                source_fps_den=source_den,
+                record_in_frames=record_in,
+                record_out_frames=record_out,
+            )
+        )
+        media_paths[media_id] = root / Path(relative_path)
+        media_assets.append(
+            {
+                "media_id": media_id,
+                "media_ref": relative_path,
+                "media_type": "video",
+                "duration_frames": duration,
+                "fps_num": source_num,
+                "fps_den": source_den,
+                "sha256": identity["sha256"],
+                "size_bytes": identity["size_bytes"],
+                "audio_streams": [],
+            }
+        )
+
+    timeline = TimelineV3(
+        sequence=TimelineSequence(
+            fps_num=fps_num,
+            fps_den=fps_den,
+            width=sequence_width,
+            height=sequence_height,
+            audio_sample_rate=audio_sample_rate,
+        ),
+        tracks=tuple(tracks),
+        clips=tuple(clips),
+    )
+    manifest = {"schema": "ai-editor-media-manifest/1", "media": media_assets}
+    return timeline, media_paths, manifest
+
+
+__all__ = ["build_multicam_timeline"]

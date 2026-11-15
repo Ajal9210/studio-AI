@@ -68,3 +68,18 @@ Define the fail-closed hand-off between verified Multicam Sync results and the l
 - Source paths are relative and traversal-free. Missing or mismatched manifest entries fail closed.
 
 The builder is still data-only. It does not read source media, create XML, or contact Premiere. The manifest binding proves which source files the report refers to; a future export stage must still re-check their current hashes immediately before writing an output artifact.
+
+## Multicam Timeline adapter (implemented, not yet imported)
+
+`analysis.multicam_timeline.build_multicam_timeline` converts a verified Sync Map into a multi-track Timeline V3 and the media manifest consumed by the existing FCP7 XML serializer.
+
+Current safe-export boundary:
+- One video track per camera; reference camera is the single MAIN_VIDEO lane, other cameras are BROLL lanes.
+- The camera source identity path must exactly match the Sync Map path and supplied metadata.
+- Source and sequence frame rates must match.
+- Only constant frame offsets are representable. Non-zero clock drift and variable segment offsets are rejected because the current timeline model cannot express continuous retiming safely.
+- Positive offset places the candidate clip later on the sequence; negative offset trims its source in-point.
+- This adapter is metadata-only. It does not hash or open media, write an XML file, or contact Premiere. The caller must perform a fresh source SHA-256/size re-check before writing an export artifact.
+- FCP7 XML serialization is delegated to the existing `build_fcp7_xml_v3` implementation.
+
+Tests cover positive and negative offsets, XML serialization, camera-set/path mismatch, non-zero drift, and variable offsets. This is not yet a Premiere Bridge import or a real-project validation.
