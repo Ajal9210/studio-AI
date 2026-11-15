@@ -116,7 +116,7 @@ export default function UsersPanel() {
             <tr>
               <th>Foydalanuvchi</th>
               <th>Rol</th>
-              <th>Email</th>
+              <th>Email tasdig‘i</th>
               <th>Hisob holati</th>
               <th>Ro‘yxatdan o‘tgan</th>
             </tr>
