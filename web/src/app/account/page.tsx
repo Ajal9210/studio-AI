@@ -1,7 +1,6 @@
 "use client";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useLanguage } from "../language-provider";
 import "./account.css";
 
@@ -29,7 +28,7 @@ async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
 }
 
 export default function AccountPage() {
-  const router=useRouter(); const {language}=useLanguage(); const tr=(uz:string,ru:string,en:string)=>language==="uz"?uz:language==="ru"?ru:en;
+  const {language}=useLanguage(); const tr=(uz:string,ru:string,en:string)=>language==="uz"?uz:language==="ru"?ru:en;
   const [mode,setMode] = useState<"login"|"register">("login");
   const [email,setEmail] = useState("");
   const [password,setPassword] = useState("");
@@ -134,7 +133,7 @@ export default function AccountPage() {
       {message && <div className="account-alert">{message}</div>}
       {!user ? <section className="account-panel auth-panel">
         <div className="panel-eyebrow">STUDIO AI ACCOUNT / 01</div>
-        <button type="button" className="google-quick" onClick={()=>router.push(API+"/auth/google/login")} disabled={!googleEnabled||busy}>
+        <button type="button" className="google-quick" onClick={()=>window.open(API+"/auth/google/login","_self")} disabled={!googleEnabled||busy}>
           <span className="google-g">G</span><span className="google-quick-copy"><b>{tr("Google orqali davom etish","Продолжить через Google","Continue with Google")}</b><small>{googleEnabled?"Bir bosishda xavfsiz davom eting":"Google OAuth sozlamalari kutilmoqda"}</small></span><i>↗</i>
         </button>
         <div className="auth-divider"><span>{tr("YOKI EMAIL ORQALI","ИЛИ ЧЕРЕЗ EMAIL","OR CONTINUE WITH EMAIL")}</span></div>
