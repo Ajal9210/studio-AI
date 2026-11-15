@@ -9,7 +9,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.api.auth import SESSION_COOKIE, _current_session
-from app.api.admin import require_owner
+from app.api.admin import require_staff
 from app.core.database import get_db
 from app.models import SupportConversation, SupportMessage, User, AdminAuditEvent
 
@@ -163,7 +163,7 @@ def send_message(
 def update_status(
     conversation_id: str,
     payload: StatusUpdate,
-    owner: User = Depends(require_owner),
+    staff: User = Depends(require_staff),
     db: Session = Depends(get_db),
 ):
     conversation = db.get(SupportConversation, conversation_id)
@@ -171,6 +171,6 @@ def update_status(
         raise HTTPException(status_code=404, detail="Murojaat topilmadi.")
     conversation.status = payload.status
     conversation.updated_at = datetime.now(timezone.utc)
-    db.add(AdminAuditEvent(actor_user_id=owner.id, action="admin.support.status.update", target_type="support_conversation", target_id=conversation.id, details={"status": payload.status}))
+    db.add(AdminAuditEvent(actor_user_id=staff.id, action="admin.support.status.update", target_type="support_conversation", target_id=conversation.id, details={"status": payload.status}))
     db.commit()
     return {"id": conversation.id, "status": conversation.status}
