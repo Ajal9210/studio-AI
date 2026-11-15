@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - work/phase-1-integration-baseline
+      - work/phase-1-integration-candidate
   pull_request:
     branches:
       - main

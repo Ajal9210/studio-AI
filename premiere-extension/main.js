@@ -7,11 +7,16 @@
   var pendingResult = null;
   var polling = false;
   var storageKey = "aiEditorBridgePendingResult";
+  var credentialStorageKey = "studioAiPremiereBridgeCredentialV1";
+  var tokenInput = document.getElementById("token");
+  var connectButton = document.getElementById("connect");
   var host = new CSInterface();
   var status = document.getElementById("status");
   var pendingBox = document.getElementById("pending");
   var pendingText = document.getElementById("pendingText");
   var confirmButton = document.getElementById("confirm");
+  var qcButton = document.getElementById("runQc");
+  var completedImportCommand = null;
 
   function request(path, method, body) {
     return fetch(base + path, {
@@ -28,6 +33,26 @@
   }
 
   function show(message) { status.textContent = message; }
+
+  function readSavedToken() {
+    try {
+      var saved = window.localStorage.getItem(credentialStorageKey);
+      return typeof saved === "string" && saved.length >= 32 ? saved : "";
+    } catch (error) {
+      show("Saved pairing is unavailable: " + error.message);
+      return "";
+    }
+  }
+
+  function saveToken(value) {
+    try { window.localStorage.setItem(credentialStorageKey, value); }
+    catch (error) { show("Could not save this Premiere pairing: " + error.message); }
+  }
+
+  function clearSavedToken() {
+    try { window.localStorage.removeItem(credentialStorageKey); }
+    catch (error) { show("Could not clear saved pairing: " + error.message); }
+  }
 
   function readStoredResult(commandId) {
     try {
@@ -60,17 +85,39 @@
     }
   }
 
+  function isAuthorizedImportCommand(command) {
+    return !!command &&
+      command.action === "import_xml" &&
+      typeof command.id === "string" && command.id.length > 0 &&
+      typeof command.path === "string" && command.path.length > 0 &&
+      command.user_confirmed === true &&
+      command.confirmation_required === false &&
+      typeof command.receipt_id === "string" &&
+      /^[a-f0-9]{32}$/i.test(command.receipt_id);
+  }
+
   function showPending(command) {
+    if (!isAuthorizedImportCommand(command)) {
+      pending = null;
+      pendingResult = null;
+      pendingBox.hidden = true;
+      show("Blocked: Bridge command is missing explicit confirmation or a valid preflight receipt.");
+      return;
+    }
     pending = command;
+    completedImportCommand = null;
+    qcButton.hidden = true;
+    qcButton.disabled = true;
     var savedResult = readStoredResult(command.id);
     pendingResult = savedResult ? { command: command, result: savedResult } : null;
-    pendingText.textContent = "Ready to import:\n" + command.path;
+    pendingText.textContent = "Verified handoff receipt: " + command.receipt_id +
+      "\nReady to import: " + command.path;
     pendingBox.hidden = false;
     confirmButton.disabled = false;
     confirmButton.textContent = pendingResult ? "Retry result" : "Import XML into active project";
     show(pendingResult
       ? "A previous Premiere response is waiting to be recorded. Retry result, do not import again."
-      : "XML import is waiting for your confirmation.");
+      : "Verified package is waiting for your final confirmation in Premiere.");
   }
 
   function submitResult(command, result) {
@@ -79,6 +126,11 @@
     request("/result/" + command.id, "POST", result).then(function () {
       clearStoredResult();
       pendingResult = null;
+      if (result.ok) {
+        completedImportCommand = command;
+        qcButton.hidden = false;
+        qcButton.disabled = false;
+      }
       if (pending && pending.id === command.id) {
         pending = null;
         pendingBox.hidden = true;
@@ -120,31 +172,92 @@
     polling = false;
     document.getElementById("connect").disabled = false;
     document.getElementById("disconnect").disabled = true;
+    qcButton.disabled = true;
   }
 
   document.getElementById("connect").addEventListener("click", function () {
-    token = document.getElementById("token").value.trim();
+    token = tokenInput.value.trim();
     if (!token) { show("Enter the local bridge token."); return; }
     request("/health").then(function (data) {
-      show("Connected: " + data.service);
+      saveToken(token);
+      show("Connected: " + data.service + ". This Premiere installation is paired.");
       document.getElementById("connect").disabled = true;
       document.getElementById("disconnect").disabled = false;
+      if (completedImportCommand) qcButton.disabled = false;
       return request("/pending");
     }).then(function (data) {
       if (data.commands && data.commands.length) showPending(data.commands[0]);
       timer = window.setInterval(poll, 900);
       if (!pending) poll();
     }).catch(function (error) {
-      show("Cannot connect: " + error.message);
+      if (error.message.indexOf("Bridge HTTP 401") >= 0) {
+        clearSavedToken();
+        tokenInput.value = "";
+        token = "";
+        show("Saved pairing expired or was revoked. Enter the new license-period token once.");
+      } else {
+        show("Cannot connect: " + error.message);
+      }
       disconnect();
     });
   });
 
   document.getElementById("disconnect").addEventListener("click", disconnect);
+  document.getElementById("forgetPairing").addEventListener("click", function () {
+    clearSavedToken();
+    tokenInput.value = "";
+    disconnect();
+    show("Saved Premiere pairing was cleared. Enter a token to pair again.");
+  });
   document.getElementById("reject").addEventListener("click", function () {
     if (!pending) return;
     submitResult(pending, { ok: false, message: "User cancelled import." });
   });
+
+  qcButton.addEventListener("click", function () {
+    if (!completedImportCommand || !token) return;
+    qcButton.disabled = true;
+    show("Reading the active sequence without changing the project...");
+    host.evalScript("inspectActiveSequence()", function (rawSnapshot) {
+      var snapshot;
+      try {
+        snapshot = JSON.parse(String(rawSnapshot || ""));
+      } catch (error) {
+        qcButton.disabled = false;
+        show("Read-only QC could not parse the Premiere snapshot: " + error.message);
+        return;
+      }
+      if (!snapshot || snapshot.status !== "read" || snapshot.read_only !== true) {
+        qcButton.disabled = false;
+        show("Read-only QC unavailable. Open the intended sequence, then click QC again.");
+        return;
+      }
+      request("/qc/" + completedImportCommand.id, "POST", { snapshot: snapshot })
+        .then(function (data) {
+          qcButton.disabled = false;
+          var report = data.qc && data.qc.post_import_qc;
+          if (!report || !Array.isArray(report.checks)) {
+            show("Snapshot was bound, but no timeline comparison receipt was returned. Manual review is required.");
+            return;
+          }
+          var lines = report.checks.map(function (check) {
+            return check.check_id + ": " + check.status;
+          });
+          show("Post-import timeline QC: " + report.status.toUpperCase() +
+            "\n" + lines.join("\n"));
+        })
+        .catch(function (error) {
+          qcButton.disabled = false;
+          show("Read-only QC was not stored: " + error.message);
+        });
+    });
+  });
+
+  var savedToken = readSavedToken();
+  if (savedToken) {
+    tokenInput.value = savedToken;
+    connectButton.click();
+  }
 
   confirmButton.addEventListener("click", function () {
     if (!pending) return;
