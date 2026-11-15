@@ -133,7 +133,7 @@ export default function AccountPage() {
       {message && <div className="account-alert">{message}</div>}
       {!user ? <section className="account-panel auth-panel">
         <div className="panel-eyebrow">STUDIO AI ACCOUNT / 01</div>
-        <button type="button" className="google-quick" onClick={()=>window.open(API+"/auth/google/login","_self")} disabled={!googleEnabled||busy}>
+        <button type="button" className="google-quick" onClick={()=>window.location.assign(API+"/auth/google/login")} disabled={!googleEnabled||busy}>
           <span className="google-g">G</span><span className="google-quick-copy"><b>{tr("Google orqali davom etish","Продолжить через Google","Continue with Google")}</b><small>{googleEnabled?"Bir bosishda xavfsiz davom eting":"Google OAuth sozlamalari kutilmoqda"}</small></span><i>↗</i>
         </button>
         <div className="auth-divider"><span>{tr("YOKI EMAIL ORQALI","ИЛИ ЧЕРЕЗ EMAIL","OR CONTINUE WITH EMAIL")}</span></div>
