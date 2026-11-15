@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import "./admin.css";
 
@@ -41,7 +41,7 @@ export default function AdminPage() {
   const [state, setState] = useState<"checking" | "ready" | "unauthorized" | "error">("checking");
   const [error, setError] = useState("");
 
-  async function load() {
+  const load = useCallback(async () => {
     setState("checking"); setError("");
     try {
       const me = await api<Owner>("/auth/me");
@@ -55,9 +55,9 @@ export default function AdminPage() {
       if (status === 401 || status === 403) setState("unauthorized");
       else { setError(err instanceof Error ? err.message : "Server bilan aloqa yo‘q."); setState("error"); }
     }
-  }
+  }, []);
 
-  useEffect(() => { void load(); }, []);
+  useEffect(() => { void load(); }, [load]);
 
   async function logout() {
     try {
