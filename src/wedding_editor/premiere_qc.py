@@ -43,7 +43,9 @@ def bind_sequence_snapshot(
         snapshot.get("project_modified") is not False
         or snapshot.get("source_media_modified") is not False
     ):
-        raise PremiereQcError("Snapshot must confirm that project and source media were not modified.")
+        raise PremiereQcError(
+            "Snapshot must confirm that project and source media were not modified."
+        )
 
     sequence = snapshot.get("sequence")
     if not isinstance(sequence, dict):
@@ -97,7 +99,9 @@ def bind_sequence_snapshot(
                         or not math.isfinite(value)
                         or value < 0
                     ):
-                        raise PremiereQcError(f"Clip {field} must be a finite non-negative number or null.")
+                        raise PremiereQcError(
+                            f"Clip {field} must be a finite non-negative number or null."
+                        )
                 start, end = clip.get("start_seconds"), clip.get("end_seconds")
                 source_in, source_out = clip.get("in_seconds"), clip.get("out_seconds")
                 if start is not None and end is not None and end < start:
