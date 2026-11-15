@@ -86,3 +86,15 @@ Extended the independent FCP7 checker to validate both video and audio tracks, g
 - Combined: 15 tests PASS on Python 3.12 standard library only.
 - Manifest checks include schema/status, OUTPUT-root containment, safe relative paths, XML SHA-256, Sync Map SHA-256 syntax, unique media IDs/paths, media size/hash syntax, read-only source policy, and explicit user confirmation before import.
 - All fixtures use temporary synthetic XML/JSON only. No packages installed and no source media or Premiere project accessed.
+
+
+## XML-to-manifest media identity cross-check (2026-11-15)
+
+Extended `validate_handoff_manifest.py` with optional `--source-root` verification. When supplied, the validator resolves each XML `file/pathurl` against the declared SOURCE root and requires an exact one-to-one path-set match with `media[].relative_path` in the handoff manifest. It does not stat, open, hash, or otherwise read the referenced source media. The existing manifest-only mode remains available.
+
+- Handoff manifest validator: 8 synthetic tests PASS.
+- Combined independent validators: 17 synthetic tests PASS.
+- Positive case: both XML file URIs map to the two manifest media paths.
+- Negative case: XML paths absent from the manifest are rejected.
+- Python compile: PASS; `git diff --check` PASS.
+- No camera media, Premiere project, or render process accessed. No packages installed.
