@@ -182,13 +182,14 @@ def claim_task(
         CloudTask.lease_expires_at <= now,
     )).all()
     for item in expired:
+        previous_device_id = item.device_id
         item.status = "cancelled" if item.status == "cancel_requested" else "queued"
         item.device_id = None
         item.lease_expires_at = None
         item.updated_at = now
-        if item.device_id is not None:
-            db.execute(update(Device).where(Device.id == item.device_id).values(state="ready", last_seen_at=now))
-        if item.device_id == device.id:
+        if previous_device_id is not None:
+            db.execute(update(Device).where(Device.id == previous_device_id).values(state="ready", last_seen_at=now))
+        if previous_device_id == device.id:
             device.state = "ready"
     if expired:
         db.flush()
