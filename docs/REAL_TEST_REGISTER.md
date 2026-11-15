@@ -1,0 +1,50 @@
+# Studio AI: real-environment test register
+
+Status: Active register. No real-environment test is authorized by this document.
+Last reviewed: 2026-11-15
+
+## Operating rule
+
+Development and validation continue with generated fixtures, synthetic timelines, mocked host objects, and temporary SOURCE/OUTPUT directories. A real-environment test may begin only after the user explicitly approves that specific test. Approval for one test does not authorize another.
+
+Never delete, move, rename, overwrite, relink, trim, save, or otherwise modify original media. Never save or modify a user's Premiere project during observational QC. Before and after any separately approved real-media read, verify the source file's SHA-256 where feasible. Do not interrupt an active Premiere or Adobe Media Encoder session.
+
+## Real tests required before production claims
+
+| ID | Area | What must be verified in the real environment | Current state |
+|---|---|---|---|
+| RT-01 | Premiere API compatibility | Read active sequence metadata, frame dimensions, timebase, track collections, clip timing and media paths across supported Premiere versions | REAL TEST REQUIRED |
+| RT-02 | Fractional frame rates | Confirm tick-to-FPS conversion and frame rounding for 23.976, 29.97 DF/NDF, 59.94 and integer rates | REAL TEST REQUIRED |
+| RT-03 | CEP lifecycle | Panel connect/reconnect, polling, user-confirmed import, result receipt, QC button visibility and error handling | REAL TEST REQUIRED |
+| RT-04 | Actual XML import | Confirm Premiere imports a generated FCP7 XML into a disposable test project and creates the expected sequence/tracks/clips | REAL TEST REQUIRED |
+| RT-05 | Timeline parity | Compare imported sequence against the exact handoff XML for track layout, clip count, source in/out, record offsets and durations | REAL TEST REQUIRED |
+| RT-06 | Media identity | Verify Premiere's reported media paths map to the exact approved SOURCE files and manifest identities, including Unicode and long paths | REAL TEST REQUIRED |
+| RT-07 | Audio behavior | Confirm embedded camera audio, separate audio tracks, channel mapping, sample rates and audio/video alignment | REAL TEST REQUIRED |
+| RT-08 | Multicam sync quality | Use approved representative 2–3 camera footage, long recordings, repeated events, gain/noise variation and clock drift; compare sync error against ground truth | REAL TEST REQUIRED |
+| RT-09 | Codec and AME stability | Investigate the previously observed MP4 NAL/decode errors against a verified camera-card original and a separately verified copy; confirm AME/FFmpeg behavior without modifying either | REAL TEST REQUIRED |
+| RT-10 | Large-project limits | Measure snapshot payload size, CEP/Bridge request limits, long-sequence latency and memory use; define safe pagination/chunking | REAL TEST REQUIRED |
+| RT-11 | Recovery and persistence | Restart Bridge and CEP, reconnect, recover the last successful import/QC state without stale command reuse | REAL TEST REQUIRED |
+| RT-12 | Performance and stability | Measure ingest, analysis, QC and rendering on the actual supported hardware; confirm no UI freeze or background resource leak | REAL TEST REQUIRED |
+
+## Current synthetic coverage
+
+- Snapshot binding is tied to the exact successful Bridge command, confirmed preflight receipt and XML SHA-256.
+- A new comparator parses only the approved OUTPUT XML and compares sequence FPS, video/audio track counts, per-track clip counts, media paths, clip durations and clip start offsets.
+- Missing or unavailable comparison fields produce `review_required`; observed mismatches produce `fail`; no automatic repair is attempted.
+- Comparator tests use synthetic XML and synthetic paths only.
+- Bridge HTTP lifecycle tests use temporary synthetic SOURCE and OUTPUT files. They do not launch Premiere, install CEP, open user media or alter a project.
+
+## Exit criteria before any production claim
+
+1. RT-01 through RT-07 pass on a disposable Premiere project with synthetic media.
+2. RT-08 and RT-09 pass only on explicitly approved representative media, with before/after source hashes recorded.
+3. RT-10 through RT-12 have documented limits and recovery behavior.
+4. Any warning, unsupported field or ambiguous identity remains REVIEW, never silently promoted to PASS.
+5. The user explicitly approves each real test session and its exact scope.
+
+## Known limitations
+
+- `snapshot_valid` means the snapshot is structurally valid and bound to a completed import. It is not a timeline-parity PASS.
+- `post_import_qc.status` is the comparator's separate result. Even a synthetic PASS is not evidence of Premiere compatibility.
+- The current comparator uses path equality and seconds-to-frame rounding; Premiere API behavior and fractional-rate edge cases remain unverified.
+- The snapshot is currently retained in memory only. Restart recovery is not implemented.

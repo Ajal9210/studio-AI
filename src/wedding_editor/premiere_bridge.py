@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import queue
 import secrets
@@ -14,6 +15,7 @@ from urllib.parse import urlparse
 from xml.etree import ElementTree as ET
 
 from wedding_editor.premiere_qc import PremiereQcError, bind_sequence_snapshot
+from wedding_editor.premiere_qc_compare import compare_snapshot_to_handoff_xml
 from wedding_editor.premiere_handoff import (
     PremiereHandoffPreflightError,
     preflight_handoff_package,
@@ -428,7 +430,22 @@ class PremiereBridge:
             bound = bind_sequence_snapshot(
                 command=command_copy, receipt=receipt_copy, snapshot=snapshot
             )
-        except PremiereQcError as exc:
+            xml_path = Path(str(command_copy.get("path", ""))).resolve(strict=True)
+            if not xml_path.is_relative_to(self.output_root) or not xml_path.is_file():
+                raise PremiereBridgeError("QC XML must remain inside the approved OUTPUT root.")
+            if xml_path.stat().st_size > self.MAX_XML_BYTES:
+                raise PremiereBridgeError("QC XML exceeds the configured size limit.")
+            xml_bytes = xml_path.read_bytes()
+            xml_digest = hashlib.sha256(xml_bytes).hexdigest()
+            if xml_digest != receipt_copy.get("xml_sha256"):
+                raise PremiereBridgeError("QC XML hash differs from the confirmed handoff receipt.")
+            qc_receipt = compare_snapshot_to_handoff_xml(
+                xml_text=xml_bytes.decode("utf-8"), snapshot=snapshot,
+                command_id=command_id, receipt_id=str(receipt_id),
+                xml_sha256=xml_digest,
+            )
+            bound["post_import_qc"] = qc_receipt
+        except (PremiereQcError, OSError, UnicodeDecodeError, ValueError) as exc:
             raise PremiereBridgeError(f"Sequence QC rejected: {exc}") from exc
 
         with self._lock:

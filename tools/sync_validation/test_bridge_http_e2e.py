@@ -188,6 +188,12 @@ class BridgeHttpE2ETests(unittest.TestCase):
                 status, body = self._request(base, token, "GET", "/qc/" + command["id"])
                 self.assertEqual(status, 200)
                 self.assertEqual(body["qc"]["status"], "snapshot_valid")
+                self.assertEqual(body["qc"]["post_import_qc"]["schema"],
+                                 "studio-ai-premiere-post-import-qc/1")
+                self.assertEqual(body["qc"]["post_import_qc"]["status"], "fail")
+                self.assertEqual(
+                    body["qc"]["post_import_qc"]["command_id"], command["id"]
+                )
 
                 # Original source bytes and output XML remain unchanged.
                 for path, digest in source_hashes.items():

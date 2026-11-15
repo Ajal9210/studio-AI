@@ -198,9 +198,16 @@
       request("/qc/" + completedImportCommand.id, "POST", { snapshot: snapshot })
         .then(function (data) {
           qcButton.disabled = false;
-          show(data.qc.status === "snapshot_valid"
-            ? "Read-only sequence snapshot received and bound to the completed import."
-            : "Snapshot received, but metadata is incomplete. Manual review is required.");
+          var report = data.qc && data.qc.post_import_qc;
+          if (!report || !Array.isArray(report.checks)) {
+            show("Snapshot was bound, but no timeline comparison receipt was returned. Manual review is required.");
+            return;
+          }
+          var lines = report.checks.map(function (check) {
+            return check.check_id + ": " + check.status;
+          });
+          show("Post-import timeline QC: " + report.status.toUpperCase() +
+            "\n" + lines.join("\n"));
         })
         .catch(function (error) {
           qcButton.disabled = false;

@@ -36,3 +36,12 @@ Status: implemented as a synthetic-tested prototype; real Premiere compatibility
 The Bridge process stores results and QC envelopes in memory. Restart recovery/persistent QC history is not implemented. CEP currently retains the successful command only in the current panel session, so a panel reconnect does not yet restore the QC button. Large active sequences may exceed the existing 64 KiB request limit and will be rejected safely.
 
 No actual Premiere process, CEP installation, user project, or original media was used. Tests use mock host objects and temporary synthetic fixtures only.
+
+
+## Timeline comparison implementation update
+
+The Bridge now reads the exact XML path already bound to the completed import, confirms it remains inside OUTPUT, enforces the XML size limit, and recomputes SHA-256 before comparing it with the preflight receipt. It then produces a separate `post_import_qc` receipt using `premiere_qc_compare.py`. The comparator checks sequence FPS, video/audio track counts, per-track clip counts, media path identity, clip durations and clip start offsets. It does not open source media and does not call any Premiere mutation API.
+
+The CEP panel remains user-triggered. After the user clicks Read-only QC, it displays the separate QC summary and each of the seven check statuses. `snapshot_valid` remains a structural/binding status only; `post_import_qc.status` is the comparison result. Missing data produces REVIEW, confirmed mismatches produce FAIL. Synthetic comparator tests are not evidence of real Premiere compatibility.
+
+A separate `docs/REAL_TEST_REGISTER.md` records all real-environment tests that remain blocked pending explicit user approval.
