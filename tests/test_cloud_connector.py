@@ -94,3 +94,50 @@ def test_desktop_login_rejects_insecure_remote_http():
 def test_rejects_api_path_in_base_url_to_prevent_double_prefix():
     with pytest.raises(CloudConnectorError):
         CloudConnector(CloudConfig("https://cloud.example/api/v1", "test-token"))
+
+
+def test_claim_task_uses_device_scoped_metadata_request():
+    connector = CloudConnector(CloudConfig("https://cloud.example", "token"))
+    captured = {}
+
+    def fake_open(request, timeout):
+        captured["url"] = request.full_url
+        captured["body"] = json.loads(request.data.decode("utf-8"))
+        return FakeResponse({"task": {"id": "task_123", "status": "running"}})
+
+    with patch("urllib.request.urlopen", side_effect=fake_open):
+        result = connector.claim_task("desktop-worker-0001")
+
+    assert result["task"]["status"] == "running"
+    assert captured["url"] == "https://cloud.example/api/v1/tasks/claim"
+    assert captured["body"] == {"device_id": "desktop-worker-0001"}
+
+
+def test_complete_task_rejects_local_paths_before_network_call():
+    connector = CloudConnector(CloudConfig("https://cloud.example", "token"))
+    with pytest.raises(CloudConnectorError):
+        connector.complete_task(
+            "task_123",
+            "desktop-worker-0001",
+            {"result": {"source_path": "C:\\\\Media\\\\clip.mp4"}},
+        )
+
+
+def test_complete_task_posts_only_small_metadata():
+    connector = CloudConnector(CloudConfig("https://cloud.example", "token"))
+    captured = {}
+
+    def fake_open(request, timeout):
+        captured["url"] = request.full_url
+        captured["body"] = json.loads(request.data.decode("utf-8"))
+        return FakeResponse({"completed": True})
+
+    with patch("urllib.request.urlopen", side_effect=fake_open):
+        result = connector.complete_task(
+            "task_123", "desktop-worker-0001", {"summary": "Plan ready", "duration_seconds": 30}
+        )
+
+    assert result["completed"] is True
+    assert captured["url"] == "https://cloud.example/api/v1/tasks/task_123/complete"
+    assert captured["body"]["device_id"] == "desktop-worker-0001"
+    assert captured["body"]["result"]["summary"] == "Plan ready"

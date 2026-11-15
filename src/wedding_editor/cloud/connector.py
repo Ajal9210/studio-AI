@@ -160,6 +160,37 @@ class CloudConnector:
             raise CloudConnectorError("Vazifalar soni 1 dan 100 gacha bo'''lishi kerak.")
         return self._request("GET", f"/tasks?limit={limit}")
 
+    def claim_task(self, device_id: str) -> dict[str, Any]:
+        self._validate_device_id(device_id)
+        return self._request("POST", "/tasks/claim", {"device_id": device_id})
+
+    def complete_task(
+        self, task_id: str, device_id: str, result: Mapping[str, Any]
+    ) -> dict[str, Any]:
+        self._validate_task_id(task_id)
+        self._validate_device_id(device_id)
+        safe_result = self._metadata_only(result)
+        encoded = json.dumps(safe_result, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        if len(encoded) > 64 * 1024:
+            raise CloudConnectorError("Vazifa natijasi 64 KB metama'lumot chegarasidan oshdi.")
+        return self._request(
+            "POST",
+            f"/tasks/{task_id}/complete",
+            {"device_id": device_id, "result": safe_result},
+        )
+
+    def fail_task(self, task_id: str, device_id: str, error: str) -> dict[str, Any]:
+        self._validate_task_id(task_id)
+        self._validate_device_id(device_id)
+        safe_error = str(error).strip()[:1000]
+        if not safe_error:
+            raise CloudConnectorError("Vazifa xatosi bo'sh bo'lishi mumkin emas.")
+        return self._request(
+            "POST",
+            f"/tasks/{task_id}/fail",
+            {"device_id": device_id, "error": safe_error},
+        )
+
     def get_task(self, task_id: str) -> dict[str, Any]:
         self._validate_task_id(task_id)
         return self._request("GET", f"/tasks/{task_id}")
@@ -181,6 +212,61 @@ class CloudConnector:
     @staticmethod
     def _safe_label(value: str) -> str:
         return "".join(ch for ch in str(value) if ch.isalnum() or ch in "._-")[:48]
+
+    @staticmethod
+    def _metadata_only(value: Mapping[str, Any]) -> dict[str, Any]:
+        forbidden = {
+            "file_path",
+            "media_path",
+            "absolute_path",
+            "filename",
+            "file_name",
+            "media_bytes",
+            "file_bytes",
+            "binary",
+            "thumbnail",
+            "project_file",
+            "source_path",
+            "output_path",
+            "local_path",
+        }
+
+        def validate(item: Any, depth: int = 0) -> Any:
+            if depth > 8:
+                raise CloudConnectorError("Vazifa natijasi juda chuqur ichma-ich tuzilgan.")
+            if isinstance(item, Mapping):
+                result: dict[str, Any] = {}
+                for key, child in item.items():
+                    clean_key = str(key)
+                    if clean_key.lower() in forbidden:
+                        raise CloudConnectorError(
+                            "Cloud natijasiga lokal fayl maydonlari kiritilmaydi."
+                        )
+                    result[clean_key[:128]] = validate(child, depth + 1)
+                return result
+            if isinstance(item, (list, tuple)):
+                if len(item) > 1000:
+                    raise CloudConnectorError("Cloud natijasidagi ro'yxat juda katta.")
+                return [validate(child, depth + 1) for child in item]
+            if isinstance(item, str):
+                if re.match(
+                    r"^(?:[A-Za-z]:[\\\\/]|\\\\\\\\|/(?:Users|home|mnt|Volumes)/)",
+                    item.strip(),
+                    re.I,
+                ):
+                    raise CloudConnectorError(
+                        "Cloud natijasida lokal fayl yo'li bo'lishi mumkin emas."
+                    )
+                if len(item) > 16_384:
+                    raise CloudConnectorError("Cloud natijasidagi matn juda uzun.")
+                return item
+            if item is None or isinstance(item, (bool, int, float)):
+                return item
+            raise CloudConnectorError("Cloud natijasida faqat JSON metama'lumot bo'lishi mumkin.")
+
+        if not isinstance(value, Mapping):
+            raise CloudConnectorError("Cloud natijasi JSON obyekt bo'lishi kerak.")
+        return validate(value)
 
     def _request(
         self, method: str, path: str, payload: Mapping[str, Any] | None = None
