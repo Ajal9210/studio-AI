@@ -8,6 +8,7 @@ on:
     branches:
       - main
       - feature/site-workspace-entry-flow
+      - feature/device-worker-lease-recovery
   workflow_dispatch:
 
 permissions:
