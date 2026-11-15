@@ -17,6 +17,8 @@ from tkinter import filedialog, messagebox, ttk
 
 from . import gui_media
 from .automation import run_auto_pipeline
+from .cloud.connector import CloudConfig, CloudConnector, CloudConnectorError
+from .cloud.session import CloudSessionStore, TokenStoreError
 from .core.config import AppConfig, load_config
 from .core.creative_profiles import (
     CreativeProfile,
@@ -118,6 +120,7 @@ class WeddingEditorWindow:
         self.auto_xml_path: Path | None = None
         self.auto_thread: threading.Thread | None = None
         self.premiere_bridge: PremiereBridge | None = None
+        self.cloud_session_store = CloudSessionStore()
         root.protocol("WM_DELETE_WINDOW", self.on_close)
         root.title("Studio AI")
         root.geometry("1080x700")
@@ -152,6 +155,7 @@ class WeddingEditorWindow:
         style.map("Treeview", background=[("selected", "#245b86")])
         self._build()
         self.refresh_projects()
+        self.root.after(15_000, self._cloud_heartbeat_tick)
 
     def _build(self) -> None:
         bg = "#0b1020"
@@ -332,6 +336,9 @@ class WeddingEditorWindow:
             side="left"
         )
         ttk.Button(top, text="? Yangilash", command=self.refresh_projects).pack(side="right")
+        ttk.Button(top, text="Studio AI Cloud", command=self.open_cloud_dialog).pack(
+            side="right", padx=(0, 8)
+        )
         tk.Label(
             workspace,
             text="Har bir ijodiy ish uchun alohida, tartibli loyiha.",
@@ -489,6 +496,190 @@ class WeddingEditorWindow:
         tk.Label(
             footer, text=f"NATIJA: {self.policy.output_root}", bg=bg, fg=muted, font=("Segoe UI", 8)
         ).pack(side="right")
+
+    def _cloud_heartbeat_tick(self) -> None:
+        """Refresh the registered device heartbeat without reading local media."""
+        try:
+            settings = self.cloud_session_store.load_settings()
+            token = self.cloud_session_store.load_token()
+        except TokenStoreError:
+            settings, token = {}, None
+        base_url = str(settings.get("base_url", "")).strip()
+        device_id = str(settings.get("device_id", "")).strip()
+        if token and base_url and device_id:
+            state = "busy" if self.rendering or self.auto_running else "ready"
+
+            def send_heartbeat() -> None:
+                try:
+                    CloudConnector(CloudConfig(base_url, token)).heartbeat(device_id, state)
+                except (CloudConnectorError, OSError, ValueError):
+                    # A transient outage is retried on the next scheduled heartbeat.
+                    return
+
+            threading.Thread(
+                target=send_heartbeat, name="studio-cloud-heartbeat", daemon=True
+            ).start()
+        self.root.after(240_000, self._cloud_heartbeat_tick)
+
+    def open_cloud_dialog(self) -> None:
+        """Open a local account dialog; passwords are used once and never stored."""
+        dialog = tk.Toplevel(self.root)
+        dialog.title("Studio AI Cloud")
+        dialog.configure(bg="#101722")
+        dialog.resizable(False, False)
+        dialog.transient(self.root)
+        dialog.grab_set()
+        panel = tk.Frame(dialog, bg="#182332", padx=22, pady=18)
+        panel.pack(fill="both", expand=True)
+        tk.Label(
+            panel,
+            text="STUDIO AI CLOUD",
+            bg="#182332",
+            fg="#9bb2ff",
+            font=("Segoe UI", 15, "bold"),
+        ).pack(anchor="w")
+        tk.Label(
+            panel,
+            text="Cloud faqat vazifa metama'lumotlarini oladi. Asl foto va videolar lokal qoladi.",
+            bg="#182332",
+            fg="#b8c5d8",
+            wraplength=440,
+            justify="left",
+            font=("Segoe UI", 9),
+        ).pack(anchor="w", pady=(6, 14))
+        try:
+            saved = self.cloud_session_store.load_settings()
+            token = self.cloud_session_store.load_token()
+        except TokenStoreError as exc:
+            saved, token = {}, None
+            initial_error = str(exc)
+        else:
+            initial_error = ""
+        base_url_var = tk.StringVar(
+            master=dialog,
+            value=str(saved.get("base_url") or os.environ.get("STUDIO_AI_CLOUD_URL", "")),
+        )
+        email_var = tk.StringVar(master=dialog)
+        password_var = tk.StringVar(master=dialog)
+        status_var = tk.StringVar(
+            master=dialog,
+            value=initial_error
+            or (
+                "Saqlangan sessiya bor. Tekshirish uchun parolni qayta kiritish shart emas."
+                if token
+                else "Cloud hisobiga hali ulanilmagan."
+            ),
+        )
+
+        def field(label: str, variable: tk.StringVar, *, secret: bool = False) -> None:
+            tk.Label(panel, text=label, bg="#182332", fg="#dce6f6").pack(anchor="w")
+            entry = ttk.Entry(panel, textvariable=variable, width=58, show="*" if secret else "")
+            entry.pack(fill="x", pady=(4, 10))
+
+        field("Cloud API manzili (HTTPS talab qilinadi, localhost bundan mustasno)", base_url_var)
+        field("Email", email_var)
+        field("Parol (faqat kirish vaqtida ishlatiladi)", password_var, secret=True)
+        tk.Label(
+            panel,
+            text="Qurilma ID: " + self.cloud_session_store.load_or_create_device_id(),
+            bg="#182332",
+            fg="#8fa2bf",
+            font=("Consolas", 8),
+        ).pack(anchor="w", pady=(0, 10))
+        status_label = tk.Label(
+            panel,
+            textvariable=status_var,
+            bg="#182332",
+            fg="#cbd8ed",
+            wraplength=440,
+            justify="left",
+            font=("Segoe UI", 9),
+        )
+        status_label.pack(anchor="w", pady=(0, 12))
+
+        def set_busy(busy: bool) -> None:
+            for button in action_buttons:
+                button.configure(state="disabled" if busy else "normal")
+
+        def complete(message: str, success: bool) -> None:
+            if not dialog.winfo_exists():
+                return
+            set_busy(False)
+            status_var.set(message)
+            status_label.configure(fg="#45d6a0" if success else "#ff9b9b")
+            password_var.set("")
+
+        def connect() -> None:
+            base_url = base_url_var.get().strip()
+            email = email_var.get().strip()
+            password = password_var.get()
+
+            def worker() -> None:
+                try:
+                    if password:
+                        result = CloudConnector.login(base_url, email, password)
+                        access_token = str(result["access_token"])
+                        self.cloud_session_store.save_token(access_token)
+                    else:
+                        access_token = self.cloud_session_store.load_token() or ""
+                        if not access_token:
+                            raise CloudConnectorError("Avval email va parol bilan tizimga kiring.")
+                    connector = CloudConnector(CloudConfig(base_url, access_token))
+                    device_id = self.cloud_session_store.load_or_create_device_id()
+                    connector.register_device(
+                        device_id,
+                        [
+                            "media-analysis",
+                            "scene-detection",
+                            "audio-analysis",
+                            "premiere-bridge",
+                            "xml-export",
+                            "render-planning",
+                        ],
+                    )
+                    connector.heartbeat(device_id, "ready")
+                    self.cloud_session_store.save_settings(
+                        {"base_url": base_url, "device_id": device_id}
+                    )
+                    message = "Ulandi. Qurilma hisobingizga ro'yxatdan o'tdi."
+                    success = True
+                except (CloudConnectorError, TokenStoreError, OSError, ValueError) as exc:
+                    message, success = str(exc), False
+                self.root.after(0, lambda: complete(message, success))
+
+            status_var.set("Cloud bilan xavfsiz ulanish tekshirilmoqda...")
+            set_busy(True)
+            threading.Thread(target=worker, name="studio-cloud-login", daemon=True).start()
+
+        def disconnect() -> None:
+            saved_url = base_url_var.get().strip()
+
+            def worker() -> None:
+                try:
+                    access_token = self.cloud_session_store.load_token()
+                    if access_token and saved_url:
+                        CloudConnector(CloudConfig(saved_url, access_token)).logout()
+                    self.cloud_session_store.clear_token()
+                    message = "Cloud sessiyasi bekor qilindi va lokal token tozalandi."
+                    success = True
+                except (CloudConnectorError, TokenStoreError, OSError, ValueError) as exc:
+                    message, success = f"Chiqish bajarilmadi: {exc}", False
+                self.root.after(0, lambda: complete(message, success))
+
+            status_var.set("Cloud sessiyasi bekor qilinmoqda...")
+            set_busy(True)
+            threading.Thread(target=worker, name="studio-cloud-logout", daemon=True).start()
+
+        actions = tk.Frame(panel, bg="#182332")
+        actions.pack(fill="x")
+        action_buttons: list[ttk.Button] = []
+        login_button = ttk.Button(actions, text="Kirish / ulanish", command=connect)
+        login_button.pack(side="left")
+        action_buttons.append(login_button)
+        logout_button = ttk.Button(actions, text="Chiqish", command=disconnect)
+        logout_button.pack(side="left", padx=(8, 0))
+        action_buttons.append(logout_button)
+        ttk.Button(actions, text="Yopish", command=dialog.destroy).pack(side="right")
 
     def refresh_projects(self) -> None:
         self.tree.delete(*self.tree.get_children())

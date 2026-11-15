@@ -52,6 +52,7 @@ class CloudConfig:
             raise CloudConnectorError("Cloud ulanishi HTTPS orqali bo'''lishi kerak.")
         if (
             not parsed.netloc
+            or parsed.path not in {"", "/"}
             or parsed.username
             or parsed.password
             or parsed.query
@@ -74,6 +75,55 @@ class CloudConnector:
     def __init__(self, config: CloudConfig) -> None:
         self._config = config
         self._base_url = config.validated_base_url()
+
+    @classmethod
+    def login(
+        cls, base_url: str, email: str, password: str, timeout_seconds: float = 12.0
+    ) -> dict[str, Any]:
+        """Authenticate without persisting the password; return the short-lived session."""
+        clean_email = email.strip().lower()
+        if not clean_email or len(clean_email) > 320 or not password or len(password) > 256:
+            raise CloudConnectorError("Email yoki parol formati noto'g'ri.")
+        config = CloudConfig(base_url, "login-placeholder", timeout_seconds)
+        base = config.validated_base_url()
+        body = json.dumps(
+            {"email": clean_email, "password": password}, separators=(",", ":")
+        ).encode("utf-8")
+        request = urllib.request.Request(
+            base + "/api/v1/auth/desktop/login",
+            data=body,
+            method="POST",
+            headers={
+                "Accept": "application/json",
+                "Content-Type": "application/json",
+                "User-Agent": "StudioAI-Desktop/" + config.app_version,
+            },
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=timeout_seconds) as response:
+                raw = response.read(1_000_001)
+            if len(raw) > 1_000_000:
+                raise CloudConnectorError("Cloud javobi ruxsat etilgan hajmdan katta.")
+            data = json.loads(raw.decode("utf-8"))
+            if (
+                not isinstance(data, dict)
+                or data.get("authenticated") is not True
+                or not isinstance(data.get("access_token"), str)
+                or not data["access_token"]
+            ):
+                raise CloudConnectorError("Cloud login javobi kutilgan formatda emas.")
+            return data
+        except urllib.error.HTTPError as exc:
+            if exc.code == 401:
+                raise CloudConnectorError("Email yoki parol noto'g'ri.") from exc
+            raise CloudConnectorError(f"Cloud login bajarilmadi (HTTP {exc.code}).") from exc
+        except urllib.error.URLError as exc:
+            raise CloudConnectorError("Studio AI Cloud bilan aloqa o'rnatilmadi.") from exc
+        except (TimeoutError, json.JSONDecodeError, UnicodeDecodeError) as exc:
+            raise CloudConnectorError("Cloud login javobini o'qib bo'lmadi.") from exc
+
+    def logout(self) -> dict[str, Any]:
+        return self._request("POST", "/auth/logout", {})
 
     def register_device(
         self, device_id: str, capabilities: list[str] | None = None

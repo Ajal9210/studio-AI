@@ -196,4 +196,30 @@ C7 - Staging and security gate
 - Public deployment before domain, hosting, data region and legal/privacy decisions are approved.
 
 ## 11. Next action
-Review this contract against the existing backend route files and desktop source-protection/Bridge tests. Then implement C1 on Abdulloh in a dedicated task branch. Do not change desktop core until the API contract and C1 tests are reviewed.
+The metadata-only desktop sign-in, Windows DPAPI token storage, per-installation device ID,
+device registration and periodic heartbeat are implemented on the integration branch.
+The next implementation phase is a separately tested cloud task worker and result handoff.
+Do not enable automatic Premiere import or any media upload as part of that phase.
+
+
+## Desktop Cloud sign-in and device presence
+
+The desktop app now includes a **Studio AI Cloud** sign-in dialog. It accepts the
+Cloud API origin (HTTPS; plain HTTP is allowed only for localhost), account email,
+and password. The password is used for the login request only and is not written
+to local settings. The 12-hour bearer session is encrypted with Windows DPAPI for
+the current Windows user and stored under `%LOCALAPPDATA%\StudioAI\`. The API
+origin and a generated per-installation device ID are stored separately as
+non-secret settings.
+
+After sign-in, the desktop registers its device and sends a heartbeat. While the
+app is open, heartbeats are refreshed every four minutes. The connector transmits
+device metadata only. It does not scan media folders, upload photos/videos, or
+send local paths. The account session can be revoked from the dialog's **Chiqish**
+action.
+
+**Still not implemented:** cloud task execution/worker, automatic task polling,
+AI job result delivery, production deployment, production database migrations,
+rate limiting, and live two-computer account verification. The task API currently
+stores task metadata only. Premiere import remains behind the existing user
+confirmation step.

@@ -58,3 +58,39 @@ def test_rejects_invalid_device_id_before_network_call():
     connector = CloudConnector(CloudConfig("https://cloud.example", "token"))
     with pytest.raises(CloudConnectorError):
         connector.register_device("C:\\Users\\someone\\Videos")
+
+
+def test_desktop_login_sends_credentials_only_to_auth_endpoint():
+    captured = {}
+
+    def fake_open(request, timeout):
+        captured["url"] = request.full_url
+        captured["body"] = json.loads(request.data.decode("utf-8"))
+        captured["headers"] = dict(request.header_items())
+        captured["timeout"] = timeout
+        return FakeResponse(
+            {"authenticated": True, "access_token": "issued-token", "token_type": "Bearer"}
+        )
+
+    with patch("urllib.request.urlopen", side_effect=fake_open):
+        result = CloudConnector.login(
+            "https://cloud.example", " USER@example.com ", "not-persisted-password"
+        )
+
+    assert result["access_token"] == "issued-token"
+    assert captured["url"] == "https://cloud.example/api/v1/auth/desktop/login"
+    assert captured["body"] == {
+        "email": "user@example.com",
+        "password": "not-persisted-password",
+    }
+    assert "Authorization" not in captured["headers"]
+
+
+def test_desktop_login_rejects_insecure_remote_http():
+    with pytest.raises(CloudConnectorError):
+        CloudConnector.login("http://cloud.example", "user@example.com", "password")
+
+
+def test_rejects_api_path_in_base_url_to_prevent_double_prefix():
+    with pytest.raises(CloudConnectorError):
+        CloudConnector(CloudConfig("https://cloud.example/api/v1", "test-token"))
