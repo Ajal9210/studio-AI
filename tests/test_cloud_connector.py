@@ -5,9 +5,7 @@ from unittest.mock import patch
 
 import pytest
 
-from wedding_editor.cloud.connector import (
-    CloudConfig, CloudConnector, CloudConnectorError, desktop_capabilities,
-)
+from wedding_editor.cloud.connector import CloudConfig, CloudConnector, CloudConnectorError, desktop_capabilities
 
 
 class FakeResponse:
