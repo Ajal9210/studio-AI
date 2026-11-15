@@ -115,5 +115,30 @@ class HandoffManifestTests(unittest.TestCase):
             validate_manifest(self.manifest, self.root, source)
 
 
+    def test_xml_path_identity_check_rejects_remote_uri(self) -> None:
+        source = Path(self.temp.name) / "source"
+        source.mkdir()
+        xml_text = (
+            '<xmeml version="5"><sequence><media><video><track>'
+            '<clipitem id="a"><file id="fa"><pathurl>https://example.invalid/a.mp4</pathurl>'
+            '</file></clipitem></track><track><clipitem id="b"><file id="fb">'
+            '<pathurl>https://example.invalid/b.mp4</pathurl></file></clipitem></track>'
+            '</video></media></sequence></xmeml>'
+        )
+        self.xml.write_text(xml_text, encoding="utf-8")
+        self.payload["xml_sha256"] = hashlib.sha256(self.xml.read_bytes()).hexdigest()
+        self.write()
+        with self.assertRaisesRegex(ValueError, "local file URIs"):
+            validate_manifest(self.manifest, self.root, source)
+
+    def test_xml_path_identity_check_rejects_duplicate_manifest_paths(self) -> None:
+        source = Path(self.temp.name) / "source"
+        source.mkdir()
+        self.payload["media"][1]["relative_path"] = self.payload["media"][0]["relative_path"]
+        self.write()
+        with self.assertRaisesRegex(ValueError, "unique"):
+            validate_manifest(self.manifest, self.root, source)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
