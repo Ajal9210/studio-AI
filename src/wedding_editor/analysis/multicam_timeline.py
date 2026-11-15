@@ -252,3 +252,73 @@ def export_verified_multicam_xml(
         sequence_name=sequence_name,
     )
     return writer.write_text(output_relative_path, xml_text, overwrite=False)
+
+
+def export_verified_multicam_handoff(
+    sync_map: Mapping[str, Any],
+    *,
+    source_root: str | Path,
+    output_root: str | Path,
+    package_relative_path: str | Path,
+    camera_metadata: Mapping[str, Mapping[str, Any]],
+    sequence_name: str = "Studio AI Multicam",
+) -> dict[str, Path]:
+    """Create an OUTPUT-only XML + integrity manifest package.
+
+    The package is a review artifact, not an import command. Premiere import
+    always remains a separate explicit user action. Both files are written
+    through SafeWriter with overwrite disabled; an interrupted package fails
+    manifest validation and must not be imported.
+    """
+    import hashlib
+    import json
+
+    output = Path(output_root).resolve()
+    source = Path(source_root).resolve(strict=True)
+    if output == source or output.is_relative_to(source) or source.is_relative_to(output):
+        raise MediaError("Source and output roots must be separate directories.")
+
+    verified = validate_verified_sync_map(sync_map)
+    xml_text = build_verified_multicam_xml(
+        verified,
+        source_root=source,
+        camera_metadata=camera_metadata,
+        sequence_name=sequence_name,
+    )
+    sync_bytes = json.dumps(
+        verified, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+    ).encode("utf-8")
+    media_entries = []
+    for camera in verified["cameras"]:
+        camera_id = camera["camera_id"]
+        identity = camera["source"]
+        media_entries.append(
+            {
+                "camera_id": camera_id,
+                "media_id": camera_metadata[camera_id]["media_id"],
+                "relative_path": identity["relative_path"],
+                "size_bytes": identity["size_bytes"],
+                "sha256": identity["sha256"],
+            }
+        )
+    manifest = {
+        "schema": "studio-ai-premiere-handoff/1",
+        "status": "ready_for_user_review",
+        "source_policy": "read_only",
+        "automatic_import": False,
+        "import_requires_user_confirmation": True,
+        "sequence_name": sequence_name,
+        "sync_map_sha256": hashlib.sha256(sync_bytes).hexdigest(),
+        "xml_file": "timeline.xml",
+        "xml_sha256": hashlib.sha256(xml_text.encode("utf-8")).hexdigest(),
+        "media": media_entries,
+    }
+
+    output_writer = SafeWriter(output)
+    output_writer.ensure_root()
+    package_path = output_writer.ensure_dir(package_relative_path)
+    package_writer = SafeWriter(package_path)
+    package_writer.ensure_root()
+    xml_path = package_writer.write_text("timeline.xml", xml_text, overwrite=False)
+    manifest_path = package_writer.write_json("handoff.json", manifest, overwrite=False)
+    return {"package": package_path, "xml": xml_path, "manifest": manifest_path}
