@@ -51,7 +51,6 @@ export default function AdminPage() {
   const [theme, setTheme] = useState<"dark" | "light">("dark");
 
   const load = useCallback(async () => {
-    setState("checking"); setError("");
     try {
       const me = await api<Owner>("/auth/me");
       if (me.role !== "admin" || !me.email_verified) { setState("unauthorized"); return; }
@@ -73,6 +72,8 @@ export default function AdminPage() {
   }, []);
 
   useEffect(() => { void load(); }, [load]);
+  // Hydration-safe preference restore: browser storage is only read after mount.
+  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => {
     const saved = window.localStorage.getItem("studio-admin-theme");
     if (saved === "light" || saved === "dark") setTheme(saved);
@@ -89,7 +90,7 @@ export default function AdminPage() {
 
   if (state === "checking") return <main className="admin-gate"><div className="admin-loader" /><p>Owner sessiyasi tekshirilmoqda...</p></main>;
   if (state === "unauthorized") return <main className="admin-gate"><div className="gate-mark">S</div><span className="admin-eyebrow">STUDIO AI · PRIVATE AREA</span><h1>Kirishga ruxsat yo‘q</h1><p>Bu boshqaruv markazi faqat tasdiqlangan Owner hisobiga ochiq.</p><div className="gate-actions"><Link href="/account">Owner hisobiga kirish</Link><Link href="/studio">Studio AI bosh sahifasi</Link></div></main>;
-  if (state === "error") return <main className="admin-gate"><div className="gate-mark">!</div><span className="admin-eyebrow">CONNECTION ERROR</span><h1>Admin ma’lumotlari yuklanmadi</h1><p>{error}</p><button className="admin-primary" onClick={() => void load()}>Qayta urinish</button></main>;
+  if (state === "error") return <main className="admin-gate"><div className="gate-mark">!</div><span className="admin-eyebrow">CONNECTION ERROR</span><h1>Admin ma’lumotlari yuklanmadi</h1><p>{error}</p><button className="admin-primary" onClick={() => { setState("checking"); setError(""); void load(); }}>Qayta urinish</button></main>;
 
   return <main className={"admin-shell " + (theme === "light" ? "theme-light" : "theme-dark")}>
     <aside className="admin-sidebar">
@@ -99,7 +100,7 @@ export default function AdminPage() {
       <div className="admin-sidebar-bottom"><div className="admin-security-note"><span>⬡</span><div><b>Owner protected</b><small>Server-side access control</small></div></div><button className="admin-logout" onClick={logout}>↗ &nbsp; Sign out</button><Link className="admin-back" href="/studio">← Back to Studio AI</Link></div>
     </aside>
     <section className="admin-main">
-      <header className="admin-topbar"><div className="admin-breadcrumb">Studio AI <span>/</span> Admin <span>/</span> <b>{activeLabel}</b></div><div className="admin-top-actions"><span className="admin-live"><i /> API CONNECTED</span><span className="admin-date">{dateLabel(overview?.generated_at ?? "")}</span><button className="admin-theme-toggle" onClick={() => setTheme(theme === "dark" ? "light" : "dark")} aria-label={theme === "dark" ? "Yorug‘ rejimga o‘tish" : "Qorong‘u rejimga o‘tish"} title={theme === "dark" ? "Yorug‘ rejim" : "Qorong‘u rejim"}>{theme === "dark" ? "☼" : "☾"}</button><button onClick={() => void load()} aria-label="Refresh dashboard">↻</button></div></header>
+      <header className="admin-topbar"><div className="admin-breadcrumb">Studio AI <span>/</span> Admin <span>/</span> <b>{activeLabel}</b></div><div className="admin-top-actions"><span className="admin-live"><i /> API CONNECTED</span><span className="admin-date">{dateLabel(overview?.generated_at ?? "")}</span><button className="admin-theme-toggle" onClick={() => setTheme(theme === "dark" ? "light" : "dark")} aria-label={theme === "dark" ? "Yorug‘ rejimga o‘tish" : "Qorong‘u rejimga o‘tish"} title={theme === "dark" ? "Yorug‘ rejim" : "Qorong‘u rejim"}>{theme === "dark" ? "☼" : "☾"}</button><button onClick={() => { setState("checking"); setError(""); void load(); }} aria-label="Refresh dashboard">↻</button></div></header>
       <div className="admin-content">
         <div className="admin-heading"><div><span className="admin-eyebrow">OWNER CONTROL CENTER / OVERVIEW</span><h1>{activeLabel}</h1><p>Studio AI platformasining boshqaruv va nazorat markazi.</p></div><span className="admin-readonly">LIVE OVERVIEW</span></div>
         {active === "users" ? <UsersPanel /> : active === "overview" && overview ? <>
