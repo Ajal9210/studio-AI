@@ -134,6 +134,7 @@ def run_auto_pipeline(
     *,
     config: AppConfig,
     policy: ProtectionPolicy,
+    writer: SafeWriter | None = None,
     limit: int | None = None,
     sequence_name: str = "AI Editor Auto Edit",
     profile_id: str | None = None,
@@ -179,7 +180,18 @@ def run_auto_pipeline(
     if not video_records:
         raise MediaError("Tahlil qilish uchun video topilmadi.")
 
-    writer = _claim_output(policy)
+    if writer is None:
+        writer = _claim_output(policy)
+    else:
+        writer.ensure_root(fresh=False)
+        workspace = writer.root.resolve(strict=True)
+        approved_output = policy.output_root.resolve(strict=True)
+        if (
+            not workspace.is_relative_to(approved_output)
+            or policy.role_of(workspace) is not PathRole.OUTPUT
+        ):
+            raise MediaError("Provided job workspace is outside the approved OUTPUT root.")
+
     analysis_modules = (
         set(profile.analysis_modules)
         if profile is not None
