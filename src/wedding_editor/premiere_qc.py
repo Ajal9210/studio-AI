@@ -24,7 +24,10 @@ def bind_sequence_snapshot(
         raise PremiereQcError("Invalid import command ID.")
     if not isinstance(receipt_id, str) or not HEX32.fullmatch(receipt_id):
         raise PremiereQcError("Invalid preflight receipt ID.")
-    if receipt.get("receipt_id") != receipt_id or receipt.get("command_id") != command_id:
+    if (
+        receipt.get("receipt_id") != receipt_id
+        or receipt.get("command_id") != command_id
+    ):
         raise PremiereQcError("Import command and preflight receipt do not match.")
     if receipt.get("status") != "import_queued" or receipt.get("confirmed") is not True:
         raise PremiereQcError("Preflight receipt is not confirmed.")
@@ -36,18 +39,32 @@ def bind_sequence_snapshot(
         raise PremiereQcError("Unsupported Premiere sequence snapshot schema.")
     if snapshot.get("status") != "read" or snapshot.get("read_only") is not True:
         raise PremiereQcError("Only a readable, explicitly read-only snapshot is accepted.")
-    if snapshot.get("project_modified") is not False or snapshot.get("source_media_modified") is not False:
+    if (
+        snapshot.get("project_modified") is not False
+        or snapshot.get("source_media_modified") is not False
+    ):
         raise PremiereQcError("Snapshot must confirm that project and source media were not modified.")
 
     sequence = snapshot.get("sequence")
     if not isinstance(sequence, dict):
         raise PremiereQcError("Sequence metadata must be an object.")
-    incomplete = any(sequence.get(key) is None for key in (
-        "name", "sequence_id", "timebase_ticks", "fps_estimate", "frame_width", "frame_height"
-    ))
+    incomplete = any(
+        sequence.get(key) is None
+        for key in (
+            "name",
+            "sequence_id",
+            "timebase_ticks",
+            "fps_estimate",
+            "frame_width",
+            "frame_height",
+        )
+    )
     fps = sequence.get("fps_estimate")
     if fps is not None and (
-        isinstance(fps, bool) or not isinstance(fps, (int, float)) or not math.isfinite(fps) or fps <= 0
+        isinstance(fps, bool)
+        or not isinstance(fps, (int, float))
+        or not math.isfinite(fps)
+        or fps <= 0
     ):
         raise PremiereQcError("Sequence FPS must be a positive finite number or null.")
     for key in ("video_tracks", "audio_tracks"):
@@ -74,7 +91,12 @@ def bind_sequence_snapshot(
                     value = clip.get(field)
                     if value is None:
                         incomplete = True
-                    elif isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value < 0:
+                    elif (
+                        isinstance(value, bool)
+                        or not isinstance(value, (int, float))
+                        or not math.isfinite(value)
+                        or value < 0
+                    ):
                         raise PremiereQcError(f"Clip {field} must be a finite non-negative number or null.")
                 start, end = clip.get("start_seconds"), clip.get("end_seconds")
                 source_in, source_out = clip.get("in_seconds"), clip.get("out_seconds")
