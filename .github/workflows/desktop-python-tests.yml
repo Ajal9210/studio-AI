@@ -1,10 +1,6 @@
 name: Desktop Python safety tests
 
 on:
-  push:
-    branches:
-      - feature/full-studio-validation
-      - feature/full-system-validation
   pull_request:
     branches:
       - feature/owner-admin-control-center
@@ -53,6 +49,27 @@ jobs:
           src/wedding_editor/updater backend/updates
       - name: AI Core strict typing
         run: mypy --strict src/wedding_editor/orchestration
+
+
+  windows-pinned-tool-tests:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install application and test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e .
+          pip install pytest
+      - name: Verify exclusive pinned executable handles
+        run: |
+          pytest -q tests/unit/test_runtime_guard.py::test_run_tool_with_pinned_holds_verified_handle tests/unit/test_v4_pinned_hash.py::TestOpenVerified::test_open_verified_yields_metadata tests/unit/test_v4_pinned_hash.py::TestOpenVerified::test_open_verified_denies_write_while_held tests/unit/test_v5_version_pinning.py::test_version_probe_with_pinned_runs
 
   cloud-api-tests:
     runs-on: ubuntu-latest
