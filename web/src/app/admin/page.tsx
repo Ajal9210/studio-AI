@@ -14,6 +14,8 @@ type Overview = {
 };
 type AuditEvent = { id: string; action: string; target_type: string | null; created_at: string; actor_user_id: string };
 type AuditResponse = { total: number; events: AuditEvent[] };
+type Conversation = { id: string; user_id: string; customer_email: string | null; customer_name: string | null; subject: string; status: "open" | "in_progress" | "resolved"; last_message: string; last_message_at: string };
+type SupportMessage = { id: string; sender_user_id: string; sender_role: string; body: string; created_at: string };
 
 const nav = [
   { id: "overview", label: "Dashboard", icon: "▦", group: "WORKSPACE" },
@@ -27,8 +29,8 @@ const nav = [
   { id: "audit", label: "Audit & Settings", icon: "≡", group: "SYSTEM" },
 ] as const;
 
-async function api<T>(path: string): Promise<T> {
-  const response = await fetch("/api/v1" + path, { credentials: "include", cache: "no-store" });
+async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const response = await fetch("/api/v1" + path, { ...init, credentials: "include", cache: "no-store", headers: { "Content-Type": "application/json", ...init.headers } });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw Object.assign(new Error(typeof data.detail === "string" ? data.detail : "So‘rov bajarilmadi."), { status: response.status });
   return data as T;
@@ -43,6 +45,12 @@ export default function AdminPage() {
   const [owner, setOwner] = useState<Owner | null>(null);
   const [overview, setOverview] = useState<Overview | null>(null);
   const [events, setEvents] = useState<AuditEvent[]>([]);
+  const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [selectedConversation, setSelectedConversation] = useState<string>("");
+  const [messages, setMessages] = useState<SupportMessage[]>([]);
+  const [reply, setReply] = useState("");
+  const [supportError, setSupportError] = useState("");
+  const [supportBusy, setSupportBusy] = useState(false);
   const [active, setActive] = useState<string>("overview");
   const [state, setState] = useState<"checking" | "ready" | "unauthorized" | "error">("checking");
   const [error, setError] = useState("");
@@ -71,6 +79,48 @@ export default function AdminPage() {
   }, []);
 
   useEffect(() => { void load(); }, [load]);
+  const loadConversations = useCallback(async () => {
+    try {
+      const data = await api<{conversations: Conversation[]}>("/support/conversations");
+      setConversations(data.conversations);
+      if (!selectedConversation && data.conversations.length) setSelectedConversation(data.conversations[0].id);
+    } catch (err) { setSupportError(err instanceof Error ? err.message : "Murojaatlar yuklanmadi."); }
+  }, [selectedConversation]);
+
+  useEffect(() => { if (state === "ready" && active === "support") void loadConversations(); }, [state, active, loadConversations]);
+  useEffect(() => {
+    if (!selectedConversation || active !== "support") return;
+    let alive = true;
+    api<{messages: SupportMessage[]}>("/support/conversations/" + selectedConversation + "/messages")
+      .then(data => { if (alive) setMessages(data.messages); })
+      .catch(err => { if (alive) setSupportError(err instanceof Error ? err.message : "Xabarlar yuklanmadi."); });
+    return () => { alive = false; };
+  }, [selectedConversation, active]);
+
+  async function sendReply(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!reply.trim() || !selectedConversation) return;
+    setSupportBusy(true); setSupportError("");
+    try {
+      await api("/support/conversations/" + selectedConversation + "/messages", { method: "POST", body: JSON.stringify({ body: reply.trim() }) });
+      setReply("");
+      const data = await api<{messages: SupportMessage[]}>("/support/conversations/" + selectedConversation + "/messages");
+      setMessages(data.messages);
+      await loadConversations();
+    } catch (err) { setSupportError(err instanceof Error ? err.message : "Xabar yuborilmadi."); }
+    finally { setSupportBusy(false); }
+  }
+
+  async function changeSupportStatus(status: "open" | "in_progress" | "resolved") {
+    if (!selectedConversation) return;
+    setSupportBusy(true); setSupportError("");
+    try {
+      await api("/support/conversations/" + selectedConversation + "/status", { method: "PATCH", body: JSON.stringify({ status }) });
+      await loadConversations();
+    } catch (err) { setSupportError(err instanceof Error ? err.message : "Holat yangilanmadi."); }
+    finally { setSupportBusy(false); }
+  }
+
   useEffect(() => {
     const saved = window.localStorage.getItem("studio-admin-theme");
     if (saved === "light" || saved === "dark") setTheme(saved);
@@ -93,7 +143,7 @@ export default function AdminPage() {
     <aside className="admin-sidebar">
       <Link href="/studio" className="admin-brand"><span className="admin-brand-mark">S</span><span>STUDIO <b>AI</b><small>OWNER CONTROL CENTER</small></span></Link>
       <div className="admin-owner-chip"><span className="owner-avatar">{(owner?.display_name || owner?.email || "O").slice(0, 1).toUpperCase()}</span><span><b>{owner?.display_name || "Project Owner"}</b><small>SUPER ADMIN</small></span><i>●</i></div>
-      {groups.map(group => <section className="admin-nav-group" key={group}><div className="admin-nav-caption">{group}</div>{nav.filter(item => item.group === group).map(item => <button key={item.id} className={"admin-nav-item " + (active === item.id ? "active" : "")} onClick={() => setActive(item.id)}><span>{item.icon}</span>{item.label}{item.id !== "overview" && <small>SOON</small>}</button>)}</section>)}
+      {groups.map(group => <section className="admin-nav-group" key={group}><div className="admin-nav-caption">{group}</div>{nav.filter(item => item.group === group).map(item => <button key={item.id} className={"admin-nav-item " + (active === item.id ? "active" : "")} onClick={() => setActive(item.id)}><span>{item.icon}</span>{item.label}{item.id !== "overview" && item.id !== "support" && <small>SOON</small>}</button>)}</section>)}
       <div className="admin-sidebar-bottom"><div className="admin-security-note"><span>⬡</span><div><b>Owner protected</b><small>Server-side access control</small></div></div><button className="admin-logout" onClick={logout}>↗ &nbsp; Sign out</button><Link className="admin-back" href="/studio">← Back to Studio AI</Link></div>
     </aside>
     <section className="admin-main">
