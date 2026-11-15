@@ -73,9 +73,9 @@ export default function AdminPage() {
 
   useEffect(() => { void load(); }, [load]);
   // Hydration-safe preference restore: browser storage is only read after mount.
-  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => {
     const saved = window.localStorage.getItem("studio-admin-theme");
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     if (saved === "light" || saved === "dark") setTheme(saved);
   }, []);
   useEffect(() => { window.localStorage.setItem("studio-admin-theme", theme); }, [theme]);
