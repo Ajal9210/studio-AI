@@ -200,8 +200,12 @@ def test_cancellation_stops_at_safe_stage_boundary(tmp_path: Path) -> None:
 
 def test_source_mutation_is_detected_and_delivery_is_blocked(tmp_path: Path) -> None:
     media = tmp_path / "source" / "synthetic.bin"
-    with pytest.raises(OrchestrationError, match="Source integrity gate failed"):
+    with pytest.raises(OrchestrationError, match="Source integrity gate failed") as caught:
         _run(tmp_path, mutate_source=media)
+
+    workspace = tmp_path / "output" / "jobs" / str(caught.value.checkpoint.job_id)
+    assert (workspace / "manifest.end.json").is_file()
+    assert (workspace / "manifest.diff.json").is_file()
 
 
 def test_missing_declared_output_blocks_job(tmp_path: Path) -> None:
