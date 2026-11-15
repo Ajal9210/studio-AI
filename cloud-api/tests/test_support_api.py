@@ -62,7 +62,7 @@ class SupportApiTests(unittest.TestCase):
 
 
     def test_blank_support_subject_and_message_are_rejected(self):
-        self.register_login("blank@support.test")
+        self.register_login("blank-support@example.com")
         blank_subject = self.client.post("/api/v1/support/conversations", json={"subject": "   ", "message": "Valid message"})
         blank_message = self.client.post("/api/v1/support/conversations", json={"subject": "Valid subject", "message": "   "})
         self.assertEqual(blank_subject.status_code, 422)
