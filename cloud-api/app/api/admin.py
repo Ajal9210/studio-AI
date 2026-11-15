@@ -23,7 +23,7 @@ def require_owner(
     if user.role != "admin":
         raise HTTPException(status_code=403, detail="Owner access is required.")
     if user.email_verified_at is None:
-        raise HTTPException(status_code=403, detail="Staff email verification is required.")
+        raise HTTPException(status_code=403, detail="Owner email verification is required.")
     return user
 
 
