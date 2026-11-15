@@ -202,8 +202,6 @@ def run_registered_job(
                 )
 
             results.append(result)
-            if result.status in {StageStatus.COMPLETED, StageStatus.SKIPPED}:
-                completed_ids.append(module.module_id)
 
             if result.status is StageStatus.FAILED:
                 manifest.checkpoint()
@@ -212,6 +210,8 @@ def run_registered_job(
 
             _verify_output_refs(workspace, result)
             manifest.checkpoint()
+            if result.status in {StageStatus.COMPLETED, StageStatus.SKIPPED}:
+                completed_ids.append(module.module_id)
             if on_progress is not None:
                 on_progress(
                     ProgressEvent(
