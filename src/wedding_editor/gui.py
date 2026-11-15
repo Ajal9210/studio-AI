@@ -12,8 +12,9 @@ import os
 import queue
 import threading
 import tkinter as tk
+from typing import TYPE_CHECKING
 from pathlib import Path
-from tkinter import filedialog, messagebox, ttk
+from tkinter import filedialog, messagebox, simpledialog, ttk
 
 from . import gui_media
 from .automation import run_auto_pipeline
@@ -52,6 +53,9 @@ from .premiere_bridge import PremiereBridge
 from .render.executor import RenderExecutionResult
 from .render.plan import RenderJob
 from .render.progress import RenderProgress
+
+if TYPE_CHECKING:
+    from .licensing.runtime import LicenseRuntime
 
 __all__ = [
     "LEGACY_PROJECT_SCHEMA",
@@ -96,6 +100,13 @@ def render_single_clip_preview(
         reader_factory=SourceReader,
         pinned_loader=load_pinned_tools,
     )
+
+
+def _create_license_runtime() -> LicenseRuntime:
+    """Lazy import keeps non-licensing GUI helpers importable in minimal test envs."""
+    from .licensing.runtime import create_license_runtime
+
+    return create_license_runtime()
 
 
 class WeddingEditorWindow:
@@ -1103,10 +1114,40 @@ class WeddingEditorWindow:
         if self.premiere_bridge is not None:
             self.preview_status.configure(text="Premiere Bridge allaqachon ishlayapti.")
             return
+        if len(self.policy.sources) != 1:
+            self.preview_status.configure(
+                text=(
+                    "Premiere Bridge uchun bitta aniq SOURCE root kerak. "
+                    "Config'da aynan bitta source_roots papkasini belgilang."
+                )
+            )
+            return
         try:
-            bridge = PremiereBridge(self.policy.output_root)
+            runtime = _create_license_runtime()
+            try:
+                credential = runtime.require_active_bridge_credential()
+            except RuntimeError:
+                token = simpledialog.askstring(
+                    "Studio AI litsenziyasi",
+                    f"Qurilma ID: {runtime.device_id}\n"
+                    "Litsenziya serveri bergan imzolangan tokenni kiriting:",
+                    show="*",
+                    parent=self.root,
+                )
+                if not token:
+                    self.preview_status.configure(
+                        text="Litsenziya kiritilmadi. Bridge ishga tushmadi."
+                    )
+                    return
+                runtime.activate(token.strip())
+                credential = runtime.require_active_bridge_credential()
+            bridge = PremiereBridge(
+                self.policy.output_root,
+                source_root=self.policy.sources[0],
+                token=credential.token,
+            )
             host, port = bridge.start()
-        except (OSError, ValueError) as exc:
+        except (OSError, ValueError, RuntimeError) as exc:
             self.preview_status.configure(text=f"Bridge ishga tushmadi: {exc}")
             return
         self.premiere_bridge = bridge
@@ -1120,17 +1161,48 @@ class WeddingEditorWindow:
         if self.premiere_bridge is None:
             self.preview_status.configure(text="Avval Premiere Bridge'ni yoqing.")
             return
-        if self.auto_xml_path is None or not self.auto_xml_path.is_file():
-            self.preview_status.configure(text="Premiere XML topilmadi. Avval AI montaj yarating.")
+        manifest_path = filedialog.askopenfilename(
+            title="Studio AI handoff.json faylini tanlang",
+            initialdir=str(self.policy.output_root),
+            filetypes=[
+                ("Studio AI handoff manifest", "handoff.json"),
+                ("JSON fayllar", "*.json"),
+            ],
+        )
+        if not manifest_path:
             return
         try:
-            command = self.premiere_bridge.enqueue_import_xml(str(self.auto_xml_path))
+            receipt = self.premiere_bridge.preflight_package(manifest_path)
         except (OSError, ValueError) as exc:
-            self.preview_status.configure(text=f"XML uzatilmadi: {exc}")
+            self.preview_status.configure(text=f"Handoff preflight rad etildi: {exc}")
+            return
+
+        review = (
+            "Paket tekshiruvdan o'tdi.\n"
+            f"Kameralar: {receipt['media_count']}\n"
+            f"XML SHA-256: {receipt['xml_sha256']}\n"
+            f"Receipt: {receipt['receipt_id']}\n\n"
+            "Import buyrug'ini Premiere paneli navbatiga qo'shasizmi? "
+            "Panelda XML import uchun yakuniy tasdiq ham so'raladi."
+        )
+        if not messagebox.askyesno("Premiere Bridge: paket tekshirildi", review):
+            self.preview_status.configure(
+                text="Preflight PASS. Import navbatga qo'shilmadi; SOURCE va loyiha o'zgarmadi."
+            )
+            return
+        try:
+            command = self.premiere_bridge.confirm_package_import(
+                receipt["receipt_id"], confirmed=True
+            )
+        except (OSError, ValueError) as exc:
+            self.preview_status.configure(text=f"Import navbatga qo'shilmadi: {exc}")
             return
         self.preview_status.configure(
-            text=f"XML Premiere paneliga yuborildi.\nBuyruq: {command['id']}\n"
-            "Import faqat Premiere panelidagi tasdiq tugmasi bosilganda bajariladi."
+            text=(
+                f"Preflight PASS. Import buyrug'i navbatga qo'shildi.\n"
+                f"Buyruq: {command['id']}\n"
+                "Premiere panelida XML importni yakuniy tasdiqlang."
+            )
         )
 
     def render_preview(self) -> None:

@@ -1,7 +1,10 @@
 from __future__ import annotations
 
 import hashlib
+import subprocess
+import sys
 from copy import deepcopy
+from pathlib import Path
 
 import pytest
 
@@ -229,5 +232,109 @@ def test_safe_xml_export_rejects_output_root_inside_source_root(tmp_path) -> Non
             source_root=source_root,
             output_root=source_root / "exports",
             output_relative_path="test.xml",
+            camera_metadata=_metadata(),
+        )
+
+
+def test_verified_handoff_package_contains_integrity_manifest_and_never_imports(tmp_path) -> None:
+    import json
+
+    from wedding_editor.analysis.multicam_timeline import export_verified_multicam_handoff
+
+    payload = _sync_map()
+    metadata = _metadata()
+    source_root = tmp_path / "sources"
+    output_root = tmp_path / "exports"
+    (source_root / "CAM_A").mkdir(parents=True)
+    (source_root / "CAM_B").mkdir()
+    sources = {
+        "CAM_A": source_root / "CAM_A" / "a.mp4",
+        "CAM_B": source_root / "CAM_B" / "b.mp4",
+    }
+    original = {}
+    for camera_id, source in sources.items():
+        source.write_bytes(f"synthetic-{camera_id}".encode())
+        original[camera_id] = source.read_bytes()
+        camera = next(item for item in payload["cameras"] if item["camera_id"] == camera_id)
+        camera["source"]["size_bytes"] = source.stat().st_size
+        camera["source"]["sha256"] = hashlib.sha256(source.read_bytes()).hexdigest()
+
+    result = export_verified_multicam_handoff(
+        payload,
+        source_root=source_root,
+        output_root=output_root,
+        package_relative_path="handoffs/run-001",
+        camera_metadata=metadata,
+    )
+    assert result["xml"].is_file()
+    assert result["manifest"].is_file()
+    manifest = json.loads(result["manifest"].read_text(encoding="utf-8"))
+    assert manifest["schema"] == "studio-ai-premiere-handoff/1"
+    assert manifest["status"] == "ready_for_user_review"
+    assert manifest["automatic_import"] is False
+    assert manifest["import_requires_user_confirmation"] is True
+    assert manifest["xml_sha256"] == hashlib.sha256(result["xml"].read_bytes()).hexdigest()
+    assert len(manifest["media"]) == 2
+
+    repository_root = Path(__file__).resolve().parents[2]
+    xml_validation = subprocess.run(
+        [
+            sys.executable,
+            str(repository_root / "tools" / "sync_validation" / "validate_fcp7_xml.py"),
+            str(result["xml"]),
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert xml_validation.returncode == 0, xml_validation.stdout + xml_validation.stderr
+    manifest_validation = subprocess.run(
+        [
+            sys.executable,
+            str(repository_root / "tools" / "sync_validation" / "validate_handoff_manifest.py"),
+            str(result["manifest"]),
+            "--output-root",
+            str(output_root),
+            "--source-root",
+            str(source_root),
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert manifest_validation.returncode == 0, (
+        manifest_validation.stdout + manifest_validation.stderr
+    )
+
+    from wedding_editor.premiere_handoff import preflight_handoff_package
+    receipt = preflight_handoff_package(
+        result["manifest"], output_root=output_root, source_root=source_root
+    )
+    assert receipt["status"] == "PASS" and receipt["bridge_command_queued"] is False
+
+    for camera_id, source in sources.items():
+        assert source.read_bytes() == original[camera_id]
+
+    with pytest.raises(WriteDeniedError):
+        export_verified_multicam_handoff(
+            payload,
+            source_root=source_root,
+            output_root=output_root,
+            package_relative_path="handoffs/run-001",
+            camera_metadata=metadata,
+        )
+
+
+def test_verified_handoff_rejects_output_nested_under_source(tmp_path) -> None:
+    from wedding_editor.analysis.multicam_timeline import export_verified_multicam_handoff
+
+    source_root = tmp_path / "sources"
+    source_root.mkdir()
+    with pytest.raises(MediaError, match="separate directories"):
+        export_verified_multicam_handoff(
+            _sync_map(),
+            source_root=source_root,
+            output_root=source_root / "exports",
+            package_relative_path="handoff",
             camera_metadata=_metadata(),
         )
