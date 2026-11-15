@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import { LanguageProvider } from "./language-provider";
 
 export const metadata: Metadata = {
   title: "Studio AI | Creative Intelligence Platform",
@@ -7,5 +8,5 @@ export const metadata: Metadata = {
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  return <html lang="uz"><body>{children}</body></html>;
+  return <html lang="uz"><body><LanguageProvider>{children}</LanguageProvider></body></html>;
 }
