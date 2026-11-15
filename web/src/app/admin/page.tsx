@@ -14,6 +14,31 @@ type Overview = {
 };
 
 const nav = [
+  { id: "overview", label: "Dashboard", icon: "▦", group: "WORKSPACE" },
+  { id: "users", label: "Users", icon: "♙", group: "WORKSPACE" },
+  { id: "support", label: "Support Inbox", icon: "✉", group: "WORKSPACE" },
+  { id: "devices", label: "Devices & Bridge", icon: "▣", group: "WORKSPACE" },
+  { id: "tasks", label: "Tasks", icon: "⌁", group: "WORKSPACE" },
+  { id: "licenses", label: "Licenses & Plans", icon: "◇", group: "PLATFORM" },
+  { id: "ai-costs", label: "AI & Costs", icon: "✳", group: "PLATFORM" },
+  { id: "health", label: "System Health", icon: "⌘", group: "SYSTEM" },
+  { id: "audit", label: "Audit & Settings", icon: "≡", group: "SYSTEM" },
+] as const;se client";
+
+import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import "./admin.css";
+
+type Owner = { id: string; email: string; display_name: string | null; role: string; email_verified: boolean };
+type Overview = {
+  generated_at: string;
+  users: { total: number; active: number; verified: number; staff: number };
+  devices: { total: number; online: number; ready: number; busy: number };
+  tasks: { total: number; queued: number; running: number; failed: number; completed: number; cancelled: number };
+  subscriptions: { total: number; active: number; pending: number; free: number };
+};
+
+const nav = [
   { id: "overview", label: "Dashboard", icon: "▦", group: "CONTROL" },
   { id: "users", label: "Users", icon: "♙", group: "CONTROL" },
   { id: "devices", label: "Devices", icon: "▣", group: "CONTROL" },
@@ -40,6 +65,7 @@ export default function AdminPage() {
   const [active, setActive] = useState<string>("overview");
   const [state, setState] = useState<"checking" | "ready" | "unauthorized" | "error">("checking");
   const [error, setError] = useState("");
+  const [theme, setTheme] = useState<"dark" | "light">("dark");
 
   const load = useCallback(async () => {
     setState("checking"); setError("");
@@ -58,6 +84,11 @@ export default function AdminPage() {
   }, []);
 
   useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    const saved = window.localStorage.getItem("studio-admin-theme");
+    if (saved === "light" || saved === "dark") setTheme(saved);
+  }, []);
+  useEffect(() => { window.localStorage.setItem("studio-admin-theme", theme); }, [theme]);
 
   async function logout() {
     try {
@@ -68,13 +99,13 @@ export default function AdminPage() {
   }
 
   const activeLabel = nav.find(item => item.id === active)?.label ?? "Dashboard";
-  const groups = ["CONTROL", "AI MANAGEMENT", "SYSTEM"];
+  const groups = ["WORKSPACE", "PLATFORM", "SYSTEM"];
 
   if (state === "checking") return <main className="admin-gate"><div className="admin-loader"/><p>Owner sessiyasi tekshirilmoqda...</p></main>;
   if (state === "unauthorized") return <main className="admin-gate"><div className="gate-mark">S</div><span className="admin-eyebrow">STUDIO AI · PRIVATE AREA</span><h1>Kirishga ruxsat yo‘q</h1><p>Bu boshqaruv markazi faqat tasdiqlangan Owner hisobiga ochiq.</p><div className="gate-actions"><Link href="/account">Owner hisobiga kirish</Link><Link href="/studio">Studio AI bosh sahifasi</Link></div></main>;
   if (state === "error") return <main className="admin-gate"><div className="gate-mark">!</div><span className="admin-eyebrow">CONNECTION ERROR</span><h1>Admin ma’lumotlari yuklanmadi</h1><p>{error}</p><button className="admin-primary" onClick={()=>void load()}>Qayta urinish</button></main>;
 
-  return <main className="admin-shell">
+  return <main className={"admin-shell "+(theme === "light" ? "theme-light" : "theme-dark")}>
     <aside className="admin-sidebar">
       <Link href="/studio" className="admin-brand"><span className="admin-brand-mark">S</span><span>STUDIO <b>AI</b><small>OWNER CONTROL CENTER</small></span></Link>
       <div className="admin-owner-chip"><span className="owner-avatar">{(owner?.display_name || owner?.email || "O").slice(0,1).toUpperCase()}</span><span><b>{owner?.display_name || "Project Owner"}</b><small>SUPER ADMIN</small></span><i>●</i></div>
@@ -82,9 +113,9 @@ export default function AdminPage() {
       <div className="admin-sidebar-bottom"><div className="admin-security-note"><span>⬡</span><div><b>Owner protected</b><small>Server-side access control</small></div></div><button className="admin-logout" onClick={logout}>↗ &nbsp; Sign out</button><Link className="admin-back" href="/studio">← Back to Studio AI</Link></div>
     </aside>
     <section className="admin-main">
-      <header className="admin-topbar"><div className="admin-breadcrumb">Studio AI <span>/</span> Admin <span>/</span> <b>{activeLabel}</b></div><div className="admin-top-actions"><span className="admin-live"><i/> API CONNECTED</span><span className="admin-date">{new Date(overview?.generated_at || Date.now()).toLocaleString("uz-UZ")}</span><button onClick={()=>void load()} aria-label="Refresh dashboard">↻</button></div></header>
+      <header className="admin-topbar"><div className="admin-breadcrumb">Studio AI <span>/</span> Admin <span>/</span> <b>{activeLabel}</b></div><div className="admin-top-actions"><span className="admin-live"><i/> API CONNECTED</span><span className="admin-date">{new Date(overview?.generated_at || Date.now()).toLocaleString("uz-UZ")}</span><button className="admin-theme-toggle" onClick={()=>setTheme(theme === "dark" ? "light" : "dark")} aria-label={theme === "dark" ? "Yorug‘ rejimga o‘tish" : "Qorong‘u rejimga o‘tish"} title={theme === "dark" ? "Yorug‘ rejim" : "Qorong‘u rejim"}>{theme === "dark" ? "☼" : "☾"}</button><button onClick={()=>void load()} aria-label="Refresh dashboard">↻</button></div></header>
       <div className="admin-content">
-        <div className="admin-heading"><div><span className="admin-eyebrow">OWNER CONTROL CENTER / 01</span><h1>{activeLabel}</h1><p>Studio AI platformasining boshqaruv va nazorat markazi.</p></div><span className="admin-readonly">READ-ONLY PREVIEW</span></div>
+        <div className="admin-heading"><div><span className="admin-eyebrow">OWNER CONTROL CENTER / OVERVIEW</span><h1>{activeLabel}</h1><p>Studio AI platformasining boshqaruv va nazorat markazi.</p></div><span className="admin-readonly">LIVE OVERVIEW</span></div>
         {active === "overview" && overview ? <>
           <div className="admin-stat-grid">
             <article className="admin-stat"><span>USERS</span><b>{overview.users.total.toLocaleString()}</b><small>{overview.users.active} active · {overview.users.verified} verified</small><i>♙</i></article>
@@ -97,8 +128,8 @@ export default function AdminPage() {
             <section className="admin-panel"><div className="admin-panel-head"><div><span className="admin-eyebrow">PLATFORM STATUS</span><h2>System snapshot</h2></div><span className="admin-panel-tag">API VERIFIED</span></div><div className="system-row"><span>Cloud API</span><b className="status-good">● Connected</b></div><div className="system-row"><span>Owner session</span><b className="status-good">● Verified</b></div><div className="system-row"><span>Desktop worker</span><b className="status-unknown">● Not verified</b></div><div className="system-row"><span>AI providers</span><b className="status-unknown">● Not configured</b></div><div className="system-row"><span>Payment provider</span><b className="status-unknown">● Not connected</b></div></section>
           </div>
           <div className="admin-bottom-note"><span>ⓘ</span><p>Ko‘rsatkichlar Cloud API’dan olingan. Worker, AI provider va to‘lov holatlari alohida tekshirilmaguncha faol deb ko‘rsatilmaydi. Ushbu prototip ma’lumotlarni faqat o‘qiydi.</p></div>
-        </> : <section className="admin-panel admin-coming"><span className="admin-eyebrow">NEXT IMPLEMENTATION SLICE</span><h2>{activeLabel}</h2><p>Ushbu bo‘lim keyingi bosqichda tegishli Cloud API endpointlari va ruxsat tekshiruvlari bilan ulanadi. Hozircha hech qanday boshqaruv amali bajarilmaydi.</p><button className="admin-secondary" onClick={()=>setActive("overview")}>Dashboardga qaytish</button></section>}
-        <footer className="admin-footer"><span>STUDIO AI · OWNER CONTROL CENTER</span><span>PRIVATE BY DESIGN · ORIGINAL MEDIA STAYS LOCAL</span></footer>
+        </> : <section className="admin-panel admin-coming"><span className="admin-eyebrow">PLANNED MODULE</span><h2>{activeLabel}</h2><p>Bu bo‘lim keyingi bosqichda tegishli Cloud API bilan ulanadi. Foydalanuvchilarga yordam berish, platforma vazifalari va xizmat doirasidagi boshqaruv shu yerda amalga oshiriladi. Hozircha bu ekran maket, amallar faol emas.</p><button className="admin-secondary" onClick={()=>setActive("overview")}>Dashboardga qaytish</button></section>}
+        <footer className="admin-footer"><span>STUDIO AI · OWNER CONTROL CENTER</span><span>{theme.toUpperCase()} MODE · ORIGINAL MEDIA STAYS LOCAL</span></footer>
       </div>
     </section>
   </main>;
