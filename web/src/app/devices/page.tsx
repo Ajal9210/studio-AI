@@ -2,6 +2,7 @@
 
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { useLanguage } from "../language-provider";
 import "./devices.css";
 
 const API = "/api/v1";
@@ -21,6 +22,7 @@ async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
 }
 
 export default function DevicesPage() {
+  const {language}=useLanguage(); const tr=(uz:string,ru:string,en:string)=>language==="uz"?uz:language==="ru"?ru:en;
   const [user, setUser] = useState<User | null>(null);
   const [devices, setDevices] = useState<Device[]>([]);
   const [tasks, setTasks] = useState<Task[]>([]);
@@ -101,28 +103,28 @@ export default function DevicesPage() {
   return <main className="devices-page">
     <header className="devices-nav">
       <Link href="/studio" className="devices-brand"><span>S</span><b>STUDIO <i>AI</i></b></Link>
-      <nav><Link href="/">Bosh sahifa</Link><Link href="/studio">Studio</Link><Link href="/account">Hisob</Link></nav>
+      <nav><Link href="/">{tr("Bosh sahifa","Главная","Home")}</Link><Link href="/studio">Studio</Link><Link href="/account">{tr("Hisob","Аккаунт","Account")}</Link></nav>
     </header>
     <section className="devices-shell">
-      <div className="devices-heading"><div className="devices-kicker">CLOUD CONNECTIVITY / CONTROL CENTER</div><h1>Qurilmalar va <em>AI vazifalar.</em></h1><p>{user ? (user.display_name || user.email) + " hisobining cloud boshqaruvi" : "Hisob ma'lumotlari tekshirilmoqda..."}</p></div>
+      <div className="devices-heading"><div className="devices-kicker">CLOUD CONNECTIVITY / CONTROL CENTER</div><h1>{tr("Qurilmalar va","Устройства и","Devices &")} <em>{tr("AI vazifalar.","AI-задачи.","AI tasks.")}</em></h1><p>{user ? (user.display_name || user.email) + " hisobining cloud boshqaruvi" : "Hisob ma'lumotlari tekshirilmoqda..."}</p></div>
       {error && <div className="devices-alert error">{error}</div>}
       {message && <div className="devices-alert">{message}</div>}
       <section className="devices-panel">
-        <div className="devices-panel-head"><div><small>01 / CONNECTED WORKSTATIONS</small><h2>Ulangan kompyuterlar</h2><p>Desktop dastur o&apos;zini ro&apos;yxatdan o&apos;tkazgandan keyin shu yerda ko&apos;rinadi.</p></div><span className="devices-count">{devices.length} DEVICE</span></div>
-        {devices.length ? <div className="device-list">{devices.map((device) => <article className="device-row" key={device.device_id}><div className="device-orb">⌘</div><div className="device-copy"><b>{device.device_id}</b><span>{device.platform} · v{device.app_version} · {device.capabilities.join(", ") || "capabilities not reported"}</span></div><span className={"device-state " + device.state}>{device.state}</span></article>)}</div> : <div className="devices-empty"><b>Hozircha qurilma ulanmagan</b><span>Desktop login va qurilma ro&apos;yxatga olish moduli ulangach, kompyuterlar avtomatik chiqadi.</span></div>}
+        <div className="devices-panel-head"><div><small>01 / CONNECTED WORKSTATIONS</small><h2>{tr("Ulangan kompyuterlar","Подключённые компьютеры","Connected computers")}</h2><p>Desktop dastur o&apos;zini ro&apos;yxatdan o&apos;tkazgandan keyin shu yerda ko&apos;rinadi.</p></div><span className="devices-count">{devices.length} DEVICE</span></div>
+        {devices.length ? <div className="device-list">{devices.map((device) => <article className="device-row" key={device.device_id}><div className="device-orb">⌘</div><div className="device-copy"><b>{device.device_id}</b><span>{device.platform} · v{device.app_version} · {device.capabilities.join(", ") || "capabilities not reported"}</span></div><span className={"device-state " + device.state}>{device.state}</span></article>)}</div> : <div className="devices-empty"><b>{tr("Hozircha qurilma ulanmagan","Пока нет подключённых устройств","No devices connected yet")}</b><span>Desktop login va qurilma ro&apos;yxatga olish moduli ulangach, kompyuterlar avtomatik chiqadi.</span></div>}
       </section>
       <section className="devices-panel task-create-panel">
-        <div className="devices-panel-head"><div><small>02 / CLOUD TASK DISPATCH</small><h2>Yangi AI vazifa</h2><p>Bu yerda topshiriq va sozlamalar yuboriladi. Asl media lokal kompyuterda qoladi.</p></div><span className="privacy-chip">MEDIA STAYS LOCAL</span></div>
+        <div className="devices-panel-head"><div><small>02 / CLOUD TASK DISPATCH</small><h2>{tr("Yangi AI vazifa","Новая AI-задача","New AI task")}</h2><p>Bu yerda topshiriq va sozlamalar yuboriladi. Asl media lokal kompyuterda qoladi.</p></div><span className="privacy-chip">MEDIA STAYS LOCAL</span></div>
         <form className="task-form" onSubmit={createTask}>
-          <label>Vazifa turi<select value={taskType} onChange={(e) => setTaskType(e.target.value)}><option value="creative_plan">Creative plan</option><option value="media_analysis">Media analysis</option><option value="storyboard">Storyboard</option><option value="script">Script</option><option value="audio_analysis">Audio analysis</option></select></label>
-          <label>Ijodiy profil<select value={profile} onChange={(e) => setProfile(e.target.value)}><option value="wedding">Wedding & Family</option><option value="commercial">Commercial</option><option value="product">Product</option><option value="social_media">Social Media</option><option value="automotive">Automotive</option><option value="motion_design">Motion Design</option><option value="events">Events</option><option value="custom">Custom Studio</option></select></label>
+          <label>{tr("Vazifa turi","Тип задачи","Task type")}<select value={taskType} onChange={(e) => setTaskType(e.target.value)}><option value="creative_plan">Creative plan</option><option value="media_analysis">Media analysis</option><option value="storyboard">Storyboard</option><option value="script">Script</option><option value="audio_analysis">Audio analysis</option></select></label>
+          <label>{tr("Ijodiy profil","Творческий профиль","Creative profile")}<select value={profile} onChange={(e) => setProfile(e.target.value)}><option value="wedding">Wedding & Family</option><option value="commercial">Commercial</option><option value="product">Product</option><option value="social_media">Social Media</option><option value="automotive">Automotive</option><option value="motion_design">Motion Design</option><option value="events">Events</option><option value="custom">Custom Studio</option></select></label>
           <label className="task-device-label">Bajaruvchi kompyuter<select value={deviceId} onChange={(e) => setDeviceId(e.target.value)}><option value="">Hozircha biriktirilmagan</option>{devices.map((d) => <option key={d.device_id} value={d.device_id}>{d.device_id}</option>)}</select></label>
-          <label className="task-prompt-label">Topshiriq tavsifi<textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} maxLength={4000} rows={4} placeholder="Masalan: mahsulot videosi uchun 30 soniyalik kreativ konsepsiya va kadrlar ketma-ketligini tayyorla..." /></label>
+          <label className="task-prompt-label">{tr("Topshiriq tavsifi","Описание задачи","Task description")}<textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} maxLength={4000} rows={4} placeholder="Masalan: mahsulot videosi uchun 30 soniyalik kreativ konsepsiya va kadrlar ketma-ketligini tayyorla..." /></label>
           <div className="task-submit-row"><span>Fayl, papka yoki lokal yo&apos;l yuborilmaydi.</span><button disabled={busy || !prompt.trim()}>{busy ? "Yuborilmoqda..." : "Cloud navbatiga yuborish"} <b>↗</b></button></div>
         </form>
       </section>
       <section className="devices-panel">
-        <div className="devices-panel-head"><div><small>03 / TASK HISTORY</small><h2>Vazifalar navbati</h2><p>Cloud&apos;da saqlanadigan topshiriq holatlari.</p></div><button className="refresh-button" onClick={() => refresh().catch((err) => setError(err.message))}>Yangilash ↻</button></div>
+        <div className="devices-panel-head"><div><small>03 / TASK HISTORY</small><h2>{tr("Vazifalar navbati","Очередь задач","Task queue")}</h2><p>Cloud&apos;da saqlanadigan topshiriq holatlari.</p></div><button className="refresh-button" onClick={() => refresh().catch((err) => setError(err.message))}>{tr("Yangilash","Обновить","Refresh")} ↻</button></div>
         {tasks.length ? <div className="task-list">{tasks.map((task) => <article className="task-row" key={task.id}><div className="task-status-dot"/><div className="task-row-copy"><b>{task.prompt || task.task_type}</b><span>{task.profile} · {task.task_type} · {new Date(task.created_at).toLocaleString()}</span>{typeof task.result?.summary === "string" && <span className="task-result-summary">{task.result.summary}</span>}{typeof task.result?.error === "string" && <span className="task-result-summary">{task.result.error}</span>}</div><span className={"task-status " + task.status}>{task.status}</span>{["queued", "running"].includes(task.status) && <button className="cancel-task" disabled={busy} onClick={() => cancelTask(task.id)}>Bekor qilish</button>}</article>)}</div> : <div className="devices-empty"><b>Vazifalar hozircha yo&apos;q</b><span>Birinchi cloud topshirig&apos;ingizni yuqoridan yuboring.</span></div>}
       </section>
       <div className="devices-security">HIMOYA: Cloud faqat topshiriq matni, profil, qurilma identifikatori va holat metama&apos;lumotlarini oladi. Asl media, loyiha fayllari va lokal manzillar yuborilmaydi. Premiere importi inson tasdig&apos;isiz bajarilmaydi.</div>

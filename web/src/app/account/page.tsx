@@ -1,6 +1,8 @@
 "use client";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useLanguage } from "../language-provider";
 import "./account.css";
 
 const API = "/api/v1";
@@ -27,6 +29,7 @@ async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
 }
 
 export default function AccountPage() {
+  const router=useRouter(); const {language}=useLanguage(); const tr=(uz:string,ru:string,en:string)=>language==="uz"?uz:language==="ru"?ru:en;
   const [mode,setMode] = useState<"login"|"register">("login");
   const [email,setEmail] = useState("");
   const [password,setPassword] = useState("");
@@ -118,20 +121,20 @@ export default function AccountPage() {
   return <main className="account-page">
     <header className="account-nav">
       <Link href="/studio" className="account-brand"><span>S</span><b>STUDIO <i>AI</i></b></Link>
-      <div className="account-nav-right"><Link href="/">Bosh sahifa</Link><Link href="/studio">Studio</Link><Link href="/workspace">Ish maydoni</Link><Link href="/devices">Qurilmalar</Link>{user && <button onClick={logout} disabled={busy}>Chiqish ↗</button>}</div>
+      <div className="account-nav-right"><Link href="/">{tr("Bosh sahifa","Главная","Home")}</Link><Link href="/studio">Studio</Link><Link href="/workspace">{tr("Ish maydoni","Рабочее пространство","Workspace")}</Link><Link href="/devices">{tr("Qurilmalar","Устройства","Devices")}</Link>{user && <button onClick={logout} disabled={busy}>{tr("Chiqish","Выйти","Sign out")} ↗</button>}</div>
     </header>
     <section className="account-shell">
       <div className="account-intro">
         <div className="account-kicker"><span/> CREATIVE INTELLIGENCE STUDIO</div>
-        <h1>{user ? <>Sizning <em>AI kabinetingiz.</em></> : <>Ijodiy ishlaringiz uchun <em>bitta markaz.</em></>}</h1>
-        <p>Hisobingizni boshqaring, AI modullarini tanlang va ish maydoningizni o‘zingizga moslang.</p>
-        <div className="account-assurance"><span>◇</span> Asl media fayllar bu sahifaga yuklanmaydi va o‘zgartirilmaydi.</div>
+        <h1>{user ? <>{tr("Sizning","Ваш","Your")} <em>{tr("AI kabinetingiz.","AI-кабинет.","AI workspace.")}</em></> : <>{tr("Ijodiy ishlaringiz uchun","Для ваших творческих задач","For your creative work")} <em>{tr("bitta markaz.","единый центр.","one central hub.")}</em></>}</h1>
+        <p>{tr("Hisobingizni boshqaring, AI modullarini tanlang va ish maydoningizni o‘zingizga moslang.","Управляйте аккаунтом, выбирайте AI-модули и настраивайте рабочее пространство.","Manage your account, choose AI modules and customize your workspace.")}</p>
+        <div className="account-assurance"><span>◇</span> {tr("Asl media fayllar bu sahifaga yuklanmaydi va o‘zgartirilmaydi.","Оригинальные медиафайлы не загружаются и не изменяются.","Original media files are not uploaded or modified here.")}</div>
       </div>
       {error && <div className="account-alert error">{error}</div>}
       {message && <div className="account-alert">{message}</div>}
       {!user ? <section className="account-panel auth-panel">
         <div className="panel-eyebrow">STUDIO AI ACCOUNT / 01</div>
-        <button type="button" className="google-quick" onClick={()=>window.location.assign(API+"/auth/google/login")} disabled={!googleEnabled||busy}>
+        <button type="button" className="google-quick" onClick={()=>router.push(API+"/auth/google/login")} disabled={!googleEnabled||busy}>
           <span className="google-g">G</span><span className="google-quick-copy"><b>Google bilan tezkor ro‘yxatdan o‘tish</b><small>{googleEnabled?"Bir bosishda xavfsiz davom eting":"Google OAuth sozlamalari kutilmoqda"}</small></span><i>↗</i>
         </button>
         <div className="auth-divider"><span>YOKI EMAIL ORQALI</span></div>
@@ -159,7 +162,7 @@ export default function AccountPage() {
           <span className={"verify-state "+(user.email_verified?"verified":"")}>{user.email_verified?"EMAIL VERIFIED":"EMAIL NOT VERIFIED"}</span>
         </section>
         <section className="account-panel license-panel">
-          <div className="license-heading"><div><div className="panel-eyebrow">YOUR AI TOOLKIT / 02</div><h2>AI modullarini tanlang</h2><p>Istalgan modullarni tanlang. Boshlang‘ich hisobda 3 ta joy mavjud.</p></div>
+          <div className="license-heading"><div><div className="panel-eyebrow">YOUR AI TOOLKIT / 02</div><h2>{tr("AI modullarini tanlang","Выберите AI-модули","Choose AI modules")}</h2><p>{tr("Istalgan modullarni tanlang. Boshlang‘ich hisobda 3 ta joy mavjud.","Выберите нужные модули. В стартовом аккаунте доступно 3 места.","Choose your modules. The starter account includes 3 slots.")}</p></div>
             <div className="slot-meter"><strong>{selected.length}<i> / {license?.slot_limit??3}</i></strong><span>FAOL MODUL</span></div>
           </div>
           <div className="slot-track"><span style={{width:Math.min(100,(selected.length/(license?.slot_limit??3))*100)+"%"}}/></div>
