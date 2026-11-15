@@ -80,6 +80,13 @@ class AdminApiTests(unittest.TestCase):
         response = self.client.get("/api/v1/admin/overview")
         self.assertEqual(response.status_code, 403)
 
+
+    def test_staff_cannot_access_owner_api(self):
+        self.register("staff@example.com", role="staff")
+        self.login("staff@example.com")
+        response = self.client.get("/api/v1/admin/overview")
+        self.assertEqual(response.status_code, 403)
+
     def test_unverified_staff_cannot_access_staff_api(self):
         self.register("unverified-staff@example.com", role="staff", verify=False)
         self.login("unverified-staff@example.com")
@@ -98,9 +105,9 @@ class AdminApiTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 422)
 
-    def test_staff_can_read_overview_and_metadata_inventories(self):
-        staff_id = self.register("staff@example.com", role="staff")
-        self.login("staff@example.com")
+    def test_owner_can_read_overview_and_metadata_inventories(self):
+        owner_id = self.register("owner@example.com", role="admin")
+        self.login("owner@example.com")
         with self.Factory() as db:
             customer = User(
                 email="private-customer@example.com",
@@ -171,7 +178,7 @@ class AdminApiTests(unittest.TestCase):
         audit = self.client.get("/api/v1/admin/audit")
         self.assertEqual(audit.status_code, 200, audit.text)
         self.assertGreaterEqual(audit.json()["total"], 5)
-        self.assertTrue(all(event["actor_user_id"] == staff_id for event in audit.json()["events"]))
+        self.assertTrue(all(event["actor_user_id"] == owner_id for event in audit.json()["events"]))
 
         with self.Factory() as db:
             events = db.scalars(select(AdminAuditEvent)).all()
