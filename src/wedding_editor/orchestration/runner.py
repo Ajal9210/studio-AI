@@ -80,8 +80,9 @@ def run_registered_job(
     assigned to the same state may run consecutively. A successful plan must
     reach EXPORT_PREPARATION before the final source-integrity gate.
     """
-    if policy.role_of(request.source_root) is not PathRole.SOURCE:
-        raise ValueError("Job source_root is not inside an approved SOURCE root.")
+    source_root = request.source_root.resolve(strict=True)
+    if not source_root.is_dir() or policy.role_of(source_root) is not PathRole.SOURCE:
+        raise ValueError("Job source_root must be an existing directory inside an approved SOURCE root.")
     if policy.role_of(request.output_root) is not PathRole.OUTPUT:
         raise ValueError("Job output_root is not inside the approved OUTPUT root.")
     if request.output_root.resolve() != policy.output_root.resolve():
@@ -107,9 +108,15 @@ def run_registered_job(
         raise ValueError("The final registered module must reach EXPORT_PREPARATION.")
 
     approved_sources = tuple(Path(path).resolve(strict=True) for path in source_paths)
+    if not approved_sources:
+        raise ValueError("At least one approved source media file is required.")
     for source in approved_sources:
-        if policy.role_of(source) is not PathRole.SOURCE or not source.is_file():
-            raise ValueError(f"Source manifest path is not an approved file: {source}")
+        if (
+            not source.is_relative_to(source_root)
+            or policy.role_of(source) is not PathRole.SOURCE
+            or not source.is_file()
+        ):
+            raise ValueError(f"Source manifest path is not inside the selected source root: {source}")
 
     workspace = policy.output_root / "jobs" / str(request.job_id)
     if policy.role_of(workspace) is not PathRole.OUTPUT:
@@ -184,12 +191,12 @@ def run_registered_job(
                     implementation_version=module.implementation_version,
                 )
 
-            if result.status is StageStatus.WARNING and module.required:
+            if result.status in {StageStatus.WARNING, StageStatus.SKIPPED} and module.required:
                 result = StageResult(
                     **{
                         **result.model_dump(),
                         "status": StageStatus.FAILED,
-                        "warnings": (*result.warnings, "required_module_warning_blocks_delivery"),
+                        "warnings": (*result.warnings, "required_module_noncompletion_blocks_delivery"),
                     }
                 )
             elif result.status is StageStatus.FAILED and not module.required:
