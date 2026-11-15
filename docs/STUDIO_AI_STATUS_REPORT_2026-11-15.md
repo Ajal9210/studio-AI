@@ -102,3 +102,17 @@ Branch'lar bir-biriga avtomatik qo'shilmadi va main'ga merge qilinmadi. PR'lar k
 Ushbu sessiyada AI Editor'dan Premiere'ga o'tadigan multicam natija uchun xavfsiz XML + integrity manifest paketi tayyorlandi. Abdulloh kompyuterida mustaqil XML va manifest tekshiruvchilari kuchaytirildi. Sintetik testlar muvaffaqiyatli o'tdi, ikkala branch GitHub'ga yuborildi.
 
 **Bosqich holati: kod va mustaqil validatorlar tayyor, integratsiya va Premiere importi hali yakunlanmagan.** Hozirgi natijani real Premiere importi yoki butun Studio AI dasturi to'liq tayyor deb ko'rsatish noto'g'ri bo'ladi.
+
+
+## 8. Ikki kompyuter ishlarining integratsion tekshiruvi
+
+Ikkala ish branchi alohida `work/integration-handoff-review` nomli vaqtinchalik integratsiya branchiga birlashtirildi. Asosiy `main` branchiga merge qilinmadi.
+
+- Asosiy kompyuter yaratgan sintetik `timeline.xml` va `handoff.json` aynan Abdulloh yozgan mustaqil `validate_fcp7_xml.py` va `validate_handoff_manifest.py` skriptlariga berildi.
+- Har ikkala mustaqil validator sintetik handoff paketini qabul qildi.
+- Bu tekshiruv `tests/unit/test_multicam_timeline.py` ichiga end-to-end integratsion regressiya sifatida qo'shildi.
+- Integratsion branchda multicam/Sync Map/XML testlari: 37 PASS.
+- Abdulloh validator testlari: 15 PASS.
+- Ruff: PASS; Mypy: PASS; Python compile: PASS; git diff --check: PASS.
+
+Integratsion branch faqat tekshiruv uchun. Asosiy `main` ga yoki ishlab turgan feature branchlarga avtomatik merge qilinmadi. Premiere Pro'ga haqiqiy import ham bajarilmadi.
