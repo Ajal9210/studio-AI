@@ -31,9 +31,19 @@ export default function SupportInbox() {
     } catch (err) { setError(err instanceof Error ? err.message : "Murojaatlar yuklanmadi."); }
   }, [selected]);
 
-  useEffect(() => { void refresh(); }, [refresh]);
   useEffect(() => {
-    if (!selected) { setMessages([]); return; }
+    let alive = true;
+    request<{ conversations: Conversation[] }>("/support/conversations")
+      .then(result => {
+        if (!alive) return;
+        setItems(result.conversations);
+        if (!selected && result.conversations.length) setSelected(result.conversations[0].id);
+      })
+      .catch(err => { if (alive) setError(err instanceof Error ? err.message : "Murojaatlar yuklanmadi."); });
+    return () => { alive = false; };
+  }, [selected]);
+  useEffect(() => {
+    if (!selected) return;
     let alive = true;
     request<{ messages: Message[] }>("/support/conversations/" + selected + "/messages")
       .then(result => { if (alive) setMessages(result.messages); })
