@@ -26,6 +26,10 @@ jobs:
           python-version: "3.12"
       - name: Install test runner
         run: python -m pip install --upgrade pytest
+      - name: Compile modified desktop modules
+        env:
+          PYTHONPATH: src
+        run: python -m compileall -q src/wedding_editor/gui.py src/wedding_editor/cloud/connector.py
       - name: Test metadata-only desktop cloud connector
         env:
           PYTHONPATH: src
