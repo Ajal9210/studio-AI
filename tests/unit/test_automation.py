@@ -147,8 +147,20 @@ def test_auto_pipeline_builds_premiere_package_without_writing_source(
             "selection_ratio": 1.0,
             "selected_shot_ids": ["shot-001", "shot-002"],
             "shots": [
-                {"shot_id": "shot-001", "sharpness": 0.9, "exposure": 0.9, "contrast": 0.9, "total": 0.9},
-                {"shot_id": "shot-002", "sharpness": 0.9, "exposure": 0.9, "contrast": 0.9, "total": 0.9},
+                {
+                    "shot_id": "shot-001",
+                    "sharpness": 0.9,
+                    "exposure": 0.9,
+                    "contrast": 0.9,
+                    "total": 0.9,
+                },
+                {
+                    "shot_id": "shot-002",
+                    "sharpness": 0.9,
+                    "exposure": 0.9,
+                    "contrast": 0.9,
+                    "total": 0.9,
+                },
             ],
             "source_policy": "read_only",
         },
@@ -278,7 +290,13 @@ def test_ai_core_runs_real_desktop_pipeline_and_resumes_after_review(
             "selection_ratio": 1.0,
             "selected_shot_ids": ["shot-001"],
             "shots": [
-                {"shot_id": "shot-001", "sharpness": 0.9, "exposure": 0.9, "contrast": 0.9, "total": 0.9},
+                {
+                    "shot_id": "shot-001",
+                    "sharpness": 0.9,
+                    "exposure": 0.9,
+                    "contrast": 0.9,
+                    "total": 0.9,
+                },
             ],
             "source_policy": "read_only",
         },
