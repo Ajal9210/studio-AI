@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from contextlib import suppress
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -313,10 +314,8 @@ def run_registered_job(
         raise
     except SourceIntegrityError:
         if not writer.exists("manifest.end.json"):
-            try:
+            with suppress(SourceIntegrityError):
                 manifest.end()
-            except SourceIntegrityError:
-                pass
         if state not in {JobState.CANCELLED, JobState.COMPLETED, JobState.FAILED}:
             failed = checkpoint(JobState.FAILED)
             raise OrchestrationError("Source integrity gate failed.", failed) from None
