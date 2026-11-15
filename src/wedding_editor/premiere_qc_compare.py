@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import math
 import re
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import PureWindowsPath
 from typing import Any
 from urllib.parse import unquote, urlparse
@@ -58,7 +58,13 @@ def _tracks(sequence: ET.Element, media_type: str) -> list[list[ET.Element]] | N
     return [track.findall("clipitem") for track in node.findall("track")]
 
 
-def _check(check_id: str, expected: Any, actual: Any, status: str, detail: str = "") -> dict[str, Any]:
+def _check(
+    check_id: str,
+    expected: Any,
+    actual: Any,
+    status: str,
+    detail: str = "",
+) -> dict[str, Any]:
     item = {"check_id": check_id, "status": status, "expected": expected, "actual": actual}
     if detail:
         item["detail"] = detail
@@ -83,8 +89,19 @@ def compare_snapshot_to_handoff_xml(
     expected_fps = _xml_fps(sequence)
     seq_info = snapshot.get("sequence") if isinstance(snapshot.get("sequence"), dict) else {}
     actual_fps = seq_info.get("fps_estimate")
-    if expected_fps is None or not isinstance(actual_fps, (int, float)) or isinstance(actual_fps, bool) or not math.isfinite(actual_fps):
-        fps_check = _check("sequence_fps", expected_fps, actual_fps, "warn", "FPS ma'lumoti yetarli emas.")
+    if (
+        expected_fps is None
+        or not isinstance(actual_fps, (int, float))
+        or isinstance(actual_fps, bool)
+        or not math.isfinite(actual_fps)
+    ):
+        fps_check = _check(
+            "sequence_fps",
+            expected_fps,
+            actual_fps,
+            "warn",
+            "FPS ma'lumoti yetarli emas.",
+        )
     else:
         fps_check = _check("sequence_fps", expected_fps, actual_fps,
                            "pass" if abs(expected_fps - actual_fps) <= 0.002 else "fail")
@@ -98,11 +115,24 @@ def compare_snapshot_to_handoff_xml(
     for kind, check_id in (("video", "video_track_count"), ("audio", "audio_track_count")):
         exp, act = expected_tracks[kind], actual_tracks[kind]
         if exp is None or act is None:
-            checks.append(_check(check_id, len(exp) if exp is not None else None,
-                                 len(act) if act is not None else None, "warn", "Track ma'lumoti yetishmaydi."))
+            checks.append(
+                _check(
+                    check_id,
+                    len(exp) if exp is not None else None,
+                    len(act) if act is not None else None,
+                    "warn",
+                    "Track ma'lumoti yetishmaydi.",
+                )
+            )
         else:
-            checks.append(_check(check_id, len(exp), len(act),
-                                 "pass" if len(exp) == len(act) else "fail"))
+            checks.append(
+                _check(
+                    check_id,
+                    len(exp),
+                    len(act),
+                    "pass" if len(exp) == len(act) else "fail",
+                )
+            )
 
     if any(expected_tracks[k] is None or actual_tracks[k] is None for k in ("video", "audio")):
         checks.extend([
@@ -112,11 +142,25 @@ def compare_snapshot_to_handoff_xml(
             _check("clip_offsets", None, None, "warn", "Clip joylashuvlari mavjud emas."),
         ])
     else:
-        exp_counts = [len(track) for kind in ("video", "audio") for track in (expected_tracks[kind] or [])]
-        act_counts = [int(t.get("clip_count", 0)) for kind in ("video", "audio")
-                      for t in (actual_tracks[kind] or []) if isinstance(t, dict)]
-        checks.append(_check("clip_count", exp_counts, act_counts,
-                             "pass" if exp_counts == act_counts else "fail"))
+        exp_counts = [
+            len(track)
+            for kind in ("video", "audio")
+            for track in (expected_tracks[kind] or [])
+        ]
+        act_counts = [
+            int(track.get("clip_count", 0))
+            for kind in ("video", "audio")
+            for track in (actual_tracks[kind] or [])
+            if isinstance(track, dict)
+        ]
+        checks.append(
+            _check(
+                "clip_count",
+                exp_counts,
+                act_counts,
+                "pass" if exp_counts == act_counts else "fail",
+            )
+        )
 
         media_results: list[bool] = []
         duration_results: list[bool] = []
@@ -128,7 +172,7 @@ def compare_snapshot_to_handoff_xml(
             if len(exp_tracks) != len(act_tracks):
                 missing = True
                 continue
-            for track_index, (exp_clips, act_track) in enumerate(zip(exp_tracks, act_tracks)):
+            for exp_clips, act_track in zip(exp_tracks, act_tracks, strict=True):
                 if not isinstance(act_track, dict) or not isinstance(act_track.get("clips"), list):
                     missing = True
                     continue
@@ -136,19 +180,37 @@ def compare_snapshot_to_handoff_xml(
                 if len(exp_clips) != len(act_clips):
                     missing = True
                     continue
-                for exp_clip, act_clip in zip(exp_clips, act_clips):
+                for exp_clip, act_clip in zip(exp_clips, act_clips, strict=True):
                     start, end = _int_text(exp_clip, "start"), _int_text(exp_clip, "end")
                     source_in, source_out = _int_text(exp_clip, "in"), _int_text(exp_clip, "out")
                     vals = [act_clip.get(k) for k in ("start_seconds", "end_seconds", "in_seconds", "out_seconds")]
-                    if expected_fps is None or any(not isinstance(v, (int, float)) or isinstance(v, bool) or not math.isfinite(v) for v in vals) or any(v is None for v in (start, end, source_in, source_out)):
+                    if (
+                        expected_fps is None
+                        or any(
+                            not isinstance(value, (int, float))
+                            or isinstance(value, bool)
+                            or not math.isfinite(value)
+                            for value in vals
+                        )
+                        or any(
+                            value is None
+                            for value in (start, end, source_in, source_out)
+                        )
+                    ):
                         missing = True
                     else:
                         actual_frames = [round(v * expected_fps) for v in vals]
                         offset_results.append(actual_frames[0] == start)
-                        duration_results.append((actual_frames[1] - actual_frames[0]) == (end - start)
-                                                and (actual_frames[3] - actual_frames[2]) == (source_out - source_in))
+                        duration_results.append(
+                            (actual_frames[1] - actual_frames[0]) == (end - start)
+                            and (actual_frames[3] - actual_frames[2])
+                            == (source_out - source_in)
+                        )
                     xml_file = exp_clip.find("file/pathurl")
-                    expected_path = _normal_path(xml_file.text if xml_file is not None else None, is_uri=True)
+                    expected_path = _normal_path(
+                        xml_file.text if xml_file is not None else None,
+                        is_uri=True,
+                    )
                     actual_path = _normal_path(act_clip.get("media_path"))
                     if expected_path is None or actual_path is None:
                         missing = True
@@ -161,7 +223,11 @@ def compare_snapshot_to_handoff_xml(
             return _check(check_id, "all clips match", "match" if all(results) else "mismatch",
                           "pass" if all(results) else "fail")
         checks.extend([
-            aggregate("media_identity", media_results, "Media path aniqlanmadi yoki clip mosligi to'liq emas."),
+            aggregate(
+                "media_identity",
+                media_results,
+                "Media path aniqlanmadi yoki clip mosligi to'liq emas.",
+            ),
             aggregate("clip_durations", duration_results, "Clip vaqt maydonlari to'liq emas."),
             aggregate("clip_offsets", offset_results, "Clip boshlanish vaqti to'liq emas."),
         ])
@@ -171,7 +237,7 @@ def compare_snapshot_to_handoff_xml(
     return {
         "schema": QC_SCHEMA, "command_id": command_id, "receipt_id": receipt_id,
         "handoff_xml_sha256": xml_sha256,
-        "checked_at": checked_at or datetime.now(timezone.utc).isoformat(),
+        "checked_at": checked_at or datetime.now(UTC).isoformat(),
         "status": status, "read_only": True, "project_modified": False,
         "source_media_modified": False, "auto_repair": False, "checks": checks,
     }
