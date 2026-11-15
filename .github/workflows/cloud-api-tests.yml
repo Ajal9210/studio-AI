@@ -3,7 +3,7 @@ name: Cloud API safety tests
 on:
   push:
     branches:
-      - feature/site-workspace-entry-flow
+      - feature/site-workspace-entry-flow\n      - feature/device-worker-lease-recovery
   pull_request:
     branches:
       - main
