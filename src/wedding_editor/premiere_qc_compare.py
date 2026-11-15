@@ -108,8 +108,16 @@ def compare_snapshot_to_handoff_xml(
 
     expected_tracks = {kind: _tracks(sequence, kind) for kind in ("video", "audio")}
     actual_tracks = {
-        "video": snapshot.get("video_tracks") if isinstance(snapshot.get("video_tracks"), list) else None,
-        "audio": snapshot.get("audio_tracks") if isinstance(snapshot.get("audio_tracks"), list) else None,
+        "video": (
+            snapshot.get("video_tracks")
+            if isinstance(snapshot.get("video_tracks"), list)
+            else None
+        ),
+        "audio": (
+            snapshot.get("audio_tracks")
+            if isinstance(snapshot.get("audio_tracks"), list)
+            else None
+        ),
     }
     checks = [fps_check]
     for kind, check_id in (("video", "video_track_count"), ("audio", "audio_track_count")):
@@ -183,7 +191,15 @@ def compare_snapshot_to_handoff_xml(
                 for exp_clip, act_clip in zip(exp_clips, act_clips, strict=True):
                     start, end = _int_text(exp_clip, "start"), _int_text(exp_clip, "end")
                     source_in, source_out = _int_text(exp_clip, "in"), _int_text(exp_clip, "out")
-                    vals = [act_clip.get(k) for k in ("start_seconds", "end_seconds", "in_seconds", "out_seconds")]
+                    vals = [
+                        act_clip.get(key)
+                        for key in (
+                            "start_seconds",
+                            "end_seconds",
+                            "in_seconds",
+                            "out_seconds",
+                        )
+                    ]
                     if (
                         expected_fps is None
                         or any(
