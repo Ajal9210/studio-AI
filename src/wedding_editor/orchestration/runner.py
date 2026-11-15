@@ -231,10 +231,11 @@ def run_registered_job(
     except OrchestrationError:
         raise
     except SourceIntegrityError:
-        try:
-            manifest.end()
-        except SourceIntegrityError:
-            pass
+        if not writer.exists("manifest.end.json"):
+            try:
+                manifest.end()
+            except SourceIntegrityError:
+                pass
         if state not in {JobState.CANCELLED, JobState.COMPLETED, JobState.FAILED}:
             failed = checkpoint(JobState.FAILED)
             raise OrchestrationError("Source integrity gate failed.", failed) from None
