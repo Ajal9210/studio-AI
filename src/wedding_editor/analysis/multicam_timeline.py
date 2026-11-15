@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from wedding_editor.core.errors import MediaError
-from wedding_editor.core.safe_io import sha256_file
+from wedding_editor.core.safe_io import SafeWriter, sha256_file
 from wedding_editor.core.timeline_v3 import (
     TimelineSequence,
     TimelineTrack,
@@ -153,7 +153,11 @@ def build_multicam_timeline(
     return timeline, media_paths, manifest
 
 
-__all__ = ["build_multicam_timeline"]
+__all__ = [
+    "build_multicam_timeline",
+    "build_verified_multicam_xml",
+    "export_verified_multicam_xml",
+]
 
 
 def build_verified_multicam_xml(
@@ -218,3 +222,33 @@ def build_verified_multicam_xml(
     )
     assert_sources_unchanged()
     return xml_text
+
+
+def export_verified_multicam_xml(
+    sync_map: Mapping[str, Any],
+    *,
+    source_root: str | Path,
+    output_root: str | Path,
+    output_relative_path: str | Path,
+    camera_metadata: Mapping[str, Mapping[str, Any]],
+    sequence_name: str = "Studio AI Multicam",
+) -> Path:
+    """Write verified XML through SafeWriter, output-root only, no clobber.
+
+    The caller must choose a dedicated output directory. Existing files are
+    never overwritten. Source media is read-only and hash-checked before and
+    after serialization. This function does not launch Premiere or Bridge.
+    """
+    output = Path(output_root).resolve()
+    source = Path(source_root).resolve(strict=True)
+    if output == source or output.is_relative_to(source) or source.is_relative_to(output):
+        raise MediaError("Source and output roots must be separate directories.")
+    writer = SafeWriter(output)
+    writer.ensure_root()
+    xml_text = build_verified_multicam_xml(
+        sync_map,
+        source_root=source,
+        camera_metadata=camera_metadata,
+        sequence_name=sequence_name,
+    )
+    return writer.write_text(output_relative_path, xml_text, overwrite=False)

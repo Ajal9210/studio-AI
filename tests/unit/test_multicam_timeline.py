@@ -8,10 +8,11 @@ import pytest
 from wedding_editor.analysis.multicam_timeline import (
     build_multicam_timeline,
     build_verified_multicam_xml,
+    export_verified_multicam_xml,
 )
 from wedding_editor.analysis.sync_map import SYNC_MAP_SCHEMA
 from wedding_editor.analysis.timeline_v3_xml_exporter import build_fcp7_xml_v3
-from wedding_editor.core.errors import MediaError
+from wedding_editor.core.errors import MediaError, WriteDeniedError
 
 
 def _sync_map() -> dict:
@@ -176,4 +177,57 @@ def test_verified_xml_rejects_changed_source_hash(tmp_path) -> None:
             payload,
             source_root=tmp_path,
             camera_metadata=metadata,
+        )
+
+
+def test_safe_xml_export_writes_only_under_output_root_without_overwrite(tmp_path) -> None:
+    payload = _sync_map()
+    metadata = _metadata()
+    source_root = tmp_path / "sources"
+    output_root = tmp_path / "exports"
+    (source_root / "CAM_A").mkdir(parents=True)
+    (source_root / "CAM_B").mkdir()
+    sources = {
+        "CAM_A": source_root / "CAM_A" / "a.mp4",
+        "CAM_B": source_root / "CAM_B" / "b.mp4",
+    }
+    for camera_id, source in sources.items():
+        source.write_bytes(f"synthetic-{camera_id}".encode())
+        camera = next(item for item in payload["cameras"] if item["camera_id"] == camera_id)
+        camera["source"]["size_bytes"] = source.stat().st_size
+        camera["source"]["sha256"] = hashlib.sha256(source.read_bytes()).hexdigest()
+
+    result = export_verified_multicam_xml(
+        payload,
+        source_root=source_root,
+        output_root=output_root,
+        output_relative_path="multicam/test.xml",
+        camera_metadata=metadata,
+    )
+    assert result == output_root / "multicam" / "test.xml"
+    assert result.is_file()
+    assert result.read_text(encoding="utf-8").startswith("<?xml")
+    for source in sources.values():
+        assert source.read_bytes().startswith(b"synthetic-")
+
+    with pytest.raises(WriteDeniedError):
+        export_verified_multicam_xml(
+            payload,
+            source_root=source_root,
+            output_root=output_root,
+            output_relative_path="multicam/test.xml",
+            camera_metadata=metadata,
+        )
+
+
+def test_safe_xml_export_rejects_output_root_inside_source_root(tmp_path) -> None:
+    source_root = tmp_path / "sources"
+    source_root.mkdir()
+    with pytest.raises(MediaError, match="separate directories"):
+        export_verified_multicam_xml(
+            _sync_map(),
+            source_root=source_root,
+            output_root=source_root / "exports",
+            output_relative_path="test.xml",
+            camera_metadata=_metadata(),
         )

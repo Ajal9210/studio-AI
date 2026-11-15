@@ -89,3 +89,9 @@ Tests cover positive and negative offsets, XML serialization, camera-set/path mi
 `analysis.multicam_timeline.build_verified_multicam_xml` now wraps the Timeline V3 adapter and existing FCP7 XML serializer. It resolves each approved relative source path under the supplied source root, checks file size and SHA-256 against the verified Sync Map before serialization, and repeats the checks after serialization. It returns XML text only; it does not write an artifact or send a Bridge command. The future OUTPUT-only writer and user-confirmed Bridge import remain separate steps.
 
 Synthetic tests create temporary fake media files, verify matching hashes, and prove the source bytes remain unchanged. A mismatched source hash is rejected.
+
+### Safe OUTPUT-only XML export
+
+`export_verified_multicam_xml` now writes the verified FCP7 XML through the existing `SafeWriter`. The output root must be separate from the source root; relative output paths are validated by SafeWriter; existing files are rejected rather than overwritten. Source file size and SHA-256 are checked before and after XML serialization. The function returns the output path but does not launch Premiere or Bridge.
+
+Regression tests use temporary synthetic camera files only and cover successful output, no-overwrite behavior, unchanged source bytes, and rejection of an output root nested under the source root.
