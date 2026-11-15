@@ -40,10 +40,24 @@ app.include_router(tasks_router, prefix=settings.api_prefix)
 @app.on_event("startup")
 def startup():
     if settings.environment == "production":
-        if settings.session_secret_key == "local-development-only-change-before-deploy":
-            raise RuntimeError("Production SESSION_SECRET_KEY must be set to a unique random value.")
+        if (
+            settings.session_secret_key == "local-development-only-change-before-deploy"
+            or len(settings.session_secret_key) < 32
+        ):
+            raise RuntimeError("Production SESSION_SECRET_KEY must be a unique random value of at least 32 characters.")
         if bool(settings.google_client_id) != bool(settings.google_client_secret):
             raise RuntimeError("Set both GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET, or neither.")
+        if not settings.frontend_base_url.startswith("https://"):
+            raise RuntimeError("Production FRONTEND_BASE_URL must use HTTPS.")
+        if any(
+            not origin.startswith("https://")
+            or "localhost" in origin
+            or "127.0.0.1" in origin
+            for origin in settings.cors_origins
+        ):
+            raise RuntimeError("Production CORS_ORIGINS must contain HTTPS origins only, without localhost.")
+        if settings.google_client_id and not settings.google_redirect_uri.startswith("https://"):
+            raise RuntimeError("Production GOOGLE_REDIRECT_URI must use HTTPS.")
     initialize_development_schema()
 
 
