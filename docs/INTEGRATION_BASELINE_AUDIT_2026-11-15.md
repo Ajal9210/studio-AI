@@ -108,3 +108,29 @@ These results belong to that report's specific branch and commit context. They m
 - Real Premiere/CEP tests require separate explicit user approval.
 
 **Conclusion:** The current web/cloud/device branch is a valid integration candidate for continued review, but the broader Studio AI integration is not ready to merge. Phase 1 remains open until PR #1 ancestry and the divergent workstreams are reconciled and the full candidate test matrix is run.
+
+
+## Additional PR #1 patch review
+
+The PR changed-file list and selected patches were inspected. Review findings:
+
+- Desktop Bridge credential storage uses Windows DPAPI for the local Bridge credential file. The real Windows DPAPI behavior remains untested (RT-16).
+- Signed-license verification is designed to fail closed. The checked-in publisher public-key map is empty, so production activation cannot succeed until a trusted public key is provisioned through the release process.
+- Desktop GUI requires exactly one configured SOURCE root before starting the Bridge and asks for confirmation before adding an import command. CEP asks for a second explicit confirmation before importing.
+- The CEP extension currently persists the local Bridge bearer token in browser `localStorage` and auto-connects on panel load. This is a security hardening item: localStorage is not OS-protected like the Desktop DPAPI store. Before production, replace this with an approved protected pairing flow or document and accept the threat model; at minimum, ensure Forget Pairing/revocation and token rotation are tested.
+- The Premiere host snapshot reads sequence and media-path metadata only. Real Premiere API field compatibility remains unverified.
+- Web account/device pages were changed to use the same-origin `/api/v1` path; Next.js rewrites proxy to Cloud API. This is structurally appropriate, but web build and browser auth flow were not run.
+- The PR's full base/head refs could not be retrieved through the available PR metadata interface. The changed-file list does not exactly match any candidate branch comparison checked. Therefore the PR's merge-base and conflict status remain **unverified**. Do not infer its head/base from the similar branch names.
+
+## Revised Phase 1 status
+
+- Branch ancestry for the site/device PR #6 path: **verified**.
+- Targeted CI evidence: **verified**.
+- PR #1 changed files and selected security-sensitive patches: **reviewed**.
+- PR #1 exact head/base and merge-base: **blocked / not exposed by available metadata**.
+- Full candidate regression and web build: **not run**.
+- Phase 1: **IN PROGRESS**, not complete.
+
+## Immediate next action
+
+Obtain PR #1's exact head/base refs from GitHub's pull-request page or repository maintainer view, then compare those refs against the reviewed integration candidate. Until that is known, keep PR #1 draft and do not merge it.
