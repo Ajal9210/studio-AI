@@ -59,3 +59,8 @@ Synthetic smoke test:
 - Sequence duration: 100 frames
 - Script compilation: PASS
 - Source media accessed: none
+
+## FCP7 XML validator regression suite
+- 6 standard-library unittest cases: PASS (valid two-camera XML, single-track rejection, duplicate clip ID rejection, sequence boundary rejection, non-file URI rejection, missing media reference rejection).
+- All fixtures are synthetic XML in temporary directories. The validator does not open any referenced media path.
+
