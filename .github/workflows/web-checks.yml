@@ -6,11 +6,15 @@ on:
       - work/phase-1-integration-baseline
       - work/phase-1-integration-candidate
       - work/phase-2-staff-security
+      - work/phase-4-web-cloud-workspace
   pull_request:
     branches:
       - main
+      - work/phase-2-staff-security
       - feature/site-workspace-entry-flow
+      - work/phase-2-staff-security
       - feature/device-worker-lease-recovery
+      - work/phase-2-staff-security
       - work/phase-1-integration-candidate
   workflow_dispatch:
 
