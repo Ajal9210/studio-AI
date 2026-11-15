@@ -118,6 +118,7 @@ def task_payload(task: CloudTask) -> dict:
         "options": task.options,
         "result": task.result,
         "status": task.status,
+        "lease_expires_at": task.lease_expires_at,
         "created_at": task.created_at,
         "updated_at": task.updated_at,
     }
@@ -185,6 +186,8 @@ def claim_task(
         item.device_id = None
         item.lease_expires_at = None
         item.updated_at = now
+        if item.device_id is not None:
+            db.execute(update(Device).where(Device.id == item.device_id).values(state="ready", last_seen_at=now))
         if item.device_id == device.id:
             device.state = "ready"
     if expired:
