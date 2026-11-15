@@ -1,8 +1,8 @@
-# AI Editor
+# Studio AI
 
 KARIMOV PRODUCTION
 
-AI Editor is a universal, local-first video-production assistant designed to
+Studio AI is a universal, local-first AI video-production assistant designed to
 prepare and coordinate creative workflows with Adobe Premiere Pro.
 
 It is not limited to weddings. Project profiles include weddings, events,

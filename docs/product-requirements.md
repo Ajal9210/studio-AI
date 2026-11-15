@@ -1,11 +1,11 @@
-# AI Editor product requirements and architecture
+# Studio AI product requirements and architecture
 
-Product: **AI Editor**
+Product: **Studio AI**
 Publisher: **KARIMOV PRODUCTION**
 
 ## Product boundary
 
-AI Editor is a universal video-production assistant that prepares and controls
+Studio AI is a universal AI video-production assistant that prepares and controls
 editing workflows with Adobe Premiere Pro. It is not a replacement for Premiere
 and is not limited to wedding editing.
 

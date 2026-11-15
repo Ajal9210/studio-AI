@@ -119,7 +119,7 @@ class WeddingEditorWindow:
         self.auto_thread: threading.Thread | None = None
         self.premiere_bridge: PremiereBridge | None = None
         root.protocol("WM_DELETE_WINDOW", self.on_close)
-        root.title("AI Editor")
+        root.title("Studio AI")
         root.geometry("1080x700")
         root.minsize(900, 600)
         root.configure(bg="#101722")
@@ -239,7 +239,7 @@ class WeddingEditorWindow:
         header.pack(fill="x", pady=(0, 18))
         brand = tk.Frame(header, bg=bg)
         brand.pack(side="left", fill="x", expand=True)
-        tk.Label(brand, text="AI EDITOR", bg=bg, fg=accent, font=("Segoe UI", 9, "bold")).pack(
+        tk.Label(brand, text="STUDIO AI", bg=bg, fg=accent, font=("Segoe UI", 9, "bold")).pack(
             anchor="w"
         )
         tk.Label(
@@ -316,7 +316,7 @@ class WeddingEditorWindow:
         tk.Frame(sidebar, bg=surface).pack(fill="both", expand=True)
         tk.Label(
             sidebar,
-            text="WAE  ?  LOCAL EDITION",
+            text="STUDIO AI  |  LOCAL EDITION",
             bg=surface,
             fg="#657692",
             font=("Segoe UI", 8, "bold"),

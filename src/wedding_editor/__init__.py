@@ -1,4 +1,4 @@
-"""AI Editor by KARIMOV PRODUCTION.
+"""Studio AI by KARIMOV PRODUCTION.
 
 Universal local-first video production workflow with Adobe Premiere integration.
 Original source media is read-only and is never modified by the application.

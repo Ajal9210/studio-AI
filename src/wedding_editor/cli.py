@@ -37,8 +37,8 @@ from .doctor import Check, has_failures, run_doctor
 from .premiere_bridge import PremiereBridge
 
 app = typer.Typer(
-    name="ai-editor",
-    help="To'y materialini tahlil qilib, Premiere Pro uchun montaj rejasi (XML) yaratadi.",
+    name="studio-ai",
+    help="Studio AI: universal video-production workflow and Premiere Pro integration.",
     add_completion=False,
     no_args_is_help=True,
 )
@@ -76,7 +76,7 @@ def _render_checks(checks: list[Check]) -> None:
 @app.command()
 def version() -> None:
     """Dastur versiyasini ko'rsatadi."""
-    console.print(f"AI Editor [bold]{__version__}[/bold]")
+    console.print(f"Studio AI [bold]{__version__}[/bold]")
 
 
 @app.command()

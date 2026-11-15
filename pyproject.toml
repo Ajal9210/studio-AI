@@ -1,7 +1,7 @@
 [project]
 name = "ai-editor"
 version = "0.1.0"
-description = "Universal AI video production assistant with local media protection and Adobe Premiere integration"
+description = "Studio AI: universal video production assistant with local media protection and Adobe Premiere integration"
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
 license = { text = "Proprietary" }
@@ -36,6 +36,7 @@ dev = [
 ]
 
 [project.scripts]
+studio-ai = "wedding_editor.cli:main"
 ai-editor = "wedding_editor.cli:main"
 wedding-editor = "wedding_editor.cli:main"
 
