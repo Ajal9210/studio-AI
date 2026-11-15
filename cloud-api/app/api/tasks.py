@@ -20,7 +20,12 @@ FORBIDDEN_OPTION_KEYS = {
     "directory", "file_uri", "media_uri", "source_uri", "local_uri",
 }
 LOCAL_PATH = re.compile(r"[A-Za-z]:[\\/]|\\\\|/(?:Users|home|mnt|Volumes)/", re.IGNORECASE)
-MAX_RESULT_BYTES = 64 * 1024\nWORKER_LEASE = timedelta(minutes=10)\nREQUIRED_CAPABILITY = {\n    "media_analysis": "media-analysis",\n    "audio_analysis": "audio-analysis",\n    "storyboard": "render-planning",\n}
+MAX_RESULT_BYTES = 64 * 1024
+WORKER_LEASE = timedelta(minutes=10)
+REQUIRED_CAPABILITY = {
+    "media_analysis": "media-analysis",
+    "audio_analysis": "audio-analysis",
+    }
 
 
 def _validate_metadata(value: Any) -> None:
@@ -273,8 +278,8 @@ def complete_task(
         db.execute(update(Device).where(Device.id == device.id).values(state="ready", last_seen_at=task.updated_at))
         db.commit()
         return {"completed": False, "task": task_payload(task)}
-    if task.status != "running":
-        raise HTTPException(status_code=409, detail="Task is not in running state.")
+    if task.status != "running" or task.lease_expires_at is None or task.lease_expires_at <= datetime.now(timezone.utc):
+        raise HTTPException(status_code=409, detail="Task is not in an active lease.")
     task.result = payload.result
     task.status = "completed"
     task.lease_expires_at = None
@@ -302,7 +307,7 @@ def fail_task(
         raise HTTPException(status_code=404, detail="Task not found for this device.")
     if task.status == "cancel_requested":
         task.status = "cancelled"
-    elif task.status == "running":
+    elif task.status == "running" and task.lease_expires_at is not None and task.lease_expires_at > datetime.now(timezone.utc):
         task.status = "failed"
         task.result = {"error": payload.error}
     else:
