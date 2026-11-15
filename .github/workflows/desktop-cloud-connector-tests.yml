@@ -6,11 +6,15 @@ on:
       - feature/device-worker-lease-recovery
       - work/phase-1-integration-candidate
       - work/phase-2-staff-security
+      - work/phase-4-web-cloud-workspace
+
   pull_request:
     branches:
       - feature/site-workspace-entry-flow
+      - work/phase-2-staff-security
       - main
       - work/phase-1-integration-candidate
+
   workflow_dispatch:
 
 permissions:
