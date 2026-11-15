@@ -10,20 +10,20 @@ from app.api.auth import SESSION_COOKIE, _current_session
 from app.core.database import get_db
 from app.models import AdminAuditEvent, CloudTask, Device, Subscription, User
 
-router = APIRouter(prefix="/admin", tags=["owner administration"])
+router = APIRouter(prefix="/admin", tags=["staff administration"])
 
 
-def require_owner(
+def require_staff(
     authorization: str | None = Header(default=None),
     session_cookie: str | None = Cookie(default=None, alias=SESSION_COOKIE),
     db: Session = Depends(get_db),
 ) -> User:
-    """Require the trusted owner account with an active, email-verified session."""
+    """Require verified staff or owner access for read-only operations and support triage."""
     _, user = _current_session(authorization, session_cookie, db)
-    if user.role != "admin":
-        raise HTTPException(status_code=403, detail="Owner access is required.")
+    if user.role not in {"staff", "admin"}:
+        raise HTTPException(status_code=403, detail="Staff access is required.")
     if user.email_verified_at is None:
-        raise HTTPException(status_code=403, detail="Owner email verification is required.")
+        raise HTTPException(status_code=403, detail="Staff email verification is required.")
     return user
 
 
@@ -53,7 +53,7 @@ def _record_access(
 
 @router.get("/overview")
 def overview(
-    actor: User = Depends(require_owner),
+    actor: User = Depends(require_staff),
     db: Session = Depends(get_db),
 ):
     now = datetime.now(timezone.utc)
