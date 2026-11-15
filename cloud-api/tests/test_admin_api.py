@@ -80,6 +80,13 @@ class AdminApiTests(unittest.TestCase):
         response = self.client.get("/api/v1/admin/overview")
         self.assertEqual(response.status_code, 403)
 
+
+    def test_staff_cannot_access_owner_api(self):
+        self.register("staff@example.com", role="staff")
+        self.login("staff@example.com")
+        response = self.client.get("/api/v1/admin/overview")
+        self.assertEqual(response.status_code, 403)
+
     def test_unverified_staff_cannot_access_staff_api(self):
         self.register("unverified-staff@example.com", role="staff", verify=False)
         self.login("unverified-staff@example.com")
@@ -98,9 +105,9 @@ class AdminApiTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 422)
 
-    def test_staff_can_read_overview_and_metadata_inventories(self):
-        staff_id = self.register("staff@example.com", role="staff")
-        self.login("staff@example.com")
+    def test_owner_can_read_overview_and_metadata_inventories(self):
+        owner_id = self.register("owner@example.com", role="admin")
+        self.login("owner@example.com")
         with self.Factory() as db:
             customer = User(
                 email="private-customer@example.com",
@@ -171,11 +178,47 @@ class AdminApiTests(unittest.TestCase):
         audit = self.client.get("/api/v1/admin/audit")
         self.assertEqual(audit.status_code, 200, audit.text)
         self.assertGreaterEqual(audit.json()["total"], 5)
-        self.assertTrue(all(event["actor_user_id"] == staff_id for event in audit.json()["events"]))
+        self.assertTrue(all(event["actor_user_id"] == owner_id for event in audit.json()["events"]))
 
         with self.Factory() as db:
             events = db.scalars(select(AdminAuditEvent)).all()
             self.assertGreaterEqual(len(events), 6)
+
+
+    def test_owner_user_inventory_search_and_pagination(self):
+        self.register("owner-users@example.com", role="admin")
+        self.login("owner-users@example.com")
+        self.register("creator-one@example.com")
+        self.register("creator-two@example.com")
+        self.register("unrelated@example.net")
+
+        response = self.client.get(
+            "/api/v1/admin/users?search=creator-&limit=1&offset=1"
+        )
+        self.assertEqual(response.status_code, 200, response.text)
+        payload = response.json()
+        self.assertEqual(payload["total"], 2)
+        self.assertEqual(payload["limit"], 1)
+        self.assertEqual(payload["offset"], 1)
+        self.assertEqual(len(payload["users"]), 1)
+        self.assertIn("creator-", payload["users"][0]["email"])
+        self.assertEqual(
+            set(payload["users"][0]),
+            {"id", "email", "display_name", "role", "is_active", "email_verified", "created_at"},
+        )
+        self.assertNotIn("password_hash", payload["users"][0])
+
+    def test_unverified_owner_cannot_read_user_inventory(self):
+        self.register("unverified-owner@example.com", role="admin", verify=False)
+        self.login("unverified-owner@example.com")
+        response = self.client.get("/api/v1/admin/users")
+        self.assertEqual(response.status_code, 403)
+
+    def test_staff_cannot_read_user_inventory(self):
+        self.register("staff-users@example.com", role="staff")
+        self.login("staff-users@example.com")
+        response = self.client.get("/api/v1/admin/users")
+        self.assertEqual(response.status_code, 403)
 
 
 if __name__ == "__main__":
