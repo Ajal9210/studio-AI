@@ -8,7 +8,7 @@ from sqlalchemy.orm import sessionmaker
 
 from app.core.database import get_db
 from app.main import app
-from app.models import Base, User
+from app.models import AdminAuditEvent, Base, User
 
 
 class SupportApiTests(unittest.TestCase):
@@ -88,6 +88,17 @@ class SupportApiTests(unittest.TestCase):
         status = self.client.patch(f"/api/v1/support/conversations/{cid}/status", json={"status": "resolved"})
         self.assertEqual(status.status_code, 200, status.text)
         self.assertEqual(status.json()["status"], "resolved")
+        with self.Factory() as db:
+            staff_id = db.scalar(select(User.id).where(User.email == "staff-support@example.com"))
+            actions = set(db.scalars(
+                select(AdminAuditEvent.action).where(AdminAuditEvent.actor_user_id == staff_id)
+            ).all())
+        self.assertTrue({
+            "admin.support.inbox.read",
+            "admin.support.messages.read",
+            "admin.support.reply",
+            "admin.support.status.update",
+        }.issubset(actions))
 
 
     def test_staff_can_reply_and_change_status(self):
@@ -101,6 +112,8 @@ class SupportApiTests(unittest.TestCase):
         inbox = self.client.get("/api/v1/support/conversations")
         self.assertEqual(inbox.status_code, 200, inbox.text)
         self.assertEqual(inbox.json()["total"], 1)
+        messages = self.client.get(f"/api/v1/support/conversations/{cid}/messages")
+        self.assertEqual(messages.status_code, 200, messages.text)
         reply = self.client.post(
             f"/api/v1/support/conversations/{cid}/messages",
             json={"body": "Murojaatingiz qabul qilindi."},
