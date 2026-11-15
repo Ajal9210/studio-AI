@@ -96,7 +96,7 @@ def list_users(
     search: str | None = Query(default=None, max_length=120),
     limit: int = Query(default=50, ge=1, le=100),
     offset: int = Query(default=0, ge=0, le=10000),
-    actor: User = Depends(require_owner),
+    actor: User = Depends(require_staff),
     db: Session = Depends(get_db),
 ):
     statement = select(User)
@@ -136,7 +136,7 @@ def list_users(
 def list_devices(
     limit: int = Query(default=50, ge=1, le=100),
     offset: int = Query(default=0, ge=0, le=10000),
-    actor: User = Depends(require_owner),
+    actor: User = Depends(require_staff),
     db: Session = Depends(get_db),
 ):
     total = _count(db, Device)
@@ -169,7 +169,7 @@ def list_tasks(
     status: str | None = Query(default=None, max_length=24),
     limit: int = Query(default=50, ge=1, le=100),
     offset: int = Query(default=0, ge=0, le=10000),
-    actor: User = Depends(require_owner),
+    actor: User = Depends(require_staff),
     db: Session = Depends(get_db),
 ):
     statement = select(CloudTask)
@@ -205,7 +205,7 @@ def list_tasks(
 def list_subscriptions(
     limit: int = Query(default=50, ge=1, le=100),
     offset: int = Query(default=0, ge=0, le=10000),
-    actor: User = Depends(require_owner),
+    actor: User = Depends(require_staff),
     db: Session = Depends(get_db),
 ):
     total = _count(db, Subscription)
@@ -235,7 +235,7 @@ def list_subscriptions(
 def list_audit_events(
     limit: int = Query(default=50, ge=1, le=100),
     offset: int = Query(default=0, ge=0, le=10000),
-    actor: User = Depends(require_owner),
+    actor: User = Depends(require_staff),
     db: Session = Depends(get_db),
 ):
     total = _count(db, AdminAuditEvent)
