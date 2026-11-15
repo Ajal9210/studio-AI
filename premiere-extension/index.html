@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline'; connect-src http://127.0.0.1:8765">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI Editor Bridge</title>
+<style>
+:root{color-scheme:dark;font:13px Segoe UI,Arial;background:#101827;color:#e7eefb}
+body{margin:0;padding:16px}.brand{font-size:18px;font-weight:700;letter-spacing:.04em}
+.sub{color:#8da7cc;font-size:11px;letter-spacing:.18em;margin:4px 0 16px}
+label{display:block;color:#9fb1cc;margin:10px 0 5px}
+input{box-sizing:border-box;width:100%;padding:9px;background:#0a1220;border:1px solid #344867;color:#fff;border-radius:5px}
+button{padding:9px 12px;border:0;border-radius:5px;background:#4e8fe8;color:white;font-weight:600;cursor:pointer}
+button.secondary{background:#263750}button:disabled{opacity:.5}
+.status{margin-top:12px;padding:10px;border:1px solid #30445f;border-radius:5px;color:#b8c9e2;min-height:36px;white-space:pre-wrap;overflow-wrap:anywhere}
+.warn{color:#ffc76b}.actions{display:flex;gap:8px;margin-top:10px}
+.small{font-size:10px;color:#8095b4;line-height:1.4;margin-top:12px}
+</style>
+</head>
+<body>
+<div class="brand">AI EDITOR</div><div class="sub">KARIMOV PRODUCTION · PREMIERE BRIDGE</div>
+<label for="token">Local Bridge token</label>
+<input id="token" type="password" autocomplete="off" placeholder="Paste token from AI Editor">
+<div class="actions"><button id="connect">Connect</button><button class="secondary" id="disconnect" disabled>Disconnect</button></div>
+<div id="status" class="status">Bridge disconnected.</div>
+<div id="pending" hidden>
+  <div class="status warn" id="pendingText"></div>
+  <div class="actions"><button id="confirm">Import XML into active project</button><button class="secondary" id="reject">Cancel</button></div>
+</div>
+<div class="small">Import is never automatic. Open or save a separate Premiere project first. Confirming imports the XML sequence into the currently active project. Existing project content is not intentionally replaced.</div>
+<script src="CSInterface.js"></script><script src="main.js"></script>
+</body></html>

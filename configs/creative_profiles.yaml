@@ -1,0 +1,206 @@
+version: 1
+default_profile: wedding_cinematic
+profiles:
+  wedding_cinematic:
+    profile_id: wedding_cinematic
+    name: Wedding Cinematic
+    project_type: wedding
+    analysis_modules: [scene_detection, quality_scoring, camera_sync]
+    description: Emotional wedding film with a cinematic rhythm and restrained transitions.
+    aspect_ratio: "16:9"
+    width: 1920
+    height: 1080
+    fps_num: 25
+    fps_den: 1
+    shot_min_seconds: 3.5
+    shot_max_seconds: 7.0
+    cut_on: downbeat
+    transition: dissolve
+    transition_frames: 18
+    music_sync: true
+    quality_thresholds:
+      min_total_score: 0.40
+      min_sharpness: 0.18
+      min_exposure: 0.35
+      min_contrast: 0.12
+      selection_ratio: 0.75
+      weights:
+        sharpness: 0.50
+        exposure: 0.30
+        contrast: 0.20
+    timeline_tracks: [MAIN_VIDEO, BROLL, OVERLAY, ORIGINAL_AUDIO, VOICEOVER, MUSIC, SFX]
+    color_look: warm_cinematic
+  event_documentary:
+    profile_id: event_documentary
+    name: Event Documentary
+    project_type: event
+    analysis_modules: [scene_detection, quality_scoring, camera_sync]
+    description: Clear event coverage that preserves speech, reactions and real moments.
+    aspect_ratio: "16:9"
+    width: 1920
+    height: 1080
+    fps_num: 25
+    fps_den: 1
+    shot_min_seconds: 3.0
+    shot_max_seconds: 9.0
+    cut_on: speech_pause
+    transition: cut
+    transition_frames: 0
+    music_sync: false
+    quality_thresholds:
+      min_total_score: 0.32
+      min_sharpness: 0.12
+      min_exposure: 0.40
+      min_contrast: 0.10
+      selection_ratio: 0.95
+      weights:
+        sharpness: 0.40
+        exposure: 0.40
+        contrast: 0.20
+    timeline_tracks: [MAIN_VIDEO, BROLL, ORIGINAL_AUDIO, VOICEOVER, MUSIC, SFX]
+    color_look: natural
+  commercial_brand:
+    profile_id: commercial_brand
+    name: Commercial Brand
+    project_type: commercial
+    analysis_modules: [scene_detection, quality_scoring]
+    description: Polished brand storytelling with deliberate pacing and a strong visual hook.
+    aspect_ratio: "16:9"
+    width: 1920
+    height: 1080
+    fps_num: 25
+    fps_den: 1
+    shot_min_seconds: 1.5
+    shot_max_seconds: 5.0
+    cut_on: beat
+    transition: dissolve
+    transition_frames: 8
+    music_sync: true
+    quality_thresholds:
+      min_total_score: 0.46
+      min_sharpness: 0.25
+      min_exposure: 0.40
+      min_contrast: 0.20
+      selection_ratio: 0.65
+      weights:
+        sharpness: 0.45
+        exposure: 0.25
+        contrast: 0.30
+    timeline_tracks: [MAIN_VIDEO, BROLL, OVERLAY, VOICEOVER, MUSIC, SFX]
+    color_look: brand_clean
+  product_showcase:
+    profile_id: product_showcase
+    name: Product Showcase
+    project_type: product
+    analysis_modules: [scene_detection, quality_scoring]
+    description: Detail-led product presentation with clean framing and controlled motion.
+    aspect_ratio: "16:9"
+    width: 1920
+    height: 1080
+    fps_num: 30
+    fps_den: 1
+    shot_min_seconds: 1.5
+    shot_max_seconds: 4.5
+    cut_on: beat
+    transition: cut
+    transition_frames: 0
+    music_sync: true
+    quality_thresholds:
+      min_total_score: 0.50
+      min_sharpness: 0.30
+      min_exposure: 0.45
+      min_contrast: 0.18
+      selection_ratio: 0.60
+      weights:
+        sharpness: 0.55
+        exposure: 0.25
+        contrast: 0.20
+    timeline_tracks: [MAIN_VIDEO, BROLL, OVERLAY, MUSIC, SFX]
+    color_look: studio_clean
+  social_reels:
+    profile_id: social_reels
+    name: Social Reels
+    project_type: social
+    analysis_modules: [scene_detection, quality_scoring]
+    description: Fast vertical-first edits designed for short-form social platforms.
+    aspect_ratio: "9:16"
+    width: 1080
+    height: 1920
+    fps_num: 30
+    fps_den: 1
+    shot_min_seconds: 0.8
+    shot_max_seconds: 2.8
+    cut_on: beat
+    transition: whip_pan
+    transition_frames: 6
+    music_sync: true
+    quality_thresholds:
+      min_total_score: 0.42
+      min_sharpness: 0.20
+      min_exposure: 0.35
+      min_contrast: 0.15
+      selection_ratio: 0.70
+      weights:
+        sharpness: 0.45
+        exposure: 0.30
+        contrast: 0.25
+    timeline_tracks: [MAIN_VIDEO, BROLL, OVERLAY, TITLE, VOICEOVER, MUSIC, SFX]
+    color_look: vivid_social
+  automotive_dynamic:
+    profile_id: automotive_dynamic
+    name: Automotive Dynamic
+    project_type: automotive
+    analysis_modules: [scene_detection, quality_scoring]
+    description: Dynamic vehicle footage with motion-aware pacing and crisp visual contrast.
+    aspect_ratio: "16:9"
+    width: 1920
+    height: 1080
+    fps_num: 25
+    fps_den: 1
+    shot_min_seconds: 1.2
+    shot_max_seconds: 3.5
+    cut_on: beat
+    transition: whip_pan
+    transition_frames: 5
+    music_sync: true
+    quality_thresholds:
+      min_total_score: 0.45
+      min_sharpness: 0.22
+      min_exposure: 0.35
+      min_contrast: 0.25
+      selection_ratio: 0.65
+      weights:
+        sharpness: 0.40
+        exposure: 0.20
+        contrast: 0.40
+    timeline_tracks: [MAIN_VIDEO, BROLL, OVERLAY, MUSIC, SFX]
+    color_look: contrast_automotive
+  custom_flexible:
+    profile_id: custom_flexible
+    name: Custom Flexible
+    project_type: custom
+    analysis_modules: [scene_detection, quality_scoring]
+    description: Flexible starting point for a user-defined edit and delivery format.
+    aspect_ratio: "16:9"
+    width: 1920
+    height: 1080
+    fps_num: 25
+    fps_den: 1
+    shot_min_seconds: 2.0
+    shot_max_seconds: 6.0
+    cut_on: manual
+    transition: cut
+    transition_frames: 0
+    music_sync: false
+    quality_thresholds:
+      min_total_score: 0.30
+      min_sharpness: 0.10
+      min_exposure: 0.25
+      min_contrast: 0.08
+      selection_ratio: 0.85
+      weights:
+        sharpness: 0.50
+        exposure: 0.30
+        contrast: 0.20
+    timeline_tracks: [MAIN_VIDEO, BROLL, OVERLAY, TITLE, ORIGINAL_AUDIO, VOICEOVER, MUSIC, SFX]
+    color_look: neutral

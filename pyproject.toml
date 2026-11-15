@@ -1,0 +1,78 @@
+[project]
+name = "ai-editor"
+version = "0.1.0"
+description = "Universal AI video production assistant with local media protection and Adobe Premiere integration"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+license = { text = "Proprietary" }
+authors = [{ name = "Dilshodbek" }]
+
+dependencies = [
+    "numpy>=2.5",
+    "scipy>=1.18",
+    "pydantic>=2.14",
+    "typer>=0.29",
+    "rich>=15.0",
+    "tqdm>=4.70",
+    "PyYAML>=6.0",
+    "lxml>=6.1",
+    "Pillow>=13.0",
+    "imagehash>=4.3",
+    "soundfile>=0.14",
+    "opencv-python-headless>=5.0",
+    "scenedetect>=0.7",
+    "librosa>=1.0",
+    "cryptography>=44.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2",
+    "pytest-cov>=7.1",
+    "hypothesis>=6.170",
+    "ruff>=0.14",
+    "mypy>=1.19",
+    "types-PyYAML>=6.0",
+]
+
+[project.scripts]
+ai-editor = "wedding_editor.cli:main"
+wedding-editor = "wedding_editor.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/wedding_editor"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "N", "UP", "B", "SIM", "RUF"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+files = ["src"]
+
+[tool.coverage.run]
+source = ["wedding_editor", "backend"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+fail_under = 85
+exclude_lines = [
+    "pragma: no cover",
+    "if TYPE_CHECKING:",
+    "raise NotImplementedError",
+]

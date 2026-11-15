@@ -1,0 +1,209 @@
+from __future__ import annotations
+
+import json
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+import pytest
+
+from wedding_editor.premiere_bridge import PremiereBridge, PremiereBridgeError
+
+
+def _xml_file(root: Path) -> Path:
+    path = root / "premiere_import.xml"
+    path.write_text(
+        '<?xml version="1.0"?><xmeml version="5"><sequence><name>Test</name></sequence></xmeml>',
+        encoding="utf-8",
+    )
+    return path
+
+
+def test_bridge_queues_only_valid_output_xml(tmp_path: Path) -> None:
+    bridge = PremiereBridge(tmp_path)
+    xml = _xml_file(tmp_path)
+    command = bridge.enqueue_import_xml(str(xml))
+    assert command["action"] == "import_xml"
+    assert command["confirmation_required"] is True
+    assert Path(command["path"]) == xml.resolve()
+
+
+def test_bridge_rejects_paths_outside_output_root(tmp_path: Path) -> None:
+    output = tmp_path / "output"
+    output.mkdir()
+    outside = _xml_file(tmp_path)
+    bridge = PremiereBridge(output)
+    with pytest.raises(PremiereBridgeError, match="output"):
+        bridge.enqueue_import_xml(str(outside))
+
+
+def test_bridge_rejects_non_fcp_xml(tmp_path: Path) -> None:
+    path = tmp_path / "not-a-sequence.xml"
+    path.write_text("<project/>", encoding="utf-8")
+    bridge = PremiereBridge(tmp_path)
+    with pytest.raises(PremiereBridgeError, match="FCP7"):
+        bridge.enqueue_import_xml(str(path))
+
+
+def test_bridge_rejects_oversized_xml(tmp_path: Path) -> None:
+    path = _xml_file(tmp_path)
+    path.write_bytes(b" " * (PremiereBridge.MAX_XML_BYTES + 1))
+    bridge = PremiereBridge(tmp_path)
+    with pytest.raises(PremiereBridgeError, match="16 MB"):
+        bridge.enqueue_import_xml(str(path))
+
+
+def test_bridge_rejects_results_for_unissued_commands(tmp_path: Path) -> None:
+    bridge = PremiereBridge(tmp_path)
+    with pytest.raises(PremiereBridgeError, match="issued command"):
+        bridge.record_result("a" * 32, {"ok": True, "message": "forged"})
+
+
+def test_bridge_rejects_duplicate_or_malformed_results(tmp_path: Path) -> None:
+    bridge = PremiereBridge(tmp_path)
+    command = bridge.enqueue_import_xml(str(_xml_file(tmp_path)))
+    with pytest.raises(PremiereBridgeError, match="boolean ok"):
+        bridge.record_result(command["id"], {"ok": "true", "message": "bad"})
+    bridge.record_result(command["id"], {"ok": True, "message": "imported"})
+    with pytest.raises(PremiereBridgeError, match="already been recorded"):
+        bridge.record_result(command["id"], {"ok": False, "message": "duplicate"})
+
+
+def test_bridge_queue_is_bounded(tmp_path: Path) -> None:
+    bridge = PremiereBridge(tmp_path)
+    xml = _xml_file(tmp_path)
+    for _ in range(PremiereBridge.MAX_PENDING_COMMANDS):
+        bridge.enqueue_import_xml(str(xml))
+    with pytest.raises(PremiereBridgeError, match="navbati to'la"):
+        bridge.enqueue_import_xml(str(xml))
+
+
+def test_bridge_bounds_commands_even_after_the_panel_polls_them(tmp_path: Path) -> None:
+    bridge = PremiereBridge(tmp_path)
+    xml = _xml_file(tmp_path)
+    for _ in range(PremiereBridge.MAX_PENDING_COMMANDS):
+        bridge.enqueue_import_xml(str(xml))
+    for _ in range(PremiereBridge.MAX_PENDING_COMMANDS):
+        assert bridge._take_next_command() is not None
+    with pytest.raises(PremiereBridgeError, match="navbati to'la"):
+        bridge.enqueue_import_xml(str(xml))
+
+
+def test_bridge_http_requires_token_and_stays_on_loopback(tmp_path: Path) -> None:
+    bridge = PremiereBridge(tmp_path, token="unit-test-token")
+    host, port = bridge.start(port=0)
+    try:
+        url = f"http://{host}:{port}/health"
+        with pytest.raises(urllib.error.HTTPError) as unauthorized:
+            urllib.request.urlopen(url, timeout=2)
+        assert unauthorized.value.code == 401
+
+        request = urllib.request.Request(url, headers={"Authorization": "Bearer unit-test-token"})
+        with urllib.request.urlopen(request, timeout=2) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+        assert payload["ok"] is True
+        assert payload["protocol_version"] == 2
+    finally:
+        bridge.stop()
+
+
+def test_bridge_http_rejects_foreign_origin(tmp_path: Path) -> None:
+    bridge = PremiereBridge(tmp_path, token="unit-test-token")
+    host, port = bridge.start(port=0)
+    try:
+        request = urllib.request.Request(
+            f"http://{host}:{port}/health",
+            headers={
+                "Authorization": "Bearer unit-test-token",
+                "Origin": "https://attacker.example",
+            },
+        )
+        with pytest.raises(urllib.error.HTTPError) as denied:
+            urllib.request.urlopen(request, timeout=2)
+        assert denied.value.code == 403
+    finally:
+        bridge.stop()
+
+
+def test_bridge_http_preflight_is_cep_null_origin_only(tmp_path: Path) -> None:
+    bridge = PremiereBridge(tmp_path, token="unit-test-token")
+    host, port = bridge.start(port=0)
+    try:
+        request = urllib.request.Request(
+            f"http://{host}:{port}/health",
+            method="OPTIONS",
+            headers={"Origin": "null", "Access-Control-Request-Method": "GET"},
+        )
+        with urllib.request.urlopen(request, timeout=2) as response:
+            assert response.status == 204
+            assert response.read() == b""
+            assert response.headers["Access-Control-Allow-Origin"] == "null"
+    finally:
+        bridge.stop()
+
+
+def test_bridge_http_result_requires_issued_command_and_valid_json(tmp_path: Path) -> None:
+    bridge = PremiereBridge(tmp_path, token="unit-test-token")
+    host, port = bridge.start(port=0)
+    try:
+        url = f"http://{host}:{port}/result/{'b' * 32}"
+        request = urllib.request.Request(
+            url,
+            data=json.dumps({"ok": True, "message": "forged"}).encode("utf-8"),
+            headers={
+                "Authorization": "Bearer unit-test-token",
+                "Content-Type": "application/json",
+            },
+            method="POST",
+        )
+        with pytest.raises(urllib.error.HTTPError) as denied:
+            urllib.request.urlopen(request, timeout=2)
+        assert denied.value.code == 400
+    finally:
+        bridge.stop()
+
+
+def test_bridge_refuses_non_loopback_bind(tmp_path: Path) -> None:
+    bridge = PremiereBridge(tmp_path)
+    with pytest.raises(PremiereBridgeError, match=r"127\.0\.0\.1"):
+        bridge.start(host="0.0.0.0")
+
+
+def test_bridge_recovers_delivered_command_after_panel_reconnect(tmp_path: Path) -> None:
+    bridge = PremiereBridge(tmp_path, token="unit-test-token")
+    host, port = bridge.start(port=0)
+    try:
+        command = bridge.enqueue_import_xml(str(_xml_file(tmp_path)))
+        request = urllib.request.Request(
+            f"http://{host}:{port}/next",
+            headers={"Authorization": "Bearer unit-test-token"},
+        )
+        with urllib.request.urlopen(request, timeout=2) as response:
+            delivered = json.loads(response.read().decode("utf-8"))["command"]
+        assert delivered == command
+
+        pending_request = urllib.request.Request(
+            f"http://{host}:{port}/pending",
+            headers={"Authorization": "Bearer unit-test-token"},
+        )
+        with urllib.request.urlopen(pending_request, timeout=2) as response:
+            pending = json.loads(response.read().decode("utf-8"))["commands"]
+        assert pending == [command]
+
+        bridge.record_result(command["id"], {"ok": True, "message": "imported"})
+        with urllib.request.urlopen(pending_request, timeout=2) as response:
+            recovered = json.loads(response.read().decode("utf-8"))["commands"]
+        assert recovered == []
+    finally:
+        bridge.stop()
+
+
+def test_bridge_pending_endpoint_requires_bearer_token(tmp_path: Path) -> None:
+    bridge = PremiereBridge(tmp_path, token="unit-test-token")
+    host, port = bridge.start(port=0)
+    try:
+        with pytest.raises(urllib.error.HTTPError) as denied:
+            urllib.request.urlopen(f"http://{host}:{port}/pending", timeout=2)
+        assert denied.value.code == 401
+    finally:
+        bridge.stop()

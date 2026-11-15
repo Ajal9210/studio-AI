@@ -1,0 +1,16 @@
+# Pinned FFmpeg build — loyiha ichida, tizimdagi versiyaga bog'lanmaydi.
+version: 9.0.2-essentials_build
+source: https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip
+pinned_at_utc: 2026-11-13
+
+binaries:
+  ffmpeg.exe:
+    size: 105423872
+    sha256: 3256173f3f8bffd7df12227c68adf68025edb1832273a9530688a7bb1ed8edec
+  ffprobe.exe:
+    size: 105221120
+    sha256: f0d36ecbbdd3bcfac3efa078c96c7271c2e68b3810595552ac3b7f17e9a65c52
+
+# Tekshirish (PowerShell):
+#   Get-FileHash tools\ffmpeg\bin\ffmpeg.exe -Algorithm SHA256
+# Agar xesh mos kelmasa — binar almashtirilgan, qayta yuklang.

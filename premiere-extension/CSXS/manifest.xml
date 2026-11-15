@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ExtensionManifest Version="7.0" ExtensionBundleId="com.karimovproduction.aieditor.bridge" ExtensionBundleVersion="1.0.0" ExtensionBundleName="AI Editor Premiere Bridge">
+  <ExtensionList><Extension Id="com.karimovproduction.aieditor.bridge.panel" Version="1.0.0"/></ExtensionList>
+  <ExecutionEnvironment>
+    <HostList><Host Name="PPRO" Version="[23.0,99.9]"/></HostList>
+    <LocaleList><Locale Code="All"/></LocaleList>
+    <RequiredRuntimeList><RequiredRuntime Name="CSXS" Version="10.0"/></RequiredRuntimeList>
+  </ExecutionEnvironment>
+  <DispatchInfoList>
+      <Extension Id="com.karimovproduction.aieditor.bridge.panel">
+        <DispatchInfo Host="PPRO">
+          <Resources><MainPath>./index.html</MainPath><ScriptPath>./host.jsx</ScriptPath></Resources>
+          <Lifecycle><AutoVisible>true</AutoVisible></Lifecycle>
+          <UI>
+            <Type>Panel</Type>
+            <Menu>AI Editor Bridge</Menu>
+            <Geometry><Size><Width>320</Width><Height>260</Height></Size><MinSize><Width>280</Width><Height>220</Height></MinSize></Geometry>
+          </UI>
+        </DispatchInfo>
+      </Extension>
+  </DispatchInfoList>
+</ExtensionManifest>

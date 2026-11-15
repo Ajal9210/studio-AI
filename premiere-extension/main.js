@@ -1,0 +1,166 @@
+(function () {
+  "use strict";
+  var base = "http://127.0.0.1:8765";
+  var token = "";
+  var timer = null;
+  var pending = null;
+  var pendingResult = null;
+  var polling = false;
+  var storageKey = "aiEditorBridgePendingResult";
+  var host = new CSInterface();
+  var status = document.getElementById("status");
+  var pendingBox = document.getElementById("pending");
+  var pendingText = document.getElementById("pendingText");
+  var confirmButton = document.getElementById("confirm");
+
+  function request(path, method, body) {
+    return fetch(base + path, {
+      method: method || "GET",
+      headers: {
+        "Authorization": "Bearer " + token,
+        "Content-Type": "application/json"
+      },
+      body: body ? JSON.stringify(body) : undefined
+    }).then(function (response) {
+      if (!response.ok) throw new Error("Bridge HTTP " + response.status);
+      return response.status === 204 ? {} : response.json();
+    });
+  }
+
+  function show(message) { status.textContent = message; }
+
+  function readStoredResult(commandId) {
+    try {
+      var saved = JSON.parse(window.localStorage.getItem(storageKey) || "null");
+      if (saved && saved.commandId === commandId && saved.result &&
+          typeof saved.result.ok === "boolean" &&
+          typeof saved.result.message === "string") {
+        return saved.result;
+      }
+    } catch (error) {
+      show("Stored result could not be read: " + error.message);
+    }
+    return null;
+  }
+
+  function storeResult(command, result) {
+    try {
+      window.localStorage.setItem(storageKey, JSON.stringify({
+        commandId: command.id,
+        result: result
+      }));
+    } catch (error) {
+      show("Result recovery storage unavailable: " + error.message);
+    }
+  }
+
+  function clearStoredResult() {
+    try { window.localStorage.removeItem(storageKey); } catch (error) {
+      show("Stored result cleanup failed: " + error.message);
+    }
+  }
+
+  function showPending(command) {
+    pending = command;
+    var savedResult = readStoredResult(command.id);
+    pendingResult = savedResult ? { command: command, result: savedResult } : null;
+    pendingText.textContent = "Ready to import:\n" + command.path;
+    pendingBox.hidden = false;
+    confirmButton.disabled = false;
+    confirmButton.textContent = pendingResult ? "Retry result" : "Import XML into active project";
+    show(pendingResult
+      ? "A previous Premiere response is waiting to be recorded. Retry result, do not import again."
+      : "XML import is waiting for your confirmation.");
+  }
+
+  function submitResult(command, result) {
+    pendingResult = { command: command, result: result };
+    storeResult(command, result);
+    request("/result/" + command.id, "POST", result).then(function () {
+      clearStoredResult();
+      pendingResult = null;
+      if (pending && pending.id === command.id) {
+        pending = null;
+        pendingBox.hidden = true;
+      }
+      confirmButton.disabled = false;
+      confirmButton.textContent = "Import XML into active project";
+      show(result.ok ? "Import response recorded. Verify the sequence in Premiere."
+                     : "Import cancelled. The cancellation was recorded.");
+      poll();
+    }).catch(function (error) {
+      confirmButton.disabled = false;
+      confirmButton.textContent = "Retry result";
+      show("Premiere responded, but the bridge did not save the result. Click Retry result. " +
+           "The import command will not be run again. " + error.message);
+    });
+  }
+
+  function poll() {
+    if (!token || pending || polling) return;
+    polling = true;
+    request("/next").then(function (data) {
+      if (data.command && data.command.action === "import_xml" && !pending) {
+        showPending(data.command);
+      }
+    }).catch(function (error) {
+      show("Connection lost: " + error.message);
+      disconnect();
+    }).then(function () {
+      polling = false;
+    });
+  }
+
+  function disconnect() {
+    if (timer) window.clearInterval(timer);
+    timer = null;
+    token = "";
+    pending = null;
+    pendingBox.hidden = true;
+    polling = false;
+    document.getElementById("connect").disabled = false;
+    document.getElementById("disconnect").disabled = true;
+  }
+
+  document.getElementById("connect").addEventListener("click", function () {
+    token = document.getElementById("token").value.trim();
+    if (!token) { show("Enter the local bridge token."); return; }
+    request("/health").then(function (data) {
+      show("Connected: " + data.service);
+      document.getElementById("connect").disabled = true;
+      document.getElementById("disconnect").disabled = false;
+      return request("/pending");
+    }).then(function (data) {
+      if (data.commands && data.commands.length) showPending(data.commands[0]);
+      timer = window.setInterval(poll, 900);
+      if (!pending) poll();
+    }).catch(function (error) {
+      show("Cannot connect: " + error.message);
+      disconnect();
+    });
+  });
+
+  document.getElementById("disconnect").addEventListener("click", disconnect);
+  document.getElementById("reject").addEventListener("click", function () {
+    if (!pending) return;
+    submitResult(pending, { ok: false, message: "User cancelled import." });
+  });
+
+  confirmButton.addEventListener("click", function () {
+    if (!pending) return;
+    if (pendingResult) {
+      submitResult(pendingResult.command, pendingResult.result);
+      return;
+    }
+    confirmButton.disabled = true;
+    var command = pending;
+    var jsx = "importFcpXml(" + JSON.stringify(command.path) + ")";
+    host.evalScript(jsx, function (result) {
+      var ok = typeof result === "string" && result.indexOf("OK:") === 0;
+      submitResult(command, {
+        ok: ok,
+        message: String(result || "No host response.")
+      });
+    });
+  });
+})();
