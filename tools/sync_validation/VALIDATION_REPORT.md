@@ -64,3 +64,15 @@ Synthetic smoke test:
 - 6 standard-library unittest cases: PASS (valid two-camera XML, single-track rejection, duplicate clip ID rejection, sequence boundary rejection, non-file URI rejection, missing media reference rejection).
 - All fixtures are synthetic XML in temporary directories. The validator does not open any referenced media path.
 
+
+## Expanded synthetic scenario matrix (2026-11-15)
+
+Three independently generated cases were checked; each contains only generated mono WAV files and a SHA-256 manifest.
+
+| Case | Duration | Expected drift | Measured drift | Median offset | Min local correlation | Result |
+|---|---:|---:|---:|---:|---:|---|
+| baseline_gain_noise_drift | 24 s | -1500 ppm | -1636 ppm | 0.460 s | 0.957 | PASS |
+| low_gain_high_noise | 24 s | -800 ppm | -758 ppm | 0.340 s | 0.751 | PASS |
+| long_recording_drift | 60 s | -2200 ppm | -2158 ppm | 0.560 s | 0.904 | PASS |
+
+All cases passed the fixture checker tolerances. The low-gain/high-noise case has a lower correlation (0.751), so production confidence thresholds should be conservative and manual-review flags retained. These are independent synthetic fixture checks, not a production Multicam algorithm acceptance test. No real source media was read.
