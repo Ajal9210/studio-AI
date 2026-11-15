@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import "./admin.css";
 import SupportInbox from "./SupportInbox";
+import UsersPanel from "./UsersPanel";
 
 type Owner = { id: string; email: string; display_name: string | null; role: string; email_verified: boolean };
 type Overview = {
@@ -94,14 +95,14 @@ export default function AdminPage() {
     <aside className="admin-sidebar">
       <Link href="/studio" className="admin-brand"><span className="admin-brand-mark">S</span><span>STUDIO <b>AI</b><small>OWNER CONTROL CENTER</small></span></Link>
       <div className="admin-owner-chip"><span className="owner-avatar">{(owner?.display_name || owner?.email || "O").slice(0, 1).toUpperCase()}</span><span><b>{owner?.display_name || "Project Owner"}</b><small>SUPER ADMIN</small></span><i>●</i></div>
-      {groups.map(group => <section className="admin-nav-group" key={group}><div className="admin-nav-caption">{group}</div>{nav.filter(item => item.group === group).map(item => <button key={item.id} className={"admin-nav-item " + (active === item.id ? "active" : "")} onClick={() => setActive(item.id)}><span>{item.icon}</span>{item.label}{item.id !== "overview" && item.id !== "support" && <small>SOON</small>}</button>)}</section>)}
+      {groups.map(group => <section className="admin-nav-group" key={group}><div className="admin-nav-caption">{group}</div>{nav.filter(item => item.group === group).map(item => <button key={item.id} className={"admin-nav-item " + (active === item.id ? "active" : "")} onClick={() => setActive(item.id)}><span>{item.icon}</span>{item.label}{item.id !== "overview" && item.id !== "support" && item.id !== "users" && <small>SOON</small>}</button>)}</section>)}
       <div className="admin-sidebar-bottom"><div className="admin-security-note"><span>⬡</span><div><b>Owner protected</b><small>Server-side access control</small></div></div><button className="admin-logout" onClick={logout}>↗ &nbsp; Sign out</button><Link className="admin-back" href="/studio">← Back to Studio AI</Link></div>
     </aside>
     <section className="admin-main">
       <header className="admin-topbar"><div className="admin-breadcrumb">Studio AI <span>/</span> Admin <span>/</span> <b>{activeLabel}</b></div><div className="admin-top-actions"><span className="admin-live"><i /> API CONNECTED</span><span className="admin-date">{dateLabel(overview?.generated_at ?? "")}</span><button className="admin-theme-toggle" onClick={() => setTheme(theme === "dark" ? "light" : "dark")} aria-label={theme === "dark" ? "Yorug‘ rejimga o‘tish" : "Qorong‘u rejimga o‘tish"} title={theme === "dark" ? "Yorug‘ rejim" : "Qorong‘u rejim"}>{theme === "dark" ? "☼" : "☾"}</button><button onClick={() => void load()} aria-label="Refresh dashboard">↻</button></div></header>
       <div className="admin-content">
         <div className="admin-heading"><div><span className="admin-eyebrow">OWNER CONTROL CENTER / OVERVIEW</span><h1>{activeLabel}</h1><p>Studio AI platformasining boshqaruv va nazorat markazi.</p></div><span className="admin-readonly">LIVE OVERVIEW</span></div>
-        {active === "overview" && overview ? <>
+        {active === "users" ? <UsersPanel /> : active === "overview" && overview ? <>
           <div className="admin-stat-grid">
             <article className="admin-stat"><span>USERS</span><b>{overview.users.total.toLocaleString()}</b><small>{overview.users.active} active · {overview.users.verified} verified</small><i>♙</i></article>
             <article className="admin-stat"><span>CONNECTED DEVICES</span><b>{overview.devices.online.toLocaleString()} <em>/ {overview.devices.total}</em></b><small>{overview.devices.ready} ready · {overview.devices.busy} busy</small><i>▣</i></article>
