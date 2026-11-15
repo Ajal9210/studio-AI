@@ -234,3 +234,62 @@ def test_user_cannot_read_another_users_task(api):
 
     response = client.get(f"/api/v1/tasks/{other_task_id}")
     assert response.status_code == 404
+
+
+def test_busy_or_offline_device_cannot_claim(api):
+    client, factory, user_id, _, device_key, _ = api
+    with factory() as db:
+        device = db.query(Device).filter_by(user_id=user_id, device_key=device_key).one()
+        device.state = "offline"
+        db.commit()
+    create_task(client)
+    response = client.post("/api/v1/tasks/claim", json={"device_id": device_key})
+    assert response.status_code == 200
+    assert response.json()["task"] is None
+
+
+def test_device_returns_ready_after_completion(api):
+    client, factory, user_id, _, device_key, _ = api
+    task_id = create_task(client).json()["id"]
+    claim = client.post("/api/v1/tasks/claim", json={"device_id": device_key})
+    assert claim.json()["task"]["id"] == task_id
+    with factory() as db:
+        device = db.query(Device).filter_by(user_id=user_id, device_key=device_key).one()
+        assert device.state == "busy"
+    done = client.post(
+        f"/api/v1/tasks/{task_id}/complete",
+        json={"device_id": device_key, "result": {"summary": "finished"}},
+    )
+    assert done.status_code == 200
+    with factory() as db:
+        device = db.query(Device).filter_by(user_id=user_id, device_key=device_key).one()
+        assert device.state == "ready"
+
+
+def test_capability_required_for_media_analysis(api):
+    client, factory, user_id, _, device_key, _ = api
+    with factory() as db:
+        device = db.query(Device).filter_by(user_id=user_id, device_key=device_key).one()
+        device.capabilities = []
+        db.commit()
+    create_task(client, task_type="media_analysis")
+    response = client.post("/api/v1/tasks/claim", json={"device_id": device_key})
+    assert response.status_code == 200
+    assert response.json()["task"] is None
+
+
+def test_expired_lease_returns_task_to_queue(api):
+    from datetime import timedelta
+
+    client, factory, user_id, _, device_key, _ = api
+    task_id = create_task(client).json()["id"]
+    claim = client.post("/api/v1/tasks/claim", json={"device_id": device_key})
+    assert claim.json()["task"]["id"] == task_id
+    with factory() as db:
+        task = db.get(CloudTask, task_id)
+        task.lease_expires_at = datetime.now(timezone.utc) - timedelta(seconds=1)
+        db.commit()
+    # The claim call recovers the expired lease and releases the device.
+    next_claim = client.post("/api/v1/tasks/claim", json={"device_id": device_key})
+    assert next_claim.status_code == 200
+    assert next_claim.json()["task"]["id"] == task_id

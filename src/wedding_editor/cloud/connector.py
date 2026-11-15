@@ -23,6 +23,20 @@ class CloudConnectorError(RuntimeError):
     """A safe, user-displayable cloud connection error."""
 
 
+def desktop_capabilities(*, premiere_bridge_active: bool) -> list[str]:
+    """Return only capabilities currently available on this desktop instance."""
+    capabilities = [
+        "media-analysis",
+        "scene-detection",
+        "audio-analysis",
+        "xml-export",
+        "render-planning",
+    ]
+    if premiere_bridge_active:
+        capabilities.append("premiere-bridge")
+    return capabilities
+
+
 @dataclass(frozen=True, slots=True)
 class CloudConfig:
     base_url: str

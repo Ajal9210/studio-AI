@@ -17,7 +17,7 @@ from tkinter import filedialog, messagebox, ttk
 
 from . import gui_media
 from .automation import run_auto_pipeline
-from .cloud.connector import CloudConfig, CloudConnector, CloudConnectorError
+from .cloud.connector import CloudConfig, CloudConnector, CloudConnectorError, desktop_capabilities
 from .cloud.session import CloudSessionStore, TokenStoreError
 from .core.config import AppConfig, load_config
 from .core.creative_profiles import (
@@ -521,6 +521,34 @@ class WeddingEditorWindow:
             ).start()
         self.root.after(240_000, self._cloud_heartbeat_tick)
 
+    def _sync_cloud_device_capabilities(self) -> None:
+        """Publish the currently running local Bridge capability, never a guess."""
+        try:
+            settings = self.cloud_session_store.load_settings()
+            token = self.cloud_session_store.load_token()
+        except TokenStoreError:
+            return
+        base_url = str(settings.get("base_url", "")).strip()
+        device_id = str(settings.get("device_id", "")).strip()
+        if not (token and base_url and device_id):
+            return
+        capabilities = desktop_capabilities(
+            premiere_bridge_active=self.premiere_bridge is not None
+        )
+        state = "busy" if self.rendering or self.auto_running else "ready"
+
+        def sync() -> None:
+            try:
+                connector = CloudConnector(CloudConfig(base_url, token))
+                connector.register_device(device_id, capabilities)
+                connector.heartbeat(device_id, state)
+            except (CloudConnectorError, OSError, ValueError):
+                return
+
+        threading.Thread(
+            target=sync, name="studio-cloud-capability-sync", daemon=True
+        ).start()
+
     def open_cloud_dialog(self) -> None:
         """Open a local account dialog; passwords are used once and never stored."""
         dialog = tk.Toplevel(self.root)
@@ -628,14 +656,9 @@ class WeddingEditorWindow:
                     device_id = self.cloud_session_store.load_or_create_device_id()
                     connector.register_device(
                         device_id,
-                        [
-                            "media-analysis",
-                            "scene-detection",
-                            "audio-analysis",
-                            "premiere-bridge",
-                            "xml-export",
-                            "render-planning",
-                        ],
+                        desktop_capabilities(
+                            premiere_bridge_active=self.premiere_bridge is not None
+                        ),
                     )
                     connector.heartbeat(device_id, "ready")
                     self.cloud_session_store.save_settings(
@@ -1110,6 +1133,7 @@ class WeddingEditorWindow:
             self.preview_status.configure(text=f"Bridge ishga tushmadi: {exc}")
             return
         self.premiere_bridge = bridge
+        self._sync_cloud_device_capabilities()
         self.preview_status.configure(
             text=f"Bridge ishlayapti: http://{host}:{port}\nToken: {bridge.token}\n"
             "Premiere panelida tokenni kiriting."

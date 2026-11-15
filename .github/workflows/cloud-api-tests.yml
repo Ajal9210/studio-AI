@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/site-workspace-entry-flow
+      - feature/device-worker-lease-recovery
   pull_request:
     branches:
       - main
