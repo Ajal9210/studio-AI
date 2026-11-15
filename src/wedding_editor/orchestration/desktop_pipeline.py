@@ -42,7 +42,9 @@ def _read_media_index(
     try:
         index_file = index_path.resolve(strict=True)
     except OSError as exc:
-        raise MediaError("Media index does not exist or cannot be resolved.", hint=str(exc)) from exc
+        raise MediaError(
+            "Media index does not exist or cannot be resolved.", hint=str(exc)
+        ) from exc
     if policy.role_of(index_file) not in {PathRole.SOURCE, PathRole.OUTPUT}:
         raise MediaError("Media index must be inside an approved SOURCE or OUTPUT root.")
 
@@ -96,7 +98,9 @@ def _read_media_index(
             or not source_path.is_relative_to(source_root)
             or policy.role_of(source_path) is not PathRole.SOURCE
         ):
-            raise MediaError(f"Indexed source media escapes the approved SOURCE root: {raw_relative}")
+            raise MediaError(
+                f"Indexed source media escapes the approved SOURCE root: {raw_relative}"
+            )
         key = str(source_path).casefold()
         if key in seen_paths:
             raise MediaError(f"Duplicate media path in index: {raw_relative}")
