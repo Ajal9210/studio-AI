@@ -173,3 +173,17 @@ Bridge receipt schema studio-ai-bridge-receipt/1 qo'shildi. Asosiy kompyuterning
 - Alohida to'liq suite urinishida 960 test o'tdi, bitta Tk GUI testi esa muhitdagi tk.tcl/icons.tcl yo'qligi sabab setup bosqichida xato berdi. Tcl/Tk o'rnatilmadi va muhit sozlamalari o'zgartirilmadi.
 
 Haqiqiy Premiere/CEP paneli ishga tushirilmadi. Testlar faqat vaqtinchalik sintetik SOURCE/OUTPUT papkalaridan foydalandi. Tasdiqlash endpointi faqat test HTTP serverida sintetik receipt bilan chaqirildi; foydalanuvchi loyihasiga import qilinmadi.
+
+
+## 13. Studio AI GUI/CLI Bridge ulanishi
+
+GUI va CLI eski, receipt'siz XML queue yo'lidan chiqarildi. GUI Bridge'ni faqat bitta aniq SOURCE root bilan ishga tushiradi; SOURCE rootlar bir nechta bo'lsa, noaniq root tanlamaydi. "Send to Premiere" endi OUTPUT ichidan handoff.json tanlatadi, paketni preflight qiladi, kamera soni va XML hashini ko'rsatadi, keyin import navbatiga qo'shish uchun aniq yes/no tasdiq so'raydi. Premiere CEP paneli navbatdagi XML importni yana yakuniy tasdiqlatadi.
+
+CLI studio-ai bridge uchun --source-root parametri qo'shildi. Agar config'da aynan bitta SOURCE root bo'lsa, u avtomatik olinadi; bir nechta bo'lsa, --source-root aniq ko'rsatilishi shart. Tanlangan ildiz config'dagi himoyalangan SOURCE ichida bo'lishi tekshiriladi.
+
+- GUI Bridge flow testlari: 4 PASS.
+- CLI Bridge regressiya va qo'shimcha GUI/Bridge testlari: 38 PASS.
+- To'liq unit suite, Tk GUI oynasi test faylisiz: **917 PASS**.
+- Ruff: PASS; Mypy (gui.py, cli.py, premiere_bridge.py): PASS.
+- CLI bridge --help: PASS.
+- Abdulloh mustaqil validatorlari: **26 PASS**.

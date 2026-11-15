@@ -912,8 +912,16 @@ class WeddingEditorWindow:
         if self.premiere_bridge is not None:
             self.preview_status.configure(text="Premiere Bridge allaqachon ishlayapti.")
             return
+        if len(self.policy.sources) != 1:
+            self.preview_status.configure(
+                text=(
+                    "Premiere Bridge uchun bitta aniq SOURCE root kerak. "
+                    "Config'da aynan bitta source_roots papkasini belgilang."
+                )
+            )
+            return
         try:
-            bridge = PremiereBridge(self.policy.output_root)
+            bridge = PremiereBridge(self.policy.output_root, source_root=self.policy.sources[0])
             host, port = bridge.start()
         except (OSError, ValueError) as exc:
             self.preview_status.configure(text=f"Bridge ishga tushmadi: {exc}")
@@ -929,17 +937,48 @@ class WeddingEditorWindow:
         if self.premiere_bridge is None:
             self.preview_status.configure(text="Avval Premiere Bridge'ni yoqing.")
             return
-        if self.auto_xml_path is None or not self.auto_xml_path.is_file():
-            self.preview_status.configure(text="Premiere XML topilmadi. Avval AI montaj yarating.")
+        manifest_path = filedialog.askopenfilename(
+            title="Studio AI handoff.json faylini tanlang",
+            initialdir=str(self.policy.output_root),
+            filetypes=[
+                ("Studio AI handoff manifest", "handoff.json"),
+                ("JSON fayllar", "*.json"),
+            ],
+        )
+        if not manifest_path:
             return
         try:
-            command = self.premiere_bridge.enqueue_import_xml(str(self.auto_xml_path))
+            receipt = self.premiere_bridge.preflight_package(manifest_path)
         except (OSError, ValueError) as exc:
-            self.preview_status.configure(text=f"XML uzatilmadi: {exc}")
+            self.preview_status.configure(text=f"Handoff preflight rad etildi: {exc}")
+            return
+
+        review = (
+            "Paket tekshiruvdan o'tdi.\n"
+            f"Kameralar: {receipt['media_count']}\n"
+            f"XML SHA-256: {receipt['xml_sha256']}\n"
+            f"Receipt: {receipt['receipt_id']}\n\n"
+            "Import buyrug'ini Premiere paneli navbatiga qo'shasizmi? "
+            "Panelda XML import uchun yakuniy tasdiq ham so'raladi."
+        )
+        if not messagebox.askyesno("Premiere Bridge: paket tekshirildi", review):
+            self.preview_status.configure(
+                text="Preflight PASS. Import navbatga qo'shilmadi; SOURCE va loyiha o'zgarmadi."
+            )
+            return
+        try:
+            command = self.premiere_bridge.confirm_package_import(
+                receipt["receipt_id"], confirmed=True
+            )
+        except (OSError, ValueError) as exc:
+            self.preview_status.configure(text=f"Import navbatga qo'shilmadi: {exc}")
             return
         self.preview_status.configure(
-            text=f"XML Premiere paneliga yuborildi.\nBuyruq: {command['id']}\n"
-            "Import faqat Premiere panelidagi tasdiq tugmasi bosilganda bajariladi."
+            text=(
+                f"Preflight PASS. Import buyrug'i navbatga qo'shildi.\n"
+                f"Buyruq: {command['id']}\n"
+                "Premiere panelida XML importni yakuniy tasdiqlang."
+            )
         )
 
     def render_preview(self) -> None:

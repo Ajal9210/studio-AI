@@ -563,11 +563,24 @@ def auto_edit(
 def premiere_bridge(
     config: _ConfigOption = None,
     port: Annotated[int, typer.Option("--port", min=1024, max=65535)] = 8765,
+    source_root: Annotated[
+        Path | None,
+        typer.Option("--source-root", help="Multicam handoff uchun SOURCE ildizi."),
+    ] = None,
 ) -> None:
     """Premiere CEP panel uchun faqat localhost'da Bridge serverni ishga tushiradi."""
     cfg = _load_config_or_exit(config)
     policy = _build_policy_or_exit(cfg)
-    bridge = PremiereBridge(policy.output_root)
+    if source_root is None:
+        if len(policy.sources) != 1:
+            raise typer.BadParameter("SOURCE root aniq ko'rsatilishi kerak: --source-root PATH")
+        source_root = policy.sources[0]
+    source_root = source_root.resolve()
+    if policy.role_of(source_root) is not PathRole.SOURCE or not source_root.is_dir():
+        raise typer.BadParameter(
+            "--source-root config'dagi ruxsat etilgan SOURCE ichida bo'lishi kerak"
+        )
+    bridge = PremiereBridge(policy.output_root, source_root=source_root)
     try:
         host, actual_port = bridge.start(port=port)
     except OSError as exc:
@@ -576,7 +589,10 @@ def premiere_bridge(
     console.print("[green]AI Editor Premiere Bridge ishlayapti.[/green]")
     console.print(f"Manzil: http://{host}:{actual_port}")
     console.print(f"Token: [bold]{bridge.token}[/bold]")
-    console.print("Premiere panelida tokenni kiriting. XML import alohida tasdiq talab qiladi.")
+    console.print("Premiere panelida tokenni kiriting.")
+    console.print(
+        "Studio AI oynasida handoff.json tanlang; preflight va ikki bosqichli tasdiq ishlaydi."
+    )
     console.print("To'xtatish uchun Ctrl+C bosing.")
     try:
         while True:
