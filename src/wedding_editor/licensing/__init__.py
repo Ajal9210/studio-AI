@@ -9,7 +9,6 @@ from .models import LicenseClaims, LicenseDecision, LicensePlan, LicenseState
 from .verifier import LicenseVerificationError, LicenseVerifier
 
 __all__ = [
-    "activate_bridge_from_signed_token",
     "BridgeLicenseActivation",
     "BridgeLicenseActivationError",
     "LicenseClaims",
@@ -18,4 +17,5 @@ __all__ = [
     "LicenseState",
     "LicenseVerificationError",
     "LicenseVerifier",
+    "activate_bridge_from_signed_token",
 ]
