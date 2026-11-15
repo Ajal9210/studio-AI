@@ -10,18 +10,18 @@ from app.api.auth import SESSION_COOKIE, _current_session
 from app.core.database import get_db
 from app.models import AdminAuditEvent, CloudTask, Device, Subscription, User
 
-router = APIRouter(prefix="/admin", tags=["staff administration"])
+router = APIRouter(prefix="/admin", tags=["owner administration"])
 
 
-def require_staff(
+def require_owner(
     authorization: str | None = Header(default=None),
     session_cookie: str | None = Cookie(default=None, alias=SESSION_COOKIE),
     db: Session = Depends(get_db),
 ) -> User:
-    """Require an active, email-verified staff or admin account."""
+    """Require the trusted owner account with an active, email-verified session."""
     _, user = _current_session(authorization, session_cookie, db)
-    if user.role not in {"staff", "admin"}:
-        raise HTTPException(status_code=403, detail="Staff access is required.")
+    if user.role != "admin":
+        raise HTTPException(status_code=403, detail="Owner access is required.")
     if user.email_verified_at is None:
         raise HTTPException(status_code=403, detail="Staff email verification is required.")
     return user
@@ -53,7 +53,7 @@ def _record_access(
 
 @router.get("/overview")
 def overview(
-    actor: User = Depends(require_staff),
+    actor: User = Depends(require_owner),
     db: Session = Depends(get_db),
 ):
     now = datetime.now(timezone.utc)
@@ -96,7 +96,7 @@ def list_users(
     search: str | None = Query(default=None, max_length=120),
     limit: int = Query(default=50, ge=1, le=100),
     offset: int = Query(default=0, ge=0, le=10000),
-    actor: User = Depends(require_staff),
+    actor: User = Depends(require_owner),
     db: Session = Depends(get_db),
 ):
     statement = select(User)
@@ -136,7 +136,7 @@ def list_users(
 def list_devices(
     limit: int = Query(default=50, ge=1, le=100),
     offset: int = Query(default=0, ge=0, le=10000),
-    actor: User = Depends(require_staff),
+    actor: User = Depends(require_owner),
     db: Session = Depends(get_db),
 ):
     total = _count(db, Device)
@@ -169,7 +169,7 @@ def list_tasks(
     status: str | None = Query(default=None, max_length=24),
     limit: int = Query(default=50, ge=1, le=100),
     offset: int = Query(default=0, ge=0, le=10000),
-    actor: User = Depends(require_staff),
+    actor: User = Depends(require_owner),
     db: Session = Depends(get_db),
 ):
     statement = select(CloudTask)
@@ -205,7 +205,7 @@ def list_tasks(
 def list_subscriptions(
     limit: int = Query(default=50, ge=1, le=100),
     offset: int = Query(default=0, ge=0, le=10000),
-    actor: User = Depends(require_staff),
+    actor: User = Depends(require_owner),
     db: Session = Depends(get_db),
 ):
     total = _count(db, Subscription)
@@ -235,7 +235,7 @@ def list_subscriptions(
 def list_audit_events(
     limit: int = Query(default=50, ge=1, le=100),
     offset: int = Query(default=0, ge=0, le=10000),
-    actor: User = Depends(require_staff),
+    actor: User = Depends(require_owner),
     db: Session = Depends(get_db),
 ):
     total = _count(db, AdminAuditEvent)
