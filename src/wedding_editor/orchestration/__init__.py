@@ -6,6 +6,11 @@ independent and are wrapped by adapters in later implementation steps.
 
 from __future__ import annotations
 
+from .desktop_pipeline import (
+    DesktopPipelinePlan,
+    build_desktop_pipeline_plan,
+    run_desktop_pipeline_job,
+)
 from .contracts import (
     JobCheckpoint,
     JobRequest,
@@ -18,6 +23,7 @@ from .runner import JobContext, OrchestrationError, ProgressEvent, run_registere
 from .state_machine import InvalidJobTransitionError, allowed_transitions, can_transition
 
 __all__ = [
+    "DesktopPipelinePlan",
     "InvalidJobTransitionError",
     "JobCheckpoint",
     "JobContext",
@@ -29,6 +35,9 @@ __all__ = [
     "StageResult",
     "StageStatus",
     "allowed_transitions",
+    "build_desktop_pipeline_plan",
     "can_transition",
+    "run_desktop_pipeline_job",
     "run_registered_job",
 ]
+
