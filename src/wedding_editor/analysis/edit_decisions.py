@@ -33,7 +33,6 @@ class EditDecisionResult:
     profile_id: str
 
 
-
 def _selection_reason(
     shot_id: str,
     score: float,
