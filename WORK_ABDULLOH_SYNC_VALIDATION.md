@@ -3,29 +3,30 @@
 Branch: `work/abdulloh-sync-validation`
 
 ## Assignment
-Create deterministic, synthetic-only test material and independently validate the existing Multicam Sync algorithm against:
-- a known positive offset;
-- reduced gain and additive noise;
+Generate deterministic synthetic WAVs and independently validate fixture ground truth:
+- positive starting offset;
+- candidate gain reduction and additive noise;
 - controlled clock drift;
-- source-waveform immutability and repeatability.
+- stable SHA-256 and source immutability.
 
-## Current environment constraint
-This PC has Python 3.12 but does not have NumPy or pytest installed. Do not install packages or alter system configuration. Use Python standard library only to generate fixtures. Main PC will run the algorithm-level pytest suite when the fixtures are reviewed.
+## Environment
+Python 3.12 is available, but NumPy and pytest are absent. No packages are installed. The independent fixture checker uses Python standard library only. It checks fixture ground truth, not the production NumPy synchronization algorithm. Main PC runs production-algorithm tests.
 
-## Fixture generator
-Run:
+## Run
+Use a fresh temporary output folder. The generator refuses to overwrite an existing path:
 ```powershell
-python tools/sync_validation/generate_fixtures.py
+python tools\sync_validation\generate_fixtures.py "$env:TEMP\studio-ai-sync-validation-run2"
+python tools\sync_validation\validate_fixtures.py "$env:TEMP\studio-ai-sync-validation-run2"
 ```
-The generator refuses to overwrite an existing output directory. It creates only synthetic WAV files and a SHA-256 manifest under the requested output path. Do not point it at any camera-card, footage, project, or source-media directory.
 
 ## Deliverables
-1. Synthetic fixture generator and manifest.
-2. A short validation note recording expected offset/drift, hashes, Python version, and any observed limitations.
-3. A bug report with reproducible synthetic parameters if algorithm accuracy falls outside the agreed tolerance.
+- Synthetic WAV pair and SHA-256 manifest.
+- Independent envelope-correlation offset/drift check.
+- Reproducible validation note and any algorithm bug report.
 
 ## Boundaries
-- Do not edit `src/wedding_editor/analysis/multicam_sync.py`, `sync_runner.py`, or Premiere Bridge files.
+- Do not edit production Multicam Sync or Premiere Bridge code.
 - Do not render video or open Premiere/Media Encoder.
-- Do not touch original media or user project files.
-- Commit only this branch and push only after review. Never force-push.
+- Do not read, copy, move, rename, delete, or modify original media.
+- Do not install packages or alter system configuration.
+- Commit only this branch. Never force-push.

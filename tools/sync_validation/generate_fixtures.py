@@ -17,7 +17,10 @@ from pathlib import Path
 SAMPLE_RATE = 16_000
 DURATION_SECONDS = 24
 OFFSET_SECONDS = 0.48
-DRIFT_PPM = 120.0
+# The candidate clock runs 1500 ppm faster, so measured candidate offset
+# decreases by approximately 1500 microseconds per second of reference time.
+CANDIDATE_CLOCK_DRIFT_PPM = 1_500.0
+EXPECTED_RELATIVE_DRIFT_PPM = -CANDIDATE_CLOCK_DRIFT_PPM
 
 
 def reference_sample(index: int) -> float:
@@ -56,7 +59,7 @@ def main() -> int:
     reference = [reference_sample(i) for i in range(count)]
     delay = round(OFFSET_SECONDS * SAMPLE_RATE)
     candidate: list[float] = [0.0] * delay
-    rate_scale = 1.0 + DRIFT_PPM / 1_000_000.0
+    rate_scale = 1.0 + CANDIDATE_CLOCK_DRIFT_PPM / 1_000_000.0
     for i in range(count - delay):
         source_index = min(count - 1, max(0, round(i * rate_scale)))
         candidate.append(0.42 * reference[source_index] + rng.uniform(-0.012, 0.012))
@@ -67,7 +70,8 @@ def main() -> int:
         "sample_rate": SAMPLE_RATE,
         "duration_seconds": DURATION_SECONDS,
         "expected_candidate_offset_seconds": OFFSET_SECONDS,
-        "expected_candidate_drift_ppm": DRIFT_PPM,
+        "expected_candidate_drift_ppm": EXPECTED_RELATIVE_DRIFT_PPM,
+        "candidate_clock_drift_ppm": CANDIDATE_CLOCK_DRIFT_PPM,
         "candidate_gain": 0.42,
         "candidate_noise_amplitude": 0.012,
         "source_policy": "synthetic_only",
@@ -78,7 +82,7 @@ def main() -> int:
     }
     (output / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
     print(f"Created synthetic fixtures only: {output}")
-    print(f"Expected offset: {OFFSET_SECONDS}s; expected drift: {DRIFT_PPM}ppm")
+    print(f"Expected initial offset: {OFFSET_SECONDS}s; relative drift: {EXPECTED_RELATIVE_DRIFT_PPM}ppm")
     print("No source media was read or changed.")
     return 0
 
