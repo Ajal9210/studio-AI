@@ -5,8 +5,8 @@ import hashlib
 import unittest
 from pathlib import PureWindowsPath
 
-from wedding_editor.premiere_qc_compare import compare_snapshot_to_handoff_xml
 from tools.sync_validation.validate_post_import_qc import validate_qc_receipt
+from wedding_editor.premiere_qc_compare import compare_snapshot_to_handoff_xml
 
 
 class SnapshotComparisonTests(unittest.TestCase):
