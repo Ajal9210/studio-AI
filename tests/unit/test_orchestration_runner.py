@@ -8,7 +8,6 @@ from typing import Any
 
 import pytest
 
-from wedding_editor.core.errors import SourceIntegrityError
 from wedding_editor.core.policy import build_policy
 from wedding_editor.orchestration.contracts import (
     JobRequest,
