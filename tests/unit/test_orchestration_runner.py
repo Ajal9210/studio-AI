@@ -120,6 +120,7 @@ def _run(
         policy=policy,
         source_paths=(media,),
         cancellation_requested=cancellation_requested,
+        approval_granted=lambda _checkpoint: True,
     )
 
 
@@ -137,6 +138,7 @@ def test_synthetic_job_runs_all_stages_and_persists_checkpoint(tmp_path: Path) -
         policy=policy,
         source_paths=(media,),
         on_progress=progress.append,
+        approval_granted=lambda _checkpoint: True,
     )
 
     workspace = policy.output_root / "jobs" / str(request.job_id)
@@ -161,6 +163,7 @@ def test_optional_module_failure_is_downgraded_to_warning(tmp_path: Path) -> Non
         stage_states=states,
         policy=policy,
         source_paths=(media,),
+        approval_granted=lambda _checkpoint: True,
     )
 
     failed = next(result for result in checkpoint.stage_results if result.module_id == "analyze")
@@ -237,3 +240,21 @@ def test_unknown_profile_is_rejected_before_workspace_creation(tmp_path: Path) -
             source_paths=(media,),
         )
     assert list(policy.output_root.iterdir()) == []
+
+
+def test_review_gate_waits_for_explicit_approval(tmp_path: Path) -> None:
+    request, policy, media = _environment(tmp_path)
+    registry, requested, states = _plan()
+
+    checkpoint = run_registered_job(
+        request,
+        registry=registry,
+        requested_module_ids=requested,
+        stage_states=states,
+        policy=policy,
+        source_paths=(media,),
+    )
+
+    assert checkpoint.job_state is JobState.WAITING_FOR_USER
+    assert checkpoint.completed_stage_ids[-1] == "review"
+    assert "package" not in checkpoint.completed_stage_ids
