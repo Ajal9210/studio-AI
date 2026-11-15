@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 from uuid import uuid4
 
 from fastapi import APIRouter, Cookie, Depends, Header, HTTPException, Query
-from pydantic import BaseModel, Field, ConfigDict
+from pydantic import BaseModel, Field, ConfigDict, field_validator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -32,10 +32,26 @@ class ConversationCreate(BaseModel):
     subject: str = Field(min_length=3, max_length=120)
     message: str = Field(min_length=1, max_length=4000)
 
+    @field_validator("subject", "message")
+    @classmethod
+    def strip_and_reject_blank(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Maydon bo‘sh bo‘lmasligi kerak.")
+        return cleaned
+
 
 class MessageCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     body: str = Field(min_length=1, max_length=4000)
+
+    @field_validator("body")
+    @classmethod
+    def strip_and_reject_blank(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Xabar bo‘sh bo‘lmasligi kerak.")
+        return cleaned
 
 
 class StatusUpdate(BaseModel):
