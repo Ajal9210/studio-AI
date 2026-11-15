@@ -108,3 +108,12 @@ Added independent validator regressions for non-local XML source URIs and duplic
 - Python compile: PASS.
 - `git diff --check`: PASS.
 - No Premiere process, source media contents, or user projects accessed.
+
+
+## Bridge receipt contract validator (2026-11-15)
+
+Added an independent standard-library receipt validator for the Bridge review and explicit-import states. It checks receipt schema, UUID-like receipt/command IDs, SHA-256 fields, media count, state flags, command-to-receipt binding, and the explicit user-confirmation marker. It rejects a pending receipt that claims import authority or includes a command.
+
+- Combined helper validator suite: 26 tests PASS.
+- Python compile: PASS; git diff --check: PASS.
+- The checker is independent of Premiere and never opens camera media.
