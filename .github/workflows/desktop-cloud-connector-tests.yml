@@ -5,10 +5,12 @@ on:
     branches:
       - feature/device-worker-lease-recovery
       - work/phase-1-integration-candidate
+      - work/phase-2-staff-security
   pull_request:
     branches:
       - feature/site-workspace-entry-flow
       - main
+      - work/phase-1-integration-candidate
   workflow_dispatch:
 
 permissions:

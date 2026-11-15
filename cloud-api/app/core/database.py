@@ -44,6 +44,13 @@ def initialize_development_schema():
             user_columns = {column["name"] for column in inspector.get_columns("users")}
             task_columns = {column["name"] for column in inspector.get_columns("cloud_tasks")}
             with engine.begin() as connection:
+                if "role" not in user_columns:
+                    connection.execute(
+                        text("ALTER TABLE users ADD COLUMN role VARCHAR(24) NOT NULL DEFAULT 'user'")
+                    )
+                    connection.execute(
+                        text("CREATE INDEX IF NOT EXISTS ix_users_role ON users (role)")
+                    )
                 if "google_subject" not in user_columns:
                     connection.execute(
                         text("ALTER TABLE users ADD COLUMN google_subject VARCHAR(255)")
