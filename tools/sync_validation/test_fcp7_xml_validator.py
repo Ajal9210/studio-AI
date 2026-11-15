@@ -1,4 +1,4 @@
-"""Negative and positive regression tests for the independent FCP7 checker."""
+"""Synthetic positive and negative regression tests for the independent FCP7 checker."""
 from __future__ import annotations
 
 import tempfile
@@ -17,7 +17,9 @@ VALID = """<?xml version="1.0"?>
 <track><clipitem id="b"><duration>88</duration><start>12</start><end>100</end>
 <in>0</in><out>88</out><file id="fb"><pathurl>file:///C:/Temp/fake_b.mp4</pathurl></file>
 </clipitem></track>
-</video></media></sequence></xmeml>"""
+</video><audio><track><clipitem id="aud"><duration>100</duration><start>0</start><end>100</end>
+<in>0</in><out>100</out><file id="fa"><pathurl>file:///C:/Temp/fake_a.mp4</pathurl></file>
+</clipitem></track></audio></media></sequence></xmeml>"""
 
 
 class Fcp7ValidatorTests(unittest.TestCase):
@@ -27,29 +29,23 @@ class Fcp7ValidatorTests(unittest.TestCase):
             path.write_text(xml, encoding="utf-8")
             return validate(path)
 
-    def test_valid_two_camera_sequence_passes(self) -> None:
+    def test_valid_video_and_audio_tracks_pass(self) -> None:
         result = self.check_xml(VALID)
         self.assertEqual(result["video_tracks"], 2)
+        self.assertEqual(result["audio_tracks"], 1)
         self.assertEqual(result["video_clipitems"], 2)
+        self.assertEqual(result["audio_clipitems"], 1)
         self.assertEqual(result["unique_media_files"], 2)
 
-    def test_single_track_is_rejected(self) -> None:
-        xml = VALID.replace(
-            '<track><clipitem id="b"><duration>88</duration><start>12</start><end>100</end>',
-            '<track><clipitem id="b"><duration>88</duration><start>12</start><end>100</end>',
-        )
-        xml = xml.replace("</track>\n<track>", "</track><track>").replace(
-            '<track><clipitem id="b"', '<track><clipitem id="b"'
-        )
-        start = xml.index('<track><clipitem id="b"')
-        end = xml.index("</track>", start) + len("</track>")
-        xml = xml[:start] + xml[end:]
+    def test_single_video_track_is_rejected(self) -> None:
+        start = VALID.index('<track><clipitem id="b"')
+        end = VALID.index("</track>", start) + len("</track>")
         with self.assertRaisesRegex(ValueError, "at least two video tracks"):
-            self.check_xml(xml)
+            self.check_xml(VALID[:start] + VALID[end:])
 
-    def test_duplicate_clip_ids_are_rejected(self) -> None:
-        xml = VALID.replace('id="b"><duration>', 'id="a"><duration>')
-        with self.assertRaisesRegex(ValueError, "unique"):
+    def test_duplicate_clip_ids_across_media_types_are_rejected(self) -> None:
+        xml = VALID.replace('id="aud"><duration>', 'id="a"><duration>')
+        with self.assertRaisesRegex(ValueError, "globally unique"):
             self.check_xml(xml)
 
     def test_clip_past_sequence_end_is_rejected(self) -> None:
@@ -58,15 +54,29 @@ class Fcp7ValidatorTests(unittest.TestCase):
             self.check_xml(xml)
 
     def test_non_file_uri_is_rejected(self) -> None:
-        xml = VALID.replace("file:///C:/Temp/fake_a.mp4", "relative/fake_a.mp4")
-        with self.assertRaisesRegex(ValueError, "absolute file URI"):
+        xml = VALID.replace("file:///C:/Temp/fake_a.mp4", "relative/fake_a.mp4", 1)
+        with self.assertRaisesRegex(ValueError, "absolute local file URI"):
             self.check_xml(xml)
 
     def test_missing_file_reference_is_rejected(self) -> None:
-        xml = VALID.replace(
-            '<file id="fb"><pathurl>file:///C:/Temp/fake_b.mp4</pathurl></file>', ""
-        )
+        xml = VALID.replace('<file id="fb"><pathurl>file:///C:/Temp/fake_b.mp4</pathurl></file>', "")
         with self.assertRaisesRegex(ValueError, "missing media file reference"):
+            self.check_xml(xml)
+
+    def test_record_and_source_durations_must_match(self) -> None:
+        xml = VALID.replace("<out>88</out>", "<out>87</out>", 1)
+        with self.assertRaisesRegex(ValueError, "durations differ"):
+            self.check_xml(xml)
+
+    def test_same_file_id_cannot_point_to_different_paths(self) -> None:
+        xml = VALID.replace('id="fb"><pathurl>file:///C:/Temp/fake_b.mp4',
+                            'id="fa"><pathurl>file:///C:/Temp/fake_b.mp4')
+        with self.assertRaisesRegex(ValueError, "conflicting file URI"):
+            self.check_xml(xml)
+
+    def test_same_uri_cannot_have_multiple_file_ids(self) -> None:
+        xml = VALID.replace("file:///C:/Temp/fake_b.mp4", "file:///C:/Temp/fake_a.mp4")
+        with self.assertRaisesRegex(ValueError, "conflicting file IDs"):
             self.check_xml(xml)
 
 

@@ -76,3 +76,13 @@ Three independently generated cases were checked; each contains only generated m
 | long_recording_drift | 60 s | -2200 ppm | -2158 ppm | 0.560 s | 0.904 | PASS |
 
 All cases passed the fixture checker tolerances. The low-gain/high-noise case has a lower correlation (0.751), so production confidence thresholds should be conservative and manual-review flags retained. These are independent synthetic fixture checks, not a production Multicam algorithm acceptance test. No real source media was read.
+
+## Bridge hand-off hardening (2026-11-15)
+
+Extended the independent FCP7 checker to validate both video and audio tracks, globally unique clip IDs, record/source duration equality, absolute local file URIs, and stable one-to-one file-ID/URI identity. It still never opens referenced media.
+
+- FCP7 validator: 9 synthetic unittest cases PASS.
+- Handoff manifest validator: 6 synthetic unittest cases PASS.
+- Combined: 15 tests PASS on Python 3.12 standard library only.
+- Manifest checks include schema/status, OUTPUT-root containment, safe relative paths, XML SHA-256, Sync Map SHA-256 syntax, unique media IDs/paths, media size/hash syntax, read-only source policy, and explicit user confirmation before import.
+- All fixtures use temporary synthetic XML/JSON only. No packages installed and no source media or Premiere project accessed.
