@@ -45,3 +45,17 @@ Measured median offsets: 0.460 s, 0.340 s, and 0.560 s. Drift-adjusted expectati
 All three independent fixture checks passed; SHA-256 passed for both synthetic WAVs in every case. These checks validate fixture ground truth and the standalone checker only. They are **not** a pass of Studio AI's production synchronization algorithm.
 
 Fixture directory: `C:\Temp\studio-ai-sync-matrix-20261115-a`. Synthetic outputs only. No camera footage, source audio, Premiere project, or production output was accessed or modified. No Python packages were installed.
+
+## Independent FCP7 XML structure checker
+
+Added `validate_fcp7_xml.py`, a Python-standard-library-only, read-only structural checker. It validates XMEML v5 root, sequence duration/timebase, at least two video tracks, clipitem IDs and frame ranges, file references, and stable file-ID-to-URI mapping. It deliberately does not open referenced media paths.
+
+Synthetic smoke test:
+- Input: `C:\\Temp\\studio-ai-fcp7-smoke.xml` (two tracks, two fake file URIs)
+- XML structure: PASS
+- Video tracks: 2
+- Clipitems: 2
+- Unique media references: 2
+- Sequence duration: 100 frames
+- Script compilation: PASS
+- Source media accessed: none
