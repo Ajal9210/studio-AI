@@ -223,3 +223,17 @@ AI job result delivery, production deployment, production database migrations,
 rate limiting, and live two-computer account verification. The task API currently
 stores task metadata only. Premiere import remains behind the existing user
 confirmation step.
+
+## Task dispatch protocol (phase 2)
+
+The Cloud API now supports an authenticated, device-scoped task lifecycle:
+
+1. A registered device claims the oldest queued task assigned to that device. Claim is an atomic status transition from queued to running.
+2. The device posts a JSON-only result to the completion endpoint, or a bounded error to the failure endpoint.
+3. A cancellation received while running becomes cancel_requested; the device's next completion/failure acknowledgement closes it as cancelled.
+4. Results are limited to 64 KB and reject local paths, media bytes, filenames, and known file-path fields. The desktop connector performs the same checks before sending.
+5. A device cannot claim or complete another device's task, and account ownership is enforced by the bearer session.
+
+This is the dispatch protocol, not an AI execution engine. No task handler or model provider is configured in this repository yet. Media-analysis tasks must not be claimed by an unattended worker until a local user selects/approves the media and the protected local analysis pipeline is connected. The next stage is provider configuration and task-type-specific handlers with explicit media approval; do not invent results or auto-import into Premiere.
+
+Production database deployment must apply cloud-api/migrations/0002_cloud_task_result.sql after taking a backup. Development SQLite startup performs an additive migration automatically.

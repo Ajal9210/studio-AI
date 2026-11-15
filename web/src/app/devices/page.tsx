@@ -6,7 +6,7 @@ import "./devices.css";
 
 const API = (process.env.NEXT_PUBLIC_VANTA_API_URL || "http://127.0.0.1:8000") + "/api/v1";
 type Device = { device_id: string; app_version: string; platform: string; capabilities: string[]; state: string; last_seen_at: string };
-type Task = { id: string; task_type: string; profile: string; prompt: string; status: string; created_at: string };
+type Task = { id: string; task_type: string; profile: string; prompt: string; status: string; created_at: string; result?: Record<string, unknown> | null };
 type User = { email: string; display_name: string | null };
 
 async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -123,7 +123,7 @@ export default function DevicesPage() {
       </section>
       <section className="devices-panel">
         <div className="devices-panel-head"><div><small>03 / TASK HISTORY</small><h2>Vazifalar navbati</h2><p>Cloud&apos;da saqlanadigan topshiriq holatlari.</p></div><button className="refresh-button" onClick={() => refresh().catch((err) => setError(err.message))}>Yangilash ↻</button></div>
-        {tasks.length ? <div className="task-list">{tasks.map((task) => <article className="task-row" key={task.id}><div className="task-status-dot"/><div className="task-row-copy"><b>{task.prompt || task.task_type}</b><span>{task.profile} · {task.task_type} · {new Date(task.created_at).toLocaleString()}</span></div><span className={"task-status " + task.status}>{task.status}</span>{["queued", "running"].includes(task.status) && <button className="cancel-task" disabled={busy} onClick={() => cancelTask(task.id)}>Bekor qilish</button>}</article>)}</div> : <div className="devices-empty"><b>Vazifalar hozircha yo&apos;q</b><span>Birinchi cloud topshirig&apos;ingizni yuqoridan yuboring.</span></div>}
+        {tasks.length ? <div className="task-list">{tasks.map((task) => <article className="task-row" key={task.id}><div className="task-status-dot"/><div className="task-row-copy"><b>{task.prompt || task.task_type}</b><span>{task.profile} · {task.task_type} · {new Date(task.created_at).toLocaleString()}</span>{typeof task.result?.summary === "string" && <span className="task-result-summary">{task.result.summary}</span>}{typeof task.result?.error === "string" && <span className="task-result-summary">{task.result.error}</span>}</div><span className={"task-status " + task.status}>{task.status}</span>{["queued", "running"].includes(task.status) && <button className="cancel-task" disabled={busy} onClick={() => cancelTask(task.id)}>Bekor qilish</button>}</article>)}</div> : <div className="devices-empty"><b>Vazifalar hozircha yo&apos;q</b><span>Birinchi cloud topshirig&apos;ingizni yuqoridan yuboring.</span></div>}
       </section>
       <div className="devices-security">HIMOYA: Cloud faqat topshiriq matni, profil, qurilma identifikatori va holat metama&apos;lumotlarini oladi. Asl media, loyiha fayllari va lokal manzillar yuborilmaydi. Premiere importi inson tasdig&apos;isiz bajarilmaydi.</div>
     </section>

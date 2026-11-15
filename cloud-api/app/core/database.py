@@ -1,8 +1,11 @@
 from functools import lru_cache
+
 from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.orm import sessionmaker
+
 from app.core.config import get_settings
 from app.models import Base
+
 
 @lru_cache
 def get_engine():
@@ -17,9 +20,11 @@ def get_engine():
         kwargs["connect_args"] = {"check_same_thread": False}
     return create_engine(url, **kwargs)
 
+
 @lru_cache
 def get_session_factory():
     return sessionmaker(bind=get_engine(), autoflush=False, expire_on_commit=False)
+
 
 def get_db():
     db = get_session_factory()()
@@ -28,14 +33,26 @@ def get_db():
     finally:
         db.close()
 
+
 def initialize_development_schema():
     settings = get_settings()
     if settings.environment != "production":
         engine = get_engine()
         Base.metadata.create_all(bind=engine)
         if engine.dialect.name == "sqlite":
-            columns = {column["name"] for column in inspect(engine).get_columns("users")}
-            if "google_subject" not in columns:
-                with engine.begin() as connection:
-                    connection.execute(text("ALTER TABLE users ADD COLUMN google_subject VARCHAR(255)"))
-                    connection.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS ix_users_google_subject ON users (google_subject)"))
+            inspector = inspect(engine)
+            user_columns = {column["name"] for column in inspector.get_columns("users")}
+            task_columns = {column["name"] for column in inspector.get_columns("cloud_tasks")}
+            with engine.begin() as connection:
+                if "google_subject" not in user_columns:
+                    connection.execute(
+                        text("ALTER TABLE users ADD COLUMN google_subject VARCHAR(255)")
+                    )
+                    connection.execute(
+                        text(
+                            "CREATE UNIQUE INDEX IF NOT EXISTS ix_users_google_subject "
+                            "ON users (google_subject)"
+                        )
+                    )
+                if "result" not in task_columns:
+                    connection.execute(text("ALTER TABLE cloud_tasks ADD COLUMN result JSON"))

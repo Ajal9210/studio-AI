@@ -1,10 +1,13 @@
 from datetime import datetime, timezone
+import json
 import re
 from typing import Any, Literal
+
 from fastapi import APIRouter, Cookie, Depends, Header, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field, field_validator
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
+
 from app.api.auth import _current_session, SESSION_COOKIE
 from app.core.database import get_db
 from app.models import CloudTask, Device
@@ -13,8 +16,27 @@ router = APIRouter(prefix="/tasks", tags=["cloud tasks"])
 FORBIDDEN_OPTION_KEYS = {
     "file_path", "media_path", "absolute_path", "filename", "file_name",
     "media_bytes", "file_bytes", "binary", "thumbnail", "project_file",
+    "source_path", "output_path", "local_path", "relative_path", "folder_path",
+    "directory", "file_uri", "media_uri", "source_uri", "local_uri",
 }
-LOCAL_PATH = re.compile(r"^(?:[A-Za-z]:[\\/]|\\\\|/(?:Users|home|mnt|Volumes)/)", re.IGNORECASE)
+LOCAL_PATH = re.compile(r"[A-Za-z]:[\\/]|\\\\|/(?:Users|home|mnt|Volumes)/", re.IGNORECASE)
+MAX_RESULT_BYTES = 64 * 1024
+
+
+def _validate_metadata(value: Any) -> None:
+    def walk(item: Any) -> None:
+        if isinstance(item, dict):
+            for key, child in item.items():
+                normalized = re.sub(r"[^a-z0-9]+", "_", str(key).lower()).strip("_")
+                if normalized in FORBIDDEN_OPTION_KEYS:
+                    raise ValueError("Local file and media references are not accepted.")
+                walk(child)
+        elif isinstance(item, list):
+            for child in item:
+                walk(child)
+        elif isinstance(item, str) and LOCAL_PATH.search(item.strip()):
+            raise ValueError("Local filesystem paths are not accepted.")
+    walk(value)
 
 
 class TaskCreateRequest(BaseModel):
@@ -25,27 +47,66 @@ class TaskCreateRequest(BaseModel):
     device_id: str | None = Field(default=None, min_length=8, max_length=128)
     options: dict[str, Any] = Field(default_factory=dict)
 
+    @field_validator("prompt")
+    @classmethod
+    def reject_local_paths_in_prompt(cls, value: str) -> str:
+        _validate_metadata({"prompt": value})
+        return value
+
     @field_validator("options")
     @classmethod
     def reject_local_media_references(cls, value: dict[str, Any]) -> dict[str, Any]:
-        def walk(item: Any) -> None:
-            if isinstance(item, dict):
-                for key, child in item.items():
-                    if str(key).lower() in FORBIDDEN_OPTION_KEYS:
-                        raise ValueError("Local file and media references are not accepted.")
-                    walk(child)
-            elif isinstance(item, list):
-                for child in item:
-                    walk(child)
-            elif isinstance(item, str) and LOCAL_PATH.match(item.strip()):
-                raise ValueError("Local filesystem paths are not accepted.")
-        walk(value)
+        _validate_metadata(value)
+        return value
+
+
+class TaskClaimRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    device_id: str = Field(min_length=8, max_length=128)
+
+
+class TaskCompleteRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    device_id: str = Field(min_length=8, max_length=128)
+    result: dict[str, Any] = Field(default_factory=dict)
+
+    @field_validator("result")
+    @classmethod
+    def validate_result_metadata(cls, value: dict[str, Any]) -> dict[str, Any]:
+        _validate_metadata(value)
+        try:
+            encoded = json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        except (TypeError, ValueError) as exc:
+            raise ValueError("Result must contain JSON metadata only.") from exc
+        if len(encoded) > MAX_RESULT_BYTES:
+            raise ValueError("Task result exceeds the 64 KB metadata limit.")
+        return value
+
+
+class TaskFailRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    device_id: str = Field(min_length=8, max_length=128)
+    error: str = Field(min_length=1, max_length=1000)
+
+    @field_validator("error")
+    @classmethod
+    def reject_local_paths_in_error(cls, value: str) -> str:
+        _validate_metadata({"error": value})
         return value
 
 
 def current_user(authorization: str | None, session_cookie: str | None, db: Session):
     _, user = _current_session(authorization, session_cookie, db)
     return user
+
+
+def _owned_device(db: Session, user_id: str, device_key: str) -> Device:
+    device = db.scalar(select(Device).where(
+        Device.user_id == user_id, Device.device_key == device_key
+    ))
+    if device is None:
+        raise HTTPException(status_code=404, detail="Device is not registered for this account.")
+    return device
 
 
 def task_payload(task: CloudTask) -> dict:
@@ -55,6 +116,7 @@ def task_payload(task: CloudTask) -> dict:
         "profile": task.profile,
         "prompt": task.prompt,
         "options": task.options,
+        "result": task.result,
         "status": task.status,
         "created_at": task.created_at,
         "updated_at": task.updated_at,
@@ -69,13 +131,7 @@ def create_task(
     db: Session = Depends(get_db),
 ):
     user = current_user(authorization, session_cookie, db)
-    device = None
-    if payload.device_id:
-        device = db.scalar(select(Device).where(
-            Device.user_id == user.id, Device.device_key == payload.device_id
-        ))
-        if device is None:
-            raise HTTPException(status_code=404, detail="Device is not registered for this account.")
+    device = _owned_device(db, user.id, payload.device_id) if payload.device_id else None
     task = CloudTask(
         user_id=user.id,
         device_id=device.id if device else None,
@@ -103,6 +159,94 @@ def list_tasks(
         CloudTask.user_id == user.id
     ).order_by(CloudTask.created_at.desc()).limit(limit)).all()
     return {"tasks": [task_payload(item) for item in tasks]}
+
+
+@router.post("/claim")
+def claim_task(
+    payload: TaskClaimRequest,
+    authorization: str | None = Header(default=None),
+    session_cookie: str | None = Cookie(default=None, alias=SESSION_COOKIE),
+    db: Session = Depends(get_db),
+):
+    """Atomically claim one queued task assigned to this account's device."""
+    user = current_user(authorization, session_cookie, db)
+    device = _owned_device(db, user.id, payload.device_id)
+    task = db.scalar(select(CloudTask).where(
+        CloudTask.user_id == user.id,
+        CloudTask.device_id == device.id,
+        CloudTask.status == "queued",
+    ).order_by(CloudTask.created_at.asc()).limit(1))
+    if task is None:
+        return {"task": None}
+    now = datetime.now(timezone.utc)
+    claimed = db.execute(
+        update(CloudTask)
+        .where(CloudTask.id == task.id, CloudTask.user_id == user.id, CloudTask.status == "queued")
+        .values(status="running", updated_at=now)
+    )
+    db.commit()
+    if claimed.rowcount != 1:
+        return {"task": None}
+    refreshed = db.scalar(select(CloudTask).where(CloudTask.id == task.id))
+    return {"task": task_payload(refreshed) if refreshed else None}
+
+
+@router.post("/{task_id}/complete")
+def complete_task(
+    task_id: str,
+    payload: TaskCompleteRequest,
+    authorization: str | None = Header(default=None),
+    session_cookie: str | None = Cookie(default=None, alias=SESSION_COOKIE),
+    db: Session = Depends(get_db),
+):
+    user = current_user(authorization, session_cookie, db)
+    device = _owned_device(db, user.id, payload.device_id)
+    task = db.scalar(select(CloudTask).where(
+        CloudTask.id == task_id, CloudTask.user_id == user.id, CloudTask.device_id == device.id
+    ))
+    if task is None:
+        raise HTTPException(status_code=404, detail="Task not found for this device.")
+    if task.status == "cancel_requested":
+        task.status = "cancelled"
+        task.updated_at = datetime.now(timezone.utc)
+        db.commit()
+        return {"completed": False, "task": task_payload(task)}
+    if task.status != "running":
+        raise HTTPException(status_code=409, detail="Task is not in running state.")
+    task.result = payload.result
+    task.status = "completed"
+    task.updated_at = datetime.now(timezone.utc)
+    db.commit()
+    db.refresh(task)
+    return {"completed": True, "task": task_payload(task)}
+
+
+@router.post("/{task_id}/fail")
+def fail_task(
+    task_id: str,
+    payload: TaskFailRequest,
+    authorization: str | None = Header(default=None),
+    session_cookie: str | None = Cookie(default=None, alias=SESSION_COOKIE),
+    db: Session = Depends(get_db),
+):
+    user = current_user(authorization, session_cookie, db)
+    device = _owned_device(db, user.id, payload.device_id)
+    task = db.scalar(select(CloudTask).where(
+        CloudTask.id == task_id, CloudTask.user_id == user.id, CloudTask.device_id == device.id
+    ))
+    if task is None:
+        raise HTTPException(status_code=404, detail="Task not found for this device.")
+    if task.status == "cancel_requested":
+        task.status = "cancelled"
+    elif task.status == "running":
+        task.status = "failed"
+        task.result = {"error": payload.error}
+    else:
+        raise HTTPException(status_code=409, detail="Task is not in running state.")
+    task.updated_at = datetime.now(timezone.utc)
+    db.commit()
+    db.refresh(task)
+    return {"failed": task.status == "failed", "task": task_payload(task)}
 
 
 @router.get("/{task_id}")
