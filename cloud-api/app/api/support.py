@@ -75,7 +75,7 @@ def _conversation_payload(item: SupportConversation, user: User, db: Session) ->
         "updated_at": item.updated_at,
         "last_message": last.body[:180] if last else "",
         "last_message_at": last.created_at if last else item.created_at,
-        "last_sender_is_owner": bool(last and (sender := db.get(User, last.sender_user_id)) and sender.role == "admin"),
+        "last_sender_is_owner": bool(last and (sender := db.get(User, last.sender_user_id)) and sender.role in {"staff", "admin"}),
     }
 
 
@@ -103,7 +103,7 @@ def list_conversations(
     db: Session = Depends(get_db),
 ):
     statement = select(SupportConversation)
-    if user.role != "admin":
+    if user.role not in {"staff", "admin"}:
         statement = statement.where(SupportConversation.user_id == user.id)
     if status:
         statement = statement.where(SupportConversation.status == status)
@@ -121,7 +121,7 @@ def list_messages(
     conversation = db.get(SupportConversation, conversation_id)
     if not conversation:
         raise HTTPException(status_code=404, detail="Murojaat topilmadi.")
-    if user.role != "admin" and conversation.user_id != user.id:
+    if user.role not in {"staff", "admin"} and conversation.user_id != user.id:
         raise HTTPException(status_code=404, detail="Murojaat topilmadi.")
     messages = db.scalars(select(SupportMessage).where(
         SupportMessage.conversation_id == conversation_id
@@ -143,16 +143,16 @@ def send_message(
     db: Session = Depends(get_db),
 ):
     conversation = db.get(SupportConversation, conversation_id)
-    if not conversation or (user.role != "admin" and conversation.user_id != user.id):
+    if not conversation or (user.role not in {"staff", "admin"} and conversation.user_id != user.id):
         raise HTTPException(status_code=404, detail="Murojaat topilmadi.")
-    if conversation.status == "resolved" and user.role != "admin":
+    if conversation.status == "resolved" and user.role not in {"staff", "admin"}:
         raise HTTPException(status_code=409, detail="Yopilgan murojaatga yangi xabar yuborib bo‘lmaydi.")
     message = SupportMessage(conversation_id=conversation.id, sender_user_id=user.id, body=payload.body.strip())
     conversation.updated_at = datetime.now(timezone.utc)
-    if user.role == "admin" and conversation.status == "open":
+    if user.role in {"staff", "admin"} and conversation.status == "open":
         conversation.status = "in_progress"
     db.add(message)
-    if user.role == "admin":
+    if user.role in {"staff", "admin"}:
         db.add(AdminAuditEvent(actor_user_id=user.id, action="admin.support.reply", target_type="support_conversation", target_id=conversation.id, details={}))
     db.commit()
     db.refresh(message)
