@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 
 type AdminUser = {
   id: string;
@@ -50,26 +50,33 @@ export default function UsersPanel() {
   const [result, setResult] = useState<UsersResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [reloadKey, setReloadKey] = useState(0);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError("");
-    try {
-      const data = await requestUsers(search, offset);
-      setResult(data);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Noma’lum xatolik yuz berdi.");
-    } finally {
-      setLoading(false);
-    }
-  }, [search, offset]);
-
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    let active = true;
+    requestUsers(search, offset)
+      .then(data => {
+        if (active) {
+          setResult(data);
+          setError("");
+        }
+      })
+      .catch(err => {
+        if (active) setError(err instanceof Error ? err.message : "Noma’lum xatolik yuz berdi.");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => { active = false; };
+  }, [search, offset, reloadKey]);
 
   function submitSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    setLoading(true);
+    setError("");
     setOffset(0);
     setSearch(searchInput.trim());
+    setReloadKey(value => value + 1);
   }
 
   const total = result?.total ?? 0;
@@ -99,14 +106,14 @@ export default function UsersPanel() {
           />
         </label>
         <button className="admin-primary" type="submit" disabled={loading}>Qidirish</button>
-        <button className="admin-secondary" type="button" onClick={() => { setSearchInput(""); setSearch(""); setOffset(0); }} disabled={loading && !search}>Tozalash</button>
-        <button className="admin-secondary" type="button" onClick={() => void load()} disabled={loading}>↻ Yangilash</button>
+        <button className="admin-secondary" type="button" onClick={() => { setLoading(true); setError(""); setSearchInput(""); setSearch(""); setOffset(0); setReloadKey(value => value + 1); }} disabled={loading && !search}>Tozalash</button>
+        <button className="admin-secondary" type="button" onClick={() => { setLoading(true); setError(""); setReloadKey(value => value + 1); }} disabled={loading}>↻ Yangilash</button>
       </form>
 
       {error && (
         <div className="admin-users-error" role="alert">
           <span>{error}</span>
-          <button className="admin-secondary" type="button" onClick={() => void load()}>Qayta urinish</button>
+          <button className="admin-secondary" type="button" onClick={() => { setLoading(true); setError(""); setReloadKey(value => value + 1); }}>Qayta urinish</button>
         </div>
       )}
 
@@ -147,8 +154,8 @@ export default function UsersPanel() {
       <div className="admin-users-pagination">
         <span>{total ? `${first}–${last} / ${total} ta hisob` : "Hisoblar yo‘q"}</span>
         <div>
-          <button className="admin-secondary" type="button" onClick={() => setOffset(value => Math.max(0, value - PAGE_SIZE))} disabled={loading || offset === 0}>← Oldingi</button>
-          <button className="admin-secondary" type="button" onClick={() => setOffset(value => value + PAGE_SIZE)} disabled={loading || offset + PAGE_SIZE >= total}>Keyingi →</button>
+          <button className="admin-secondary" type="button" onClick={() => { setLoading(true); setOffset(value => Math.max(0, value - PAGE_SIZE)); }} disabled={loading || offset === 0}>← Oldingi</button>
+          <button className="admin-secondary" type="button" onClick={() => { setLoading(true); setOffset(value => value + PAGE_SIZE); }} disabled={loading || offset + PAGE_SIZE >= total}>Keyingi →</button>
         </div>
       </div>
 
