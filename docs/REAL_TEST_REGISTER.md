@@ -51,3 +51,18 @@ Never delete, move, rename, overwrite, relink, trim, save, or otherwise modify o
 - `post_import_qc.status` is the comparator's separate result. Even a synthetic PASS is not evidence of Premiere compatibility.
 - The current comparator uses path equality and seconds-to-frame rounding; Premiere API behavior and fractional-rate edge cases remain unverified.
 - The snapshot is currently retained in memory only. Restart recovery is not implemented.
+
+## Added synthetic license-to-Bridge activation coverage
+
+- `licensing.bridge_activation.activate_bridge_from_signed_token` now connects
+  the existing Ed25519 verifier to the protected Bridge credential store.
+- Synthetic tests generate an ephemeral Ed25519 key and cover active signed
+  activation, same-period idempotency, new-period rotation, device mismatch,
+  expired-token rejection (including offline-grace renewal attempts), and
+  invalid signatures.
+- These tests use generated claims and fake credential protection only. They
+  do not validate production public-key provisioning, payment callbacks,
+  revocation synchronization, Windows DPAPI, or Premiere CEP.
+- RT-15 remains **REAL TEST REQUIRED**. Production key configuration, backend
+  renewal, entitlement gating in GUI/CLI, expiry/revocation handling, and the
+  actual billing lifecycle must be connected before claiming automatic renewal.
