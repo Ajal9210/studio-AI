@@ -17,7 +17,7 @@ function date(value: string) {
 export default function CustomerSupport() {
   const { language } = useLanguage();
   const uz = language === "uz", ru = language === "ru";
-  const t = (u: string, r: string, e: string) => uz ? u : ru ? r : e;
+  const t = useCallback((u: string, r: string, e: string) => uz ? u : ru ? r : e, [uz, ru]);
   const [items,setItems] = useState<Conversation[]>([]);
   const [selected,setSelected] = useState("");
   const [messages,setMessages] = useState<Message[]>([]);
@@ -30,9 +30,15 @@ export default function CustomerSupport() {
     try { const result=await request<{conversations:Conversation[]}>("/support/conversations"); setItems(result.conversations); if (!selected && result.conversations.length) setSelected(result.conversations[0].id); }
     catch(err) { setError(err instanceof Error?err.message:t("Murojaatlar yuklanmadi.","Не удалось загрузить обращения.","Could not load support requests.")); }
   },[selected,language]);
-  useEffect(()=>{void refresh();},[refresh]);
   useEffect(()=>{
-    if(!selected){setMessages([]);return;}
+    let active=true;
+    request<{conversations:Conversation[]}>("/support/conversations")
+      .then(result=>{if(active){setItems(result.conversations);if(!selected&&result.conversations.length)setSelected(result.conversations[0].id);}})
+      .catch(err=>{if(active)setError(err instanceof Error?err.message:t("Murojaatlar yuklanmadi.","Не удалось загрузить обращения.","Could not load support requests."));});
+    return()=>{active=false;};
+  },[selected,t]);
+  useEffect(()=>{
+    if(!selected)return;
     let active=true;
     request<{messages:Message[]}>("/support/conversations/"+selected+"/messages").then(result=>{if(active)setMessages(result.messages);}).catch(err=>{if(active)setError(err instanceof Error?err.message:"Xabarlar yuklanmadi.");});
     return()=>{active=false;};
