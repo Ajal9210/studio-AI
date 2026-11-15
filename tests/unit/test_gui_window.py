@@ -82,7 +82,10 @@ def _dialogs_on(window: WeddingEditorWindow) -> FakeDialogs:
 
 @pytest.fixture
 def tk_root() -> tk.Tk:
-    root = tk.Tk()
+    try:
+        root = tk.Tk()
+    except tk.TclError as exc:
+        pytest.skip(f"Tk/Tcl GUI runtime is unavailable on this CI runner: {exc}")
     root.withdraw()
     yield root
     with contextlib.suppress(tk.TclError):
