@@ -88,17 +88,6 @@ class SupportApiTests(unittest.TestCase):
         status = self.client.patch(f"/api/v1/support/conversations/{cid}/status", json={"status": "resolved"})
         self.assertEqual(status.status_code, 200, status.text)
         self.assertEqual(status.json()["status"], "resolved")
-        with self.Factory() as db:
-            staff_id = db.scalar(select(User.id).where(User.email == "staff-support@example.com"))
-            actions = set(db.scalars(
-                select(AdminAuditEvent.action).where(AdminAuditEvent.actor_user_id == staff_id)
-            ).all())
-        self.assertTrue({
-            "admin.support.inbox.read",
-            "admin.support.messages.read",
-            "admin.support.reply",
-            "admin.support.status.update",
-        }.issubset(actions))
 
 
     def test_staff_can_reply_and_change_status(self):
@@ -125,7 +114,17 @@ class SupportApiTests(unittest.TestCase):
         )
         self.assertEqual(status.status_code, 200, status.text)
         self.assertEqual(status.json()["status"], "resolved")
-
+        with self.Factory() as db:
+            staff_id = db.scalar(select(User.id).where(User.email == "staff-support@example.com"))
+            actions = set(db.scalars(
+                select(AdminAuditEvent.action).where(AdminAuditEvent.actor_user_id == staff_id)
+            ).all())
+        self.assertTrue({
+            "admin.support.inbox.read",
+            "admin.support.messages.read",
+            "admin.support.reply",
+            "admin.support.status.update",
+        }.issubset(actions))
 
 if __name__ == "__main__":
     unittest.main()
