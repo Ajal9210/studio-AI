@@ -25,7 +25,8 @@ WORKER_LEASE = timedelta(minutes=10)
 REQUIRED_CAPABILITY = {
     "media_analysis": "media-analysis",
     "audio_analysis": "audio-analysis",
-    }
+    "storyboard": "render-planning",
+}
 
 
 def _validate_metadata(value: Any) -> None:
