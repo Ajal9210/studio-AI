@@ -50,7 +50,7 @@ class SupportApiTests(unittest.TestCase):
         self.assertEqual(login.status_code, 200, login.text)
 
     def test_customer_can_create_and_read_own_conversation(self):
-        self.register_login("customer@support.test")
+        self.register_login("customer@example.com")
         created = self.client.post("/api/v1/support/conversations", json={
             "subject": "Desktop ishga tushmayapti", "message": "Ilova ochilganda xatolik chiqmoqda."
         })
@@ -69,20 +69,20 @@ class SupportApiTests(unittest.TestCase):
         self.assertEqual(blank_message.status_code, 422)
 
     def test_customer_cannot_read_another_users_conversation(self):
-        self.register_login("first@support.test")
+        self.register_login("first@example.com")
         created = self.client.post("/api/v1/support/conversations", json={"subject": "My issue", "message": "Help"})
         cid = created.json()["id"]
         self.client.post("/api/v1/auth/logout")
-        self.register_login("second@support.test")
+        self.register_login("second@example.com")
         denied = self.client.get(f"/api/v1/support/conversations/{cid}/messages")
         self.assertEqual(denied.status_code, 404)
 
     def test_owner_can_reply_and_change_status(self):
-        self.register_login("customer2@support.test")
+        self.register_login("customer2@example.com")
         created = self.client.post("/api/v1/support/conversations", json={"subject": "Bridge help", "message": "Bridge ishlamayapti"})
         cid = created.json()["id"]
         self.client.post("/api/v1/auth/logout")
-        self.register_login("owner@support.test", role="admin")
+        self.register_login("owner@example.com", role="admin")
         reply = self.client.post(f"/api/v1/support/conversations/{cid}/messages", json={"body": "Muammoni tekshiryapmiz."})
         self.assertEqual(reply.status_code, 201, reply.text)
         status = self.client.patch(f"/api/v1/support/conversations/{cid}/status", json={"status": "resolved"})
