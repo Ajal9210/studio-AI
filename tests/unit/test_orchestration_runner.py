@@ -265,3 +265,20 @@ def test_review_gate_waits_for_explicit_approval(tmp_path: Path) -> None:
     assert checkpoint.job_state is JobState.WAITING_FOR_USER
     assert checkpoint.completed_stage_ids[-1] == "review"
     assert "package" not in checkpoint.completed_stage_ids
+
+def test_source_files_must_be_inside_the_selected_source_root(tmp_path: Path) -> None:
+    request, policy, media = _environment(tmp_path)
+    selected = request.source_root / "selected"
+    selected.mkdir()
+    request = request.model_copy(update={"source_root": selected})
+    registry, requested, states = _plan()
+
+    with pytest.raises(ValueError, match="inside the selected source root"):
+        run_registered_job(
+            request,
+            registry=registry,
+            requested_module_ids=requested,
+            stage_states=states,
+            policy=policy,
+            source_paths=(media,),
+        )
