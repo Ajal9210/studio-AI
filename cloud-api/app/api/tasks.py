@@ -185,6 +185,8 @@ def claim_task(
         item.device_id = None
         item.lease_expires_at = None
         item.updated_at = now
+        if item.device_id == device.id:
+            device.state = "ready"
     if expired:
         db.flush()
 
