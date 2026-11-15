@@ -50,6 +50,8 @@ jobs:
         run: >-
           mypy --strict src/wedding_editor/licensing backend/licensing
           src/wedding_editor/updater backend/updates
+      - name: AI Core strict typing
+        run: mypy --strict src/wedding_editor/orchestration
 
   cloud-api-tests:
     runs-on: ubuntu-latest
@@ -74,5 +76,3 @@ jobs:
         env:
           ENVIRONMENT: test
         run: pytest -q --disable-warnings --maxfail=1
-      - name: AI Core strict typing
-        run: mypy --strict src/wedding_editor/orchestration
