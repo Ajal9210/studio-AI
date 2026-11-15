@@ -36,6 +36,13 @@ from .core.safe_io import SafeWriter
 from .doctor import Check, has_failures, run_doctor
 from .premiere_bridge import PremiereBridge
 
+license_app = typer.Typer(
+    name="license",
+    help="Studio AI litsenziyasini boshqarish.",
+    no_args_is_help=True,
+)
+
+
 app = typer.Typer(
     name="studio-ai",
     help="Studio AI: universal video-production workflow and Premiere Pro integration.",
@@ -43,6 +50,7 @@ app = typer.Typer(
     no_args_is_help=True,
 )
 console = Console()
+app.add_typer(license_app, name="license")
 err_console = Console(stderr=True)
 
 _STATUS_STYLE = {"ok": "green", "warn": "yellow", "fail": "red"}
@@ -555,7 +563,7 @@ def auto_edit(
     console.print(f"Timeline elementlari: {report['timeline_items']}")
     console.print(f"Davomiyligi: {report['duration_seconds']:.2f} soniya")
     console.print(f"Premiere XML: [bold]{report['premiere_xml']}[/bold]", soft_wrap=True)
-    console.print(f"Hisobot: {Path(report['premiere_xml']).parent / 'auto_report.json'}")
+    console.print(f"Hisobot: {Path(report['premiere_xml']).parent / 'auto_report.json'}", soft_wrap=True)
     console.print("Asl media o'zgartirilmadi. Premiere loyihasi ochilmadi yoki tahrirlanmadi.")
 
 
@@ -563,11 +571,33 @@ def auto_edit(
 def premiere_bridge(
     config: _ConfigOption = None,
     port: Annotated[int, typer.Option("--port", min=1024, max=65535)] = 8765,
+    source_root: Annotated[
+        Path | None,
+        typer.Option("--source-root", help="Multicam handoff uchun SOURCE ildizi."),
+    ] = None,
 ) -> None:
     """Premiere CEP panel uchun faqat localhost'da Bridge serverni ishga tushiradi."""
     cfg = _load_config_or_exit(config)
     policy = _build_policy_or_exit(cfg)
-    bridge = PremiereBridge(policy.output_root)
+    if source_root is None:
+        if len(policy.sources) != 1:
+            raise typer.BadParameter("SOURCE root aniq ko'rsatilishi kerak: --source-root PATH")
+        source_root = policy.sources[0]
+    source_root = source_root.resolve()
+    if policy.role_of(source_root) is not PathRole.SOURCE or not source_root.is_dir():
+        raise typer.BadParameter(
+            "--source-root config'dagi ruxsat etilgan SOURCE ichida bo'lishi kerak"
+        )
+    from .licensing.runtime import LicenseRuntimeError, create_license_runtime
+
+    try:
+        credential = create_license_runtime().require_active_bridge_credential()
+    except LicenseRuntimeError as exc:
+        err_console.print(
+            f"[red]Litsenziya Bridge'ni ishga tushirishga ruxsat bermadi:[/red] {exc}"
+        )
+        raise typer.Exit(code=1) from exc
+    bridge = PremiereBridge(policy.output_root, source_root=source_root, token=credential.token)
     try:
         host, actual_port = bridge.start(port=port)
     except OSError as exc:
@@ -576,7 +606,10 @@ def premiere_bridge(
     console.print("[green]AI Editor Premiere Bridge ishlayapti.[/green]")
     console.print(f"Manzil: http://{host}:{actual_port}")
     console.print(f"Token: [bold]{bridge.token}[/bold]")
-    console.print("Premiere panelida tokenni kiriting. XML import alohida tasdiq talab qiladi.")
+    console.print("Premiere panelida tokenni kiriting.")
+    console.print(
+        "Studio AI oynasida handoff.json tanlang; preflight va ikki bosqichli tasdiq ishlaydi."
+    )
     console.print("To'xtatish uchun Ctrl+C bosing.")
     try:
         while True:
@@ -587,6 +620,64 @@ def premiere_bridge(
         console.print("Bridge to'xtatilmoqda...")
     finally:
         bridge.stop()
+
+
+@license_app.command("activate")
+def license_activate(
+    token_file: Annotated[
+        Path,
+        typer.Option("--token-file", exists=True, dir_okay=False, readable=True,
+                     help="Server bergan imzolangan litsenziya tokeni fayli."),
+    ],
+) -> None:
+    """Imzolangan litsenziyani joriy Windows qurilmasida faollashtiradi."""
+    from .licensing.runtime import LicenseRuntimeError, create_license_runtime
+
+    try:
+        token = token_file.read_text(encoding="utf-8").strip()
+        activation = create_license_runtime().activate(token)
+    except (OSError, LicenseRuntimeError) as exc:
+        err_console.print(f"[red]Litsenziya faollashtirilmadi:[/red] {exc}")
+        raise typer.Exit(code=1) from exc
+    console.print("[green]Litsenziya faollashtirildi.[/green]")
+    console.print(f"Reja: {activation.plan}")
+    expires = datetime.fromtimestamp(activation.expires_at).isoformat()
+    console.print(f"Amal qilish muddati: {expires}")
+    console.print("Bridge pairing xavfsiz saqlandi. Token ekranga chiqarilmadi.")
+
+
+@license_app.command("status")
+def license_status() -> None:
+    """Saqlangan litsenziyaning joriy lokal holatini ko'rsatadi."""
+    from .licensing.runtime import LicenseRuntimeError, create_license_runtime
+
+    try:
+        decision = create_license_runtime().status()
+    except LicenseRuntimeError as exc:
+        err_console.print(f"[red]Litsenziya holatini o'qib bo'lmadi:[/red] {exc}")
+        raise typer.Exit(code=1) from exc
+    console.print(f"Holat: [bold]{decision.state}[/bold]")
+    console.print(f"Sabab: {decision.reason}")
+    if decision.plan:
+        console.print(f"Reja: {decision.plan}")
+    if decision.expires_at:
+        expires = datetime.fromtimestamp(decision.expires_at).isoformat()
+        console.print(f"Muddati: {expires}")
+
+
+
+@license_app.command("device-id")
+def license_device_id() -> None:
+    """Litsenziya serveriga yuboriladigan joriy Windows qurilma ID sini ko'rsatadi."""
+    from .licensing.runtime import LicenseRuntimeError, get_installation_device_id
+
+    try:
+        device_id = get_installation_device_id()
+    except LicenseRuntimeError as exc:
+        err_console.print(f"[red]Qurilma ID sini aniqlab bo'lmadi:[/red] {exc}")
+        raise typer.Exit(code=1) from exc
+    console.print(device_id)
+
 
 
 def gui(config: _ConfigOption = None) -> None:

@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/device-worker-lease-recovery
+      - work/phase-1-integration-candidate
   pull_request:
     branches:
       - feature/site-workspace-entry-flow

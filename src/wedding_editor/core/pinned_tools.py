@@ -69,36 +69,45 @@ class _FileAttributeTagInfo(ctypes.Structure):
     )
 
 
-_kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-_kernel32.CreateFileW.restype = wintypes.HANDLE
-_kernel32.CreateFileW.argtypes = (
-    wintypes.LPCWSTR,
-    wintypes.DWORD,
-    wintypes.DWORD,
-    ctypes.c_void_p,
-    wintypes.DWORD,
-    wintypes.DWORD,
-    wintypes.HANDLE,
-)
-_kernel32.ReadFile.restype = wintypes.BOOL
-_kernel32.ReadFile.argtypes = (
-    wintypes.HANDLE,
-    ctypes.c_void_p,
-    wintypes.DWORD,
-    ctypes.POINTER(wintypes.DWORD),
-    ctypes.c_void_p,
-)
-_kernel32.GetFileSizeEx.restype = wintypes.BOOL
-_kernel32.GetFileSizeEx.argtypes = (wintypes.HANDLE, ctypes.POINTER(ctypes.c_longlong))
-_kernel32.GetFileInformationByHandleEx.restype = wintypes.BOOL
-_kernel32.GetFileInformationByHandleEx.argtypes = (
-    wintypes.HANDLE,
-    ctypes.c_int,
-    ctypes.c_void_p,
-    wintypes.DWORD,
-)
-_kernel32.CloseHandle.restype = wintypes.BOOL
-_kernel32.CloseHandle.argtypes = (wintypes.HANDLE,)
+_kernel32: Any | None = None
+if os.name == "nt":
+    _kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    _kernel32.CreateFileW.restype = wintypes.HANDLE
+    _kernel32.CreateFileW.argtypes = (
+        wintypes.LPCWSTR,
+        wintypes.DWORD,
+        wintypes.DWORD,
+        ctypes.c_void_p,
+        wintypes.DWORD,
+        wintypes.DWORD,
+        wintypes.HANDLE,
+    )
+    _kernel32.ReadFile.restype = wintypes.BOOL
+    _kernel32.ReadFile.argtypes = (
+        wintypes.HANDLE,
+        ctypes.c_void_p,
+        wintypes.DWORD,
+        ctypes.POINTER(wintypes.DWORD),
+        ctypes.c_void_p,
+    )
+    _kernel32.GetFileSizeEx.restype = wintypes.BOOL
+    _kernel32.GetFileSizeEx.argtypes = (wintypes.HANDLE, ctypes.POINTER(ctypes.c_longlong))
+    _kernel32.GetFileInformationByHandleEx.restype = wintypes.BOOL
+    _kernel32.GetFileInformationByHandleEx.argtypes = (
+        wintypes.HANDLE,
+        ctypes.c_int,
+        ctypes.c_void_p,
+        wintypes.DWORD,
+    )
+    _kernel32.CloseHandle.restype = wintypes.BOOL
+    _kernel32.CloseHandle.argtypes = (wintypes.HANDLE,)
+
+
+def _win32_kernel32() -> Any:
+    """Return the Win32 API handle only on Windows, without import-time OS coupling."""
+    if _kernel32 is None:
+        raise ToolIntegrityError("Exclusive pinned handle faqat Windows'da ishlaydi.")
+    return _kernel32
 
 
 @dataclass(frozen=True, slots=True)
@@ -291,7 +300,8 @@ def _sha256_file(path: Path) -> str:
 def _open_exclusive(path: Path) -> int:
     if os.name != "nt":  # pragma: no cover - loyiha faqat Windows uchun
         raise ToolIntegrityError("Exclusive pinned handle faqat Windows'da ishlaydi.")
-    handle = _kernel32.CreateFileW(
+    kernel32 = _win32_kernel32()
+    handle = kernel32.CreateFileW(
         str(path),
         _GENERIC_READ,
         _FILE_SHARE_READ,
@@ -310,7 +320,7 @@ def _open_exclusive(path: Path) -> int:
 
 def _assert_handle_not_reparse(handle: int) -> None:
     info = _FileAttributeTagInfo()
-    ok = _kernel32.GetFileInformationByHandleEx(
+    ok = _win32_kernel32().GetFileInformationByHandleEx(
         handle, _FILE_ATTRIBUTE_TAG_INFO_CLASS, ctypes.byref(info), ctypes.sizeof(info)
     )
     if not ok:
@@ -324,7 +334,7 @@ def _assert_handle_not_reparse(handle: int) -> None:
 
 def _handle_size(handle: int) -> int:
     size = ctypes.c_longlong(0)
-    if not _kernel32.GetFileSizeEx(handle, ctypes.byref(size)):
+    if not _win32_kernel32().GetFileSizeEx(handle, ctypes.byref(size)):
         raise ToolIntegrityError(
             "Pinned binar hajmi o'qilmadi.",
             hint=ctypes.FormatError(ctypes.get_last_error()),
@@ -337,7 +347,7 @@ def _hash_handle(handle: int) -> str:
     buffer = ctypes.create_string_buffer(_CHUNK)
     read = wintypes.DWORD(0)
     while True:
-        if not _kernel32.ReadFile(handle, buffer, _CHUNK, ctypes.byref(read), None):
+        if not _win32_kernel32().ReadFile(handle, buffer, _CHUNK, ctypes.byref(read), None):
             raise ToolIntegrityError(
                 "Pinned binar o'qilmadi.",
                 hint=ctypes.FormatError(ctypes.get_last_error()),
@@ -350,4 +360,4 @@ def _hash_handle(handle: int) -> str:
 
 def _close_handle(handle: int) -> None:
     if handle:
-        _kernel32.CloseHandle(handle)
+        _win32_kernel32().CloseHandle(handle)

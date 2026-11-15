@@ -95,3 +95,17 @@ Synthetic tests create temporary fake media files, verify matching hashes, and p
 `export_verified_multicam_xml` now writes the verified FCP7 XML through the existing `SafeWriter`. The output root must be separate from the source root; relative output paths are validated by SafeWriter; existing files are rejected rather than overwritten. Source file size and SHA-256 are checked before and after XML serialization. The function returns the output path but does not launch Premiere or Bridge.
 
 Regression tests use temporary synthetic camera files only and cover successful output, no-overwrite behavior, unchanged source bytes, and rejection of an output root nested under the source root.
+
+## Verified Premiere hand-off package (2026-11-15)
+
+`analysis.multicam_timeline.export_verified_multicam_handoff` now creates a review-only package under a dedicated OUTPUT root. The package contains `timeline.xml` and `handoff.json`. The manifest records schema `studio-ai-premiere-handoff/1`, ready-for-review status, read-only source policy, XML SHA-256, canonical verified Sync Map SHA-256, and every camera's media ID, relative source path, byte size, and SHA-256.
+
+Safety boundary:
+- Source and OUTPUT roots must be separate.
+- XML is built only after before/after source size and SHA-256 checks.
+- Both artifacts are written through SafeWriter with overwrite disabled.
+- The manifest explicitly sets `automatic_import=false` and `import_requires_user_confirmation=true`.
+- No Premiere process, project, Bridge command, or Media Encoder session is opened or changed.
+- If a write is interrupted, the package is incomplete and must fail manifest validation; it is not import-ready.
+
+Validation: 37 targeted tests across multicam timeline, Sync Map, and FCP7 XML exporter passed. Ruff, Mypy, and `git diff --check` are run separately before commit.
