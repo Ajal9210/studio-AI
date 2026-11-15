@@ -98,3 +98,13 @@ Extended `validate_handoff_manifest.py` with optional `--source-root` verificati
 - Negative case: XML paths absent from the manifest are rejected.
 - Python compile: PASS; `git diff --check` PASS.
 - No camera media, Premiere project, or render process accessed. No packages installed.
+
+
+## Additional hand-off threat cases (2026-11-15)
+
+Added independent validator regressions for non-local XML source URIs and duplicate manifest media paths. Both are rejected before any source media is opened.
+
+- FCP7 XML + handoff manifest validator suite: 19 tests PASS.
+- Python compile: PASS.
+- `git diff --check`: PASS.
+- No Premiere process, source media contents, or user projects accessed.
