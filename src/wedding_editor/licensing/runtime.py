@@ -11,6 +11,7 @@ import re
 import tempfile
 import time
 from collections.abc import Callable
+from contextlib import suppress
 from pathlib import Path
 
 from ..bridge_pairing import (
@@ -124,10 +125,8 @@ class LicenseTokenStore:
                 os.replace(temporary, self.path)
             except OSError:
                 if temporary:
-                    try:
+                    with suppress(OSError):
                         os.unlink(temporary)
-                    except OSError:
-                        pass
                 raise
         except Exception as exc:
             raise LicenseRuntimeError("Could not securely save the signed license token.") from exc
