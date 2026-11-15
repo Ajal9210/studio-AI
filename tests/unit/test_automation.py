@@ -12,6 +12,11 @@ from wedding_editor import automation
 from wedding_editor.analysis.shots_io import SHOTS_SCHEMA, ShotsDocument
 from wedding_editor.core.config import AppConfig
 from wedding_editor.core.policy import build_policy
+from wedding_editor.orchestration import (
+    JobState,
+    build_desktop_pipeline_plan,
+    run_desktop_pipeline_job,
+)
 
 
 def _fixture(tmp_path: Path) -> tuple[Path, AppConfig, Any, str]:
@@ -200,6 +205,101 @@ def test_auto_pipeline_builds_premiere_package_without_writing_source(
     source = index.parent.parent / "source" / "camera_a.mp4"
     assert hashlib.sha256(source.read_bytes()).hexdigest() == before
 
+
+
+def test_ai_core_runs_real_desktop_pipeline_and_resumes_after_review(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    index, config, policy, before = _fixture(tmp_path)
+    source_root = index.parent.parent / "source"
+
+    def fake_analysis(
+        index_path: Path,
+        *,
+        policy: Any,
+        writer: Any,
+        params: Any,
+        limit: int | None = None,
+    ) -> dict[str, Any]:
+        document = ShotsDocument(
+            media_id="synthetic-001",
+            relative_path="camera_a.mp4",
+            fps_num=25,
+            fps_den=1,
+            duration_frames=50,
+            width=1920,
+            height=1080,
+            detector={"name": "synthetic"},
+            library={"test": "fixture"},
+            shots=(
+                {
+                    "id": "shot-001",
+                    "media_id": "synthetic-001",
+                    "start_frame": 0,
+                    "end_frame": 50,
+                    "scene_score": 1.0,
+                },
+            ),
+        )
+        writer.write_json(
+            "shots.json",
+            {
+                "schema": SHOTS_SCHEMA,
+                "media_count": 1,
+                "media": [document.model_dump(mode="json", by_alias=True)],
+            },
+        )
+        return {"requested": 1, "completed": 1, "failed": []}
+
+    monkeypatch.setattr(automation, "run_scene_detection", fake_analysis)
+    monkeypatch.setattr(
+        automation,
+        "score_documents",
+        lambda documents, media_paths, **kwargs: {
+            "schema": "ai-editor-shot-quality/1",
+            "method": "synthetic-test",
+            "scoring": "test-fixture",
+            "shot_count": 1,
+            "selected_count": 1,
+            "selection_ratio": 1.0,
+            "selected_shot_ids": ["shot-001"],
+            "shots": [],
+            "source_policy": "read_only",
+        },
+    )
+
+    plan = build_desktop_pipeline_plan(
+        index,
+        config=config,
+        policy=policy,
+        profile_id="social_reels",
+    )
+    waiting = run_desktop_pipeline_job(plan, approval_granted=lambda _checkpoint: False)
+
+    workspace = policy.output_root / "jobs" / str(plan.request.job_id)
+    assert waiting.job_state is JobState.WAITING_FOR_USER
+    assert (workspace / "auto_report.json").is_file()
+    assert (workspace / "premiere_import.xml").is_file()
+    assert (workspace / "review_summary.json").is_file()
+    assert not (workspace / "export_preparation.json").exists()
+
+    completed = run_desktop_pipeline_job(
+        plan,
+        approval_granted=lambda _checkpoint: True,
+        resume_from=waiting,
+    )
+
+    assert completed.job_state is JobState.COMPLETED
+    assert completed.completed_stage_ids == plan.requested_module_ids
+    assert (workspace / "export_preparation.json").is_file()
+    export_prep = json.loads(
+        (workspace / "export_preparation.json").read_text(encoding="utf-8")
+    )
+    assert export_prep["review_approved"] is True
+    assert export_prep["render_execution"] == "not_started"
+    assert export_prep["premiere_launch"] == "not_started"
+    assert export_prep["source_media_modified"] is False
+    assert hashlib.sha256((source_root / "camera_a.mp4").read_bytes()).hexdigest() == before
 
 def test_auto_pipeline_rejects_index_outside_approved_roots(tmp_path: Path) -> None:
     index, config, policy, _ = _fixture(tmp_path)
