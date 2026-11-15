@@ -10,8 +10,8 @@ import os
 import re
 import tempfile
 import time
+from collections.abc import Callable
 from pathlib import Path
-from typing import Callable
 
 from ..bridge_pairing import (
     BridgeCredential,
@@ -26,8 +26,8 @@ from .bridge_activation import (
     activate_bridge_from_signed_token,
 )
 from .models import LicenseDecision
-from .verifier import LicenseVerificationError, LicenseVerifier
 from .trusted_keys import TRUSTED_LICENSE_PUBLIC_KEYS
+from .verifier import LicenseVerificationError, LicenseVerifier
 
 
 class LicenseRuntimeError(RuntimeError):
