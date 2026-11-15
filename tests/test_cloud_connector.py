@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 import pytest
 
-from wedding_editor.cloud.connector import CloudConfig, CloudConnector, CloudConnectorError
+from wedding_editor.cloud.connector import (\n    CloudConfig, CloudConnector, CloudConnectorError, desktop_capabilities,\n)
 
 
 class FakeResponse:
@@ -141,3 +141,14 @@ def test_complete_task_posts_only_small_metadata():
     assert captured["url"] == "https://cloud.example/api/v1/tasks/task_123/complete"
     assert captured["body"]["device_id"] == "desktop-worker-0001"
     assert captured["body"]["result"]["summary"] == "Plan ready"
+
+
+
+def test_desktop_capabilities_only_advertise_active_premiere_bridge():
+    inactive = desktop_capabilities(premiere_bridge_active=False)
+    active = desktop_capabilities(premiere_bridge_active=True)
+
+    assert "premiere-bridge" not in inactive
+    assert "premiere-bridge" in active
+    assert set(inactive) <= set(active)
+    assert len(active) == len(set(active))
