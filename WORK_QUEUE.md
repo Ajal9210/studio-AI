@@ -1,42 +1,39 @@
 # KARIMOV PRODUCTION AI EDITOR | Work Queue
 
-Last baseline sync: 2026-11-15
+Last updated: 2026-11-15
 
-## Active source of truth
-Main PC: `D:\Projects\wedding-ai-editor`
+## Canonical project and computers
+- Main PC: `D:\Projects\wedding-ai-editor`
+- Abdulloh PC: `C:\Users\Abdulloh\Projects\KARIMOV_PRODUCTION_AI_EDITOR\app`
+- Main local Git repository initialized. Initial protected snapshot: `35c94b6`.
+- Private GitHub remote is not created/connected yet. Proposed repository: `Ajal9210/karimov-production-ai-editor`.
+- Do not assume cloud synchronization is active until the remote URL is configured and both machines complete push/fetch verification.
 
-Helper workspace: `C:\Users\Abdulloh\Projects\KARIMOV_PRODUCTION_AI_EDITOR\app`
+## Completed
+- [x] Existing project snapshot on both PCs inspected.
+- [x] Main PC Git repository initialized on branch `main`.
+- [x] Initial protected snapshot committed: 174 files, 35,577 lines.
+- [x] Expanded `.gitignore` to exclude local configuration, secrets, environments, backups, outputs, user media, and Premiere project files.
+- [x] Confirmed `configs/local.yaml`, `.venv`, `backups/`, and pinned FFmpeg executable are ignored.
+- [x] Initial staged-file secret scan found no GitHub token, API key literal, or private-key block.
+- [x] VS Code launch requested on both PCs.
 
-## Completed setup
-- [x] Copy canonical source snapshot to Abdulloh PC.
-- [x] Verify transfer archive SHA-256 on both PCs.
-- [x] Install helper Python runtime and development dependencies.
-- [x] Copy pinned FFmpeg and uv tools; verify binary hashes.
-- [x] Install VS Code Python, Pylance, and Ruff extensions on Abdulloh.
-- [x] Add matching VS Code workspace settings on both PCs.
-- [x] Configure helper-only synthetic source root and isolated output root.
-- [x] Run doctor with explicit local config: all checks OK on both PCs.
-- [x] Add `DEV_CHECKS.cmd`; helper run passed Ruff, compileall, and 123 tests.
+## Immediate blockers
+- [ ] Create private GitHub repository `Ajal9210/karimov-production-ai-editor` (the connected GitHub tools do not expose repository-creation).
+- [ ] Add `origin` to main PC and push protected main snapshot.
+- [ ] Create a clean helper checkout from `origin/main`; preserve the existing helper workspace until its unique render-capability work is safely transferred.
+- [ ] Integrate helper render-capability prototype on a dedicated branch and review it on main.
+- [ ] Verify VS Code process and workspace on both PCs.
+- [ ] Verify coding-agent/model availability independently on each PC. Do not rely on OpenCode until a real model response is confirmed.
 
-## Pending
-- [ ] Verify OpenCode model connectivity on main PC.
-- [ ] Verify a trusted VS Code installation on main PC. Current install attempt has not produced a verified `Code.exe`.
-- [ ] Establish reviewed Git/patch integration workflow for helper contributions.
-- [ ] Implement Phase 1 orchestration additively, following `docs/ai-core-phase1-design.md`.
+## Work ownership
+- Main PC: AI Core architecture, orchestrator, integration, review, release.
+- Abdulloh PC: isolated modules, render capability strategy, tests, lint/type-check, independent continuation.
+- One owner per file at a time. Use separate task branches and handoff notes.
+- When main PC is offline, Abdulloh continues from its local clone and local task branch. Push when internet returns. Main PC later fetches and reviews; never overwrite or force-push.
 
-## Task ownership
-- Main PC: architecture, orchestration integration, canonical code review.
-- Abdulloh PC: assigned isolated modules, lint/type checks, synthetic-only tests.
-- Do not edit the same file on both PCs at the same time.
+## Handoff requirements
+Each task records owner, branch, exact files, pre-change backup/hash, test commands/results, unresolved risks, and integration status. Update the queue only through a reviewed commit.
 
-## Handoff format
-For every completed task record:
-1. Owner and task name.
-2. Exact changed file paths.
-3. Backup location and pre-change hash evidence.
-4. Test/lint commands and exact results.
-5. Remaining risks or blockers.
-6. Whether the change has been reviewed and integrated into the main project.
-
-## Safety gate
-Never sync `.venv`, `configs/local.yaml`, credentials, source media, outputs, logs, backups, or Premiere session files. Original media remains read-only. No render on Abdulloh.
+## Absolute safety rules
+Never sync or commit `.venv/`, `configs/local.yaml`, `.env*` (except example), tokens, API keys, credentials, backups, source media, outputs, logs, FFmpeg binaries, or Premiere session/project files. Do not move, rename, overwrite, or delete original media. Abdulloh uses synthetic-only tests and does not render. Never restart or close an unsaved Premiere session.
