@@ -11,6 +11,7 @@ on:
     branches:
       - main
       - feature/site-workspace-entry-flow
+      - work/phase-1-integration-candidate
   workflow_dispatch:
 
 permissions:

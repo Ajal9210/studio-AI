@@ -11,6 +11,7 @@ on:
       - main
       - feature/site-workspace-entry-flow
       - feature/device-worker-lease-recovery
+      - work/phase-1-integration-candidate
   workflow_dispatch:
 
 permissions:
