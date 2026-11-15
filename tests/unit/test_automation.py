@@ -112,6 +112,13 @@ def test_auto_pipeline_builds_premiere_package_without_writing_source(
                     "id": "shot-001",
                     "media_id": "synthetic-001",
                     "start_frame": 0,
+                    "end_frame": 10,
+                    "scene_score": 1.0,
+                },
+                {
+                    "id": "shot-002",
+                    "media_id": "synthetic-001",
+                    "start_frame": 10,
                     "end_frame": 50,
                     "scene_score": 1.0,
                 },
@@ -135,11 +142,14 @@ def test_auto_pipeline_builds_premiere_package_without_writing_source(
             "schema": "ai-editor-shot-quality/1",
             "method": "synthetic-test",
             "scoring": "test-fixture",
-            "shot_count": 1,
-            "selected_count": 1,
+            "shot_count": 2,
+            "selected_count": 2,
             "selection_ratio": 1.0,
-            "selected_shot_ids": ["shot-001"],
-            "shots": [],
+            "selected_shot_ids": ["shot-001", "shot-002"],
+            "shots": [
+                {"shot_id": "shot-001", "sharpness": 0.9, "exposure": 0.9, "contrast": 0.9, "total": 0.9},
+                {"shot_id": "shot-002", "sharpness": 0.9, "exposure": 0.9, "contrast": 0.9, "total": 0.9},
+            ],
             "source_policy": "read_only",
         },
     )
@@ -161,12 +171,16 @@ def test_auto_pipeline_builds_premiere_package_without_writing_source(
     assert report["sequence"]["width"] == 1080
     assert report["sequence"]["height"] == 1920
     assert "sequence_format" in report["profile_settings_applied"]
+    assert "shot_pacing" in report["profile_settings_applied"]
+    assert "shot_pacing" not in report["profile_settings_pending"]
+    assert report["profile_pacing"]["excluded_short_shots"] == 1
     assert report["premiere_project_modified"] is False
     assert report["cloud_transfer"] is False
     assert (output_dir / "edl.json").is_file()
     assert (output_dir / "auto_report.json").is_file()
     assert (output_dir / "sync_report.json").is_file()
     assert (output_dir / "quality_report.json").is_file()
+    assert (output_dir / "edit_decisions.json").is_file()
     assert (output_dir / "render_job.json").is_file()
     assert (output_dir / "render_job_report.json").is_file()
     render_job = json.loads((output_dir / "render_job.json").read_text(encoding="utf-8"))
@@ -263,7 +277,9 @@ def test_ai_core_runs_real_desktop_pipeline_and_resumes_after_review(
             "selected_count": 1,
             "selection_ratio": 1.0,
             "selected_shot_ids": ["shot-001"],
-            "shots": [],
+            "shots": [
+                {"shot_id": "shot-001", "sharpness": 0.9, "exposure": 0.9, "contrast": 0.9, "total": 0.9},
+            ],
             "source_policy": "read_only",
         },
     )
@@ -281,6 +297,7 @@ def test_ai_core_runs_real_desktop_pipeline_and_resumes_after_review(
     assert (workspace / "auto_report.json").is_file()
     assert (workspace / "premiere_import.xml").is_file()
     assert (workspace / "review_summary.json").is_file()
+    assert (workspace / "edit_decisions.json").is_file()
     assert not (workspace / "export_preparation.json").exists()
 
     completed = run_desktop_pipeline_job(
