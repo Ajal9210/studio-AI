@@ -1,5 +1,6 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.middleware.sessions import SessionMiddleware
 from app.core.config import get_settings
 from app.core.database import initialize_development_schema
 from app.api.health import router as health_router
@@ -15,6 +16,12 @@ app = FastAPI(
     description="Studio AI account, licensing and cloud task API",
     docs_url="/docs" if settings.environment != "production" else None,
     redoc_url=None,
+)
+app.add_middleware(
+    SessionMiddleware,
+    secret_key=settings.session_secret_key,
+    same_site="lax",
+    https_only=settings.environment == "production",
 )
 app.add_middleware(
     CORSMiddleware,
