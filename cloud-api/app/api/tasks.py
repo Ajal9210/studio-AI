@@ -5,7 +5,7 @@ from typing import Any, Literal
 
 from fastapi import APIRouter, Cookie, Depends, Header, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field, field_validator
-from sqlalchemy import or_, select, update
+from sqlalchemy import case, or_, select, update
 from sqlalchemy.orm import Session
 
 from app.api.auth import _current_session, SESSION_COOKIE
@@ -283,10 +283,25 @@ def cancel_task(
     ))
     if task is None:
         raise HTTPException(status_code=404, detail="Task not found.")
-    if task.status == "queued":
-        task.status = "cancelled"
-    elif task.status == "running":
-        task.status = "cancel_requested"
-    task.updated_at = datetime.now(timezone.utc)
+    db.execute(
+        update(CloudTask)
+        .where(
+            CloudTask.id == task_id,
+            CloudTask.user_id == user.id,
+            CloudTask.status.in_(("queued", "running")),
+        )
+        .values(
+            status=case(
+                (CloudTask.status == "queued", "cancelled"),
+                else_="cancel_requested",
+            ),
+            updated_at=datetime.now(timezone.utc),
+        )
+    )
     db.commit()
-    return {"cancel_requested": True, "task": task_payload(task)}
+    db.refresh(task)
+    return {
+        "cancel_requested": task.status == "cancel_requested",
+        "cancelled": task.status == "cancelled",
+        "task": task_payload(task),
+    }
