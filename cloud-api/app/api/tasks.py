@@ -5,7 +5,7 @@ from typing import Any, Literal
 
 from fastapi import APIRouter, Cookie, Depends, Header, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field, field_validator
-from sqlalchemy import select, update
+from sqlalchemy import or_, select, update
 from sqlalchemy.orm import Session
 
 from app.api.auth import _current_session, SESSION_COOKIE
@@ -173,7 +173,7 @@ def claim_task(
     device = _owned_device(db, user.id, payload.device_id)
     task = db.scalar(select(CloudTask).where(
         CloudTask.user_id == user.id,
-        CloudTask.device_id == device.id,
+        or_(CloudTask.device_id == device.id, CloudTask.device_id.is_(None)),
         CloudTask.status == "queued",
     ).order_by(CloudTask.created_at.asc()).limit(1))
     if task is None:
@@ -181,8 +181,13 @@ def claim_task(
     now = datetime.now(timezone.utc)
     claimed = db.execute(
         update(CloudTask)
-        .where(CloudTask.id == task.id, CloudTask.user_id == user.id, CloudTask.status == "queued")
-        .values(status="running", updated_at=now)
+        .where(
+            CloudTask.id == task.id,
+            CloudTask.user_id == user.id,
+            CloudTask.status == "queued",
+            or_(CloudTask.device_id == device.id, CloudTask.device_id.is_(None)),
+        )
+        .values(device_id=device.id, status="running", updated_at=now)
     )
     db.commit()
     if claimed.rowcount != 1:
