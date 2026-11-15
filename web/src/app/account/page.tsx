@@ -135,35 +135,35 @@ export default function AccountPage() {
       {!user ? <section className="account-panel auth-panel">
         <div className="panel-eyebrow">STUDIO AI ACCOUNT / 01</div>
         <button type="button" className="google-quick" onClick={()=>router.push(API+"/auth/google/login")} disabled={!googleEnabled||busy}>
-          <span className="google-g">G</span><span className="google-quick-copy"><b>Google bilan tezkor ro‘yxatdan o‘tish</b><small>{googleEnabled?"Bir bosishda xavfsiz davom eting":"Google OAuth sozlamalari kutilmoqda"}</small></span><i>↗</i>
+          <span className="google-g">G</span><span className="google-quick-copy"><b>{tr("Google orqali davom etish","Продолжить через Google","Continue with Google")}</b><small>{googleEnabled?"Bir bosishda xavfsiz davom eting":"Google OAuth sozlamalari kutilmoqda"}</small></span><i>↗</i>
         </button>
-        <div className="auth-divider"><span>YOKI EMAIL ORQALI</span></div>
+        <div className="auth-divider"><span>{tr("YOKI EMAIL ORQALI","ИЛИ ЧЕРЕЗ EMAIL","OR CONTINUE WITH EMAIL")}</span></div>
         <div className="auth-tabs">
-          <button className={mode==="login"?"active":""} onClick={()=>{setMode("login");setPendingVerification(false);}}>Kirish</button>
-          <button className={mode==="register"?"active":""} onClick={()=>{setMode("register");setPendingVerification(false);}}>Ro‘yxatdan o‘tish</button>
+          <button className={mode==="login"?"active":""} onClick={()=>{setMode("login");setPendingVerification(false);}}>{tr("Kirish","Войти","Sign in")}</button>
+          <button className={mode==="register"?"active":""} onClick={()=>{setMode("register");setPendingVerification(false);}}>{tr("Ro‘yxatdan o‘tish","Регистрация","Sign up")}</button>
         </div>
         {pendingVerification ? <div className="verify-panel">
-          <h2>Emailni tasdiqlash</h2>
+          <h2>{tr("Emailni tasdiqlash","Подтверждение email","Verify your email")}</h2>
           <p>Email yuborish xizmati hali ulanmagan. Mahalliy sinov uchun server bergan tasdiqlash kodini kiriting.</p>
-          <label>Tasdiqlash kodi</label>
-          <input value={verificationToken} onChange={e=>setVerificationToken(e.target.value)} placeholder="Tasdiqlash tokeni"/>
-          <button className="account-primary" onClick={verifyEmail} disabled={busy||!verificationToken}>Tasdiqlash va davom etish <span>↗</span></button>
+          <label>{tr("Tasdiqlash kodi","Код подтверждения","Verification code")}</label>
+          <input value={verificationToken} onChange={e=>setVerificationToken(e.target.value)} placeholder={tr("Tasdiqlash tokeni","Код подтверждения","Verification token")}/>
+          <button className="account-primary" onClick={verifyEmail} disabled={busy||!verificationToken}>{tr("Tasdiqlash va davom etish","Подтвердить и продолжить","Verify and continue")} <span>↗</span></button>
         </div> : <form onSubmit={handleSubmit}>
-          {mode==="register" && <><label>Ismingiz</label><input value={displayName} onChange={e=>setDisplayName(e.target.value)} placeholder="Ism" maxLength={120}/></>}
+          {mode==="register" && <><label>{tr("Ismingiz","Ваше имя","Your name")}</label><input value={displayName} onChange={e=>setDisplayName(e.target.value)} placeholder={tr("Ism","Имя","Name")} maxLength={120}/></>}
           <label>Email</label><input type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="name@example.com" autoComplete="email" required/>
-          <label>Parol</label><input type="password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="Kamida 12 ta belgi" minLength={mode==="register"?12:1} maxLength={256} autoComplete={mode==="register"?"new-password":"current-password"} required/>
+          <label>{tr("Parol","Пароль","Password")}</label><input type="password" value={password} onChange={e=>setPassword(e.target.value)} placeholder={tr("Kamida 12 ta belgi","Не менее 12 символов","At least 12 characters")} minLength={mode==="register"?12:1} maxLength={256} autoComplete={mode==="register"?"new-password":"current-password"} required/>
           <button className="account-primary" type="submit" disabled={busy}>{busy?"Kutilmoqda...":mode==="login"?"Hisobga kirish":"Hisob yaratish"} <span>↗</span></button>
         </form>}
         <div className="auth-foot">Sessiya himoyasi: HttpOnly cookie · Argon2 parol xeshi</div>
       </section> : <div className="account-dashboard">
         <section className="account-panel account-profile">
           <div className="profile-monogram">{(user.display_name||user.email).slice(0,1).toUpperCase()}</div>
-          <div className="profile-copy"><div className="panel-eyebrow">ACCOUNT / ACTIVE SESSION</div><h2>{user.display_name||"Studio AI foydalanuvchisi"}</h2><p>{user.email}</p></div>
+          <div className="profile-copy"><div className="panel-eyebrow">{tr("HISOB / FAOL SESSIYA","АККАУНТ / АКТИВНАЯ СЕССИЯ","ACCOUNT / ACTIVE SESSION")}</div><h2>{user.display_name||"Studio AI foydalanuvchisi"}</h2><p>{user.email}</p></div>
           <span className={"verify-state "+(user.email_verified?"verified":"")}>{user.email_verified?"EMAIL VERIFIED":"EMAIL NOT VERIFIED"}</span>
         </section>
         <section className="account-panel license-panel">
-          <div className="license-heading"><div><div className="panel-eyebrow">YOUR AI TOOLKIT / 02</div><h2>{tr("AI modullarini tanlang","Выберите AI-модули","Choose AI modules")}</h2><p>{tr("Istalgan modullarni tanlang. Boshlang‘ich hisobda 3 ta joy mavjud.","Выберите нужные модули. В стартовом аккаунте доступно 3 места.","Choose your modules. The starter account includes 3 slots.")}</p></div>
-            <div className="slot-meter"><strong>{selected.length}<i> / {license?.slot_limit??3}</i></strong><span>FAOL MODUL</span></div>
+          <div className="license-heading"><div><div className="panel-eyebrow">{tr("SIZNING AI VOSITALARINGIZ / 02","ВАШИ AI-ИНСТРУМЕНТЫ / 02","YOUR AI TOOLKIT / 02")}</div><h2>{tr("AI modullarini tanlang","Выберите AI-модули","Choose AI modules")}</h2><p>{tr("Istalgan modullarni tanlang. Boshlang‘ich hisobda 3 ta joy mavjud.","Выберите нужные модули. В стартовом аккаунте доступно 3 места.","Choose your modules. The starter account includes 3 slots.")}</p></div>
+            <div className="slot-meter"><strong>{selected.length}<i> / {license?.slot_limit??3}</i></strong><span>{tr("FAOL MODUL","АКТИВНЫЕ МОДУЛИ","ACTIVE MODULES")}</span></div>
           </div>
           <div className="slot-track"><span style={{width:Math.min(100,(selected.length/(license?.slot_limit??3))*100)+"%"}}/></div>
           <div className="feature-picker">{FEATURES.map((feature,index)=>{
