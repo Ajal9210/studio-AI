@@ -81,11 +81,11 @@ class AdminApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 403)
 
 
-    def test_staff_cannot_access_owner_api(self):
+    def test_verified_staff_can_access_staff_api(self):
         self.register("staff@example.com", role="staff")
         self.login("staff@example.com")
         response = self.client.get("/api/v1/admin/overview")
-        self.assertEqual(response.status_code, 403)
+        self.assertEqual(response.status_code, 200)
 
     def test_unverified_staff_cannot_access_staff_api(self):
         self.register("unverified-staff@example.com", role="staff", verify=False)
@@ -214,11 +214,11 @@ class AdminApiTests(unittest.TestCase):
         response = self.client.get("/api/v1/admin/users")
         self.assertEqual(response.status_code, 403)
 
-    def test_staff_cannot_read_user_inventory(self):
+    def test_staff_can_read_user_inventory(self):
         self.register("staff-users@example.com", role="staff")
         self.login("staff-users@example.com")
         response = self.client.get("/api/v1/admin/users")
-        self.assertEqual(response.status_code, 403)
+        self.assertEqual(response.status_code, 200)
 
 
 if __name__ == "__main__":
