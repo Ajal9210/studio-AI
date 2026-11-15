@@ -262,14 +262,18 @@ def complete_task(
         raise HTTPException(status_code=404, detail="Task not found for this device.")
     if task.status == "cancel_requested":
         task.status = "cancelled"
+        task.lease_expires_at = None
         task.updated_at = datetime.now(timezone.utc)
+        db.execute(update(Device).where(Device.id == device.id).values(state="ready", last_seen_at=task.updated_at))
         db.commit()
         return {"completed": False, "task": task_payload(task)}
     if task.status != "running":
         raise HTTPException(status_code=409, detail="Task is not in running state.")
     task.result = payload.result
     task.status = "completed"
+    task.lease_expires_at = None
     task.updated_at = datetime.now(timezone.utc)
+    db.execute(update(Device).where(Device.id == device.id).values(state="ready", last_seen_at=task.updated_at))
     db.commit()
     db.refresh(task)
     return {"completed": True, "task": task_payload(task)}
@@ -297,7 +301,9 @@ def fail_task(
         task.result = {"error": payload.error}
     else:
         raise HTTPException(status_code=409, detail="Task is not in running state.")
+    task.lease_expires_at = None
     task.updated_at = datetime.now(timezone.utc)
+    db.execute(update(Device).where(Device.id == device.id).values(state="ready", last_seen_at=task.updated_at))
     db.commit()
     db.refresh(task)
     return {"failed": task.status == "failed", "task": task_payload(task)}
