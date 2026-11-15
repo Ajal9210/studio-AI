@@ -1,4 +1,4 @@
-﻿"""Protected FFmpeg audio extraction and camera-pair synchronization."""
+"""Protected FFmpeg audio extraction and camera-pair synchronization."""
 
 from __future__ import annotations
 
@@ -234,6 +234,9 @@ def run_audio_sync(
         "sync_mode": "windowed_multicam" if use_windowed_multicam else "pairwise_fallback",
         "drift_window_seconds": config.sync.drift_window_s,
         "drift_step_seconds": config.sync.drift_step_s,
+        "source_files": {
+            camera: str(candidates[camera][1]["relative_path"]) for camera in camera_names
+        },
     }
     writer.write_json("sync_report.json", report)
     return report

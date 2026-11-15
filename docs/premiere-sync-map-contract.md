@@ -58,3 +58,13 @@ Define the fail-closed hand-off between verified Multicam Sync results and the l
 
 ## Current implementation boundary
 `analysis.sync_map.validate_verified_sync_map` validates and normalizes this contract. It does not yet generate FCP7 XML or send Bridge commands. That next stage requires source identity re-check and a separate explicit confirmation flow.
+
+
+## Builder integration (implemented)
+`analysis.sync_map.build_verified_sync_map` converts the current `ai-editor-audio-sync/1` report into this contract only when:
+- The report is fully `synchronized` and uses `windowed_multicam`, not pairwise fallback.
+- Every candidate camera has `status=ok`, no manual-review flag, verified drift, and only `ok` segments.
+- The report's camera-to-relative-path map matches the source SHA-256 manifest (`source-manifest/1`); size and digest are copied from that manifest.
+- Source paths are relative and traversal-free. Missing or mismatched manifest entries fail closed.
+
+The builder is still data-only. It does not read source media, create XML, or contact Premiere. The manifest binding proves which source files the report refers to; a future export stage must still re-check their current hashes immediately before writing an output artifact.
