@@ -184,6 +184,7 @@ def build_desktop_pipeline_plan(
                 "sync_report.json",
                 "shots.json",
                 "quality_report.json",
+                "edit_decisions.json",
                 "edl.json",
                 "premiere_import.xml",
                 "render_job_report.json",
