@@ -9,6 +9,7 @@ from app.api.auth import router as auth_router
 from app.api.devices import router as devices_router
 from app.api.tasks import router as tasks_router
 from app.api.admin import router as admin_router
+from app.api.support import router as support_router
 
 settings = get_settings()
 app = FastAPI(
@@ -37,6 +38,7 @@ app.include_router(auth_router, prefix=settings.api_prefix)
 app.include_router(devices_router, prefix=settings.api_prefix)
 app.include_router(tasks_router, prefix=settings.api_prefix)
 app.include_router(admin_router, prefix=settings.api_prefix)
+app.include_router(support_router, prefix=settings.api_prefix)
 
 
 @app.on_event("startup")
