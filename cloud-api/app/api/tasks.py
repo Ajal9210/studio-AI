@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import json
 import re
 from typing import Any, Literal
@@ -20,7 +20,7 @@ FORBIDDEN_OPTION_KEYS = {
     "directory", "file_uri", "media_uri", "source_uri", "local_uri",
 }
 LOCAL_PATH = re.compile(r"[A-Za-z]:[\\/]|\\\\|/(?:Users|home|mnt|Volumes)/", re.IGNORECASE)
-MAX_RESULT_BYTES = 64 * 1024
+MAX_RESULT_BYTES = 64 * 1024\nWORKER_LEASE = timedelta(minutes=10)\nREQUIRED_CAPABILITY = {\n    "media_analysis": "media-analysis",\n    "audio_analysis": "audio-analysis",\n    "storyboard": "render-planning",\n}
 
 
 def _validate_metadata(value: Any) -> None:
@@ -168,17 +168,60 @@ def claim_task(
     session_cookie: str | None = Cookie(default=None, alias=SESSION_COOKIE),
     db: Session = Depends(get_db),
 ):
-    """Atomically claim one queued task assigned to this account's device."""
+    """Reserve a ready device and atomically lease at most one compatible task."""
     user = current_user(authorization, session_cookie, db)
+    now = datetime.now(timezone.utc)
     device = _owned_device(db, user.id, payload.device_id)
-    task = db.scalar(select(CloudTask).where(
+
+    # Recover expired work. Cancel requests are terminal; other tasks return to the queue.
+    expired = db.scalars(select(CloudTask).where(
+        CloudTask.user_id == user.id,
+        CloudTask.status.in_(("running", "cancel_requested")),
+        CloudTask.lease_expires_at.is_not(None),
+        CloudTask.lease_expires_at <= now,
+    )).all()
+    for item in expired:
+        item.status = "cancelled" if item.status == "cancel_requested" else "queued"
+        item.device_id = None
+        item.lease_expires_at = None
+        item.updated_at = now
+    if expired:
+        db.flush()
+
+    # A device cannot claim again while it has an unexpired task.
+    active = db.scalar(select(CloudTask.id).where(
+        CloudTask.device_id == device.id,
+        CloudTask.status.in_(("running", "cancel_requested")),
+        CloudTask.lease_expires_at > now,
+    ).limit(1))
+    if active is not None or device.state != "ready":
+        db.rollback()
+        return {"task": None}
+
+    reserved = db.execute(
+        update(Device)
+        .where(Device.id == device.id, Device.user_id == user.id, Device.state == "ready")
+        .values(state="busy", last_seen_at=now)
+    )
+    if reserved.rowcount != 1:
+        db.rollback()
+        return {"task": None}
+
+    candidates = db.scalars(select(CloudTask).where(
         CloudTask.user_id == user.id,
         or_(CloudTask.device_id == device.id, CloudTask.device_id.is_(None)),
         CloudTask.status == "queued",
-    ).order_by(CloudTask.created_at.asc()).limit(1))
+    ).order_by(CloudTask.created_at.asc())).all()
+    task = next((
+        item for item in candidates
+        if REQUIRED_CAPABILITY.get(item.task_type) is None
+        or REQUIRED_CAPABILITY[item.task_type] in (device.capabilities or [])
+    ), None)
     if task is None:
+        db.execute(update(Device).where(Device.id == device.id).values(state="ready"))
+        db.commit()
         return {"task": None}
-    now = datetime.now(timezone.utc)
+
     claimed = db.execute(
         update(CloudTask)
         .where(
@@ -187,11 +230,17 @@ def claim_task(
             CloudTask.status == "queued",
             or_(CloudTask.device_id == device.id, CloudTask.device_id.is_(None)),
         )
-        .values(device_id=device.id, status="running", updated_at=now)
+        .values(
+            device_id=device.id,
+            status="running",
+            lease_expires_at=now + WORKER_LEASE,
+            updated_at=now,
+        )
     )
-    db.commit()
     if claimed.rowcount != 1:
+        db.rollback()
         return {"task": None}
+    db.commit()
     refreshed = db.scalar(select(CloudTask).where(CloudTask.id == task.id))
     return {"task": task_payload(refreshed) if refreshed else None}
 
