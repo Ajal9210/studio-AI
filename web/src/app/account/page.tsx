@@ -3,7 +3,7 @@ import { FormEvent, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import "./account.css";
 
-const API = (process.env.NEXT_PUBLIC_VANTA_API_URL || "http://127.0.0.1:8000") + "/api/v1";
+const API = "/api/v1";
 type User = { id: string; email: string; display_name: string | null; email_verified: boolean };
 type License = { plan_code: string; subscription_status: string; addon_count: number; slot_limit: number; selected_features: string[]; remaining_slots: number };
 const FEATURES = [
