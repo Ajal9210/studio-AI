@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useSyncExternalStore } from "react";
 import "./language-provider.css";
 
 export type Language = "uz" | "ru" | "en";
@@ -18,16 +18,28 @@ export function useLanguage() {
   return { ...value, labels: labels[value.language] };
 }
 
+const LANGUAGE_EVENT = "studio-ai-language-change";
+function subscribeLanguage(onChange: () => void) {
+  window.addEventListener("storage", onChange);
+  window.addEventListener(LANGUAGE_EVENT, onChange);
+  return () => {
+    window.removeEventListener("storage", onChange);
+    window.removeEventListener(LANGUAGE_EVENT, onChange);
+  };
+}
+function getLanguageSnapshot(): Language {
+  const saved = window.localStorage.getItem("studio-ai-language");
+  return saved === "uz" || saved === "ru" || saved === "en" ? saved : "uz";
+}
+function getServerLanguageSnapshot(): Language { return "uz"; }
+
 export function LanguageProvider({ children }: { children: React.ReactNode }) {
-  const [language, setLanguage] = useState<Language>(() => {
-    if (typeof window === "undefined") return "uz";
-    const saved = window.localStorage.getItem("studio-ai-language");
-    return saved === "uz" || saved === "ru" || saved === "en" ? saved : "uz";
-  });
+  // useSyncExternalStore keeps SSR hydration stable, then reads the saved browser preference.
+  const language = useSyncExternalStore(subscribeLanguage, getLanguageSnapshot, getServerLanguageSnapshot);
   useEffect(() => { document.documentElement.lang = language; }, [language]);
   const changeLanguage = (value: Language) => {
-    setLanguage(value);
     window.localStorage.setItem("studio-ai-language", value);
+    window.dispatchEvent(new Event(LANGUAGE_EVENT));
   };
   const context = useMemo(() => ({ language, setLanguage: changeLanguage }), [language]);
   return <LanguageContext.Provider value={context}>
