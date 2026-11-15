@@ -206,11 +206,14 @@ def test_source_mutation_is_detected_and_delivery_is_blocked(tmp_path: Path) -> 
     workspace = tmp_path / "output" / "jobs" / str(caught.value.checkpoint.job_id)
     assert (workspace / "manifest.end.json").is_file()
     assert (workspace / "manifest.diff.json").is_file()
+    assert caught.value.checkpoint.completed_stage_ids == ("ingest",)
 
 
 def test_missing_declared_output_blocks_job(tmp_path: Path) -> None:
-    with pytest.raises(OrchestrationError, match="stopped safely"):
+    with pytest.raises(OrchestrationError, match="stopped safely") as caught:
         _run(tmp_path, omit_output="analyze")
+
+    assert "analyze" not in caught.value.checkpoint.completed_stage_ids
 
 
 def test_plan_must_end_at_export_preparation(tmp_path: Path) -> None:
