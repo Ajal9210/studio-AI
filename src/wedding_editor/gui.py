@@ -12,8 +12,8 @@ import os
 import queue
 import threading
 import tkinter as tk
-from typing import TYPE_CHECKING
 from pathlib import Path
+from typing import TYPE_CHECKING
 from tkinter import filedialog, messagebox, simpledialog, ttk
 
 from . import gui_media
