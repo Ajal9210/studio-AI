@@ -50,7 +50,8 @@ def _plan(
         ("plan", ("analyze",), JobState.PLANNING),
         ("edit", ("plan",), JobState.EDITING),
         ("qc", ("edit",), JobState.QUALITY_CHECK),
-        ("package", ("qc",), JobState.EXPORT_PREPARATION),
+        ("review", ("qc",), JobState.READY_FOR_REVIEW),
+        ("package", ("review",), JobState.EXPORT_PREPARATION),
     )
     requested: list[str] = []
     states: dict[str, JobState] = {}
@@ -208,7 +209,7 @@ def test_missing_declared_output_blocks_job(tmp_path: Path) -> None:
 def test_plan_must_end_at_export_preparation(tmp_path: Path) -> None:
     request, policy, media = _environment(tmp_path)
     registry, requested, states = _plan()
-    states["package"] = JobState.QUALITY_CHECK
+    states["package"] = JobState.READY_FOR_REVIEW
 
     with pytest.raises(ValueError, match="must reach EXPORT_PREPARATION"):
         run_registered_job(
