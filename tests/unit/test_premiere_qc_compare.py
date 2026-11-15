@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import unittest
-from pathlib import Path
+from pathlib import PureWindowsPath
 
 from wedding_editor.premiere_qc_compare import compare_snapshot_to_handoff_xml
 from tools.sync_validation.validate_post_import_qc import validate_qc_receipt
@@ -11,7 +11,7 @@ from tools.sync_validation.validate_post_import_qc import validate_qc_receipt
 
 class SnapshotComparisonTests(unittest.TestCase):
     def fixture(self):
-        media = Path("C:/Synthetic/SOURCE/camera-a.mp4")
+        media = PureWindowsPath("C:/Synthetic/SOURCE/camera-a.mp4")
         xml = (
             '<xmeml version="5"><sequence><rate><timebase>30</timebase><ntsc>FALSE</ntsc></rate>'
             '<media><video><track><clipitem id="clip-a"><start>30</start><end>90</end>'
