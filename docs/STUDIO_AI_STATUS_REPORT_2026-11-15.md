@@ -116,3 +116,18 @@ Ikkala ish branchi alohida `work/integration-handoff-review` nomli vaqtinchalik 
 - Ruff: PASS; Mypy: PASS; Python compile: PASS; git diff --check: PASS.
 
 Integratsion branch faqat tekshiruv uchun. Asosiy `main` ga yoki ishlab turgan feature branchlarga avtomatik merge qilinmadi. Premiere Pro'ga haqiqiy import ham bajarilmadi.
+
+
+## 9. Bridge preflight va ikki kompyuter yakuniy sinovi (2026-11-15)
+
+Asosiy kompyuterda `src/wedding_editor/premiere_handoff.py` qo'shildi. `preflight_handoff_package` OUTPUT ichidagi handoff manifest va XML xeshlarini, schema/status, SOURCE/OUTPUT ajratilishini, kamida ikki video trekni va XML `file://` manzillarining manifestdagi kamera yo'llariga birma-bir mosligini tekshiradi. U SOURCE media fayllarini ochmaydi yoki hash qilmaydi, Premiere'ni ishga tushirmaydi va Bridge navbatiga buyruq yubormaydi. Qaytadigan receipt `import_authorized=false`, `user_confirmation_required=true` va `bridge_command_queued=false` qiymatlarini aniq qayd etadi.
+
+`multicam_timeline.py` dagi `__all__` ro'yxatiga `export_verified_multicam_handoff` qo'shildi. End-to-end regressiya endi exporter yaratgan aynan o'sha paketni Abdullohning ikkala mustaqil validatoriga va yangi Bridge preflight'ga beradi. Sintetik SOURCE fayllarining baytlari test davomida o'zgarmaganligi ham tekshiriladi.
+
+- Asosiy kompyuter: barcha `tests/unit` testlari **954 PASS** (48.14 s).
+- Yangi preflight + multicam integratsion regression: **18 PASS**.
+- Ruff: PASS; Mypy: PASS; git diff --check: PASS.
+- Abdulloh: XML-to-manifest path mapping qo'shilgach, mustaqil validatorlar **17 PASS**; Python compile va git diff --check PASS.
+- Abdulloh branch yangi commit: `e8e54a8 Verify XML media paths against handoff manifest` (GitHub'ga push qilindi).
+
+Yakuniy integratsiya branchi: `work/integration-handoff-review`. Unga Abdullohning yangilangan validator branchi merge qilindi. Bu alohida review branch bo'lib qoladi. `main` ga merge qilinmadi; haqiqiy Premiere importi, CEP/extension ishga tushirish va foydalanuvchi media fayllari bilan test bajarilmadi.

@@ -156,6 +156,7 @@ def build_multicam_timeline(
 __all__ = [
     "build_multicam_timeline",
     "build_verified_multicam_xml",
+    "export_verified_multicam_handoff",
     "export_verified_multicam_xml",
 ]
 

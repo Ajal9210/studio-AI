@@ -295,6 +295,8 @@ def test_verified_handoff_package_contains_integrity_manifest_and_never_imports(
             str(result["manifest"]),
             "--output-root",
             str(output_root),
+            "--source-root",
+            str(source_root),
         ],
         check=False,
         capture_output=True,
@@ -303,6 +305,12 @@ def test_verified_handoff_package_contains_integrity_manifest_and_never_imports(
     assert manifest_validation.returncode == 0, (
         manifest_validation.stdout + manifest_validation.stderr
     )
+
+    from wedding_editor.premiere_handoff import preflight_handoff_package
+    receipt = preflight_handoff_package(
+        result["manifest"], output_root=output_root, source_root=source_root
+    )
+    assert receipt["status"] == "PASS" and receipt["bridge_command_queued"] is False
 
     for camera_id, source in sources.items():
         assert source.read_bytes() == original[camera_id]
