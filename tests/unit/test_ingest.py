@@ -96,7 +96,7 @@ def test_write_index_uses_safe_writer_and_new_file(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize(
-    "bad_path", ["../outside.mp4", "..\\\\outside.mp4", "C:\\outside.mp4", "\\root.mp4"]
+    "bad_path", ["../outside.mp4", "..\\outside.mp4", "C:\\outside.mp4", "\\root.mp4"]
 )
 def test_unsafe_relative_path_is_rejected(tmp_path: Path, bad_path: str) -> None:
     _, _, policy, inventory, report = _fixture(tmp_path)
