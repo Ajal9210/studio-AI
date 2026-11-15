@@ -196,7 +196,7 @@ def test_cancellation_stops_at_safe_stage_boundary(tmp_path: Path) -> None:
 
 
 def test_source_mutation_is_detected_and_delivery_is_blocked(tmp_path: Path) -> None:
-    request, _policy, media = _environment(tmp_path)
+    media = tmp_path / "source" / "synthetic.bin"
     with pytest.raises(OrchestrationError, match="Source integrity gate failed"):
         _run(tmp_path, mutate_source=media)
 
