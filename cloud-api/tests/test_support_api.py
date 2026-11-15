@@ -90,5 +90,26 @@ class SupportApiTests(unittest.TestCase):
         self.assertEqual(status.json()["status"], "resolved")
 
 
+    def test_staff_can_reply_and_change_status(self):
+        self.register_login("customer-staff-test@example.com")
+        created = self.client.post("/api/v1/support/conversations", json={
+            "subject": "Desktop help", "message": "Ilova ochilmayapti"
+        })
+        cid = created.json()["id"]
+        self.client.post("/api/v1/auth/logout")
+        self.register_login("staff-support@example.com", role="staff")
+        reply = self.client.post(
+            f"/api/v1/support/conversations/{cid}/messages",
+            json={"body": "Murojaatingiz qabul qilindi."},
+        )
+        self.assertEqual(reply.status_code, 201, reply.text)
+        status = self.client.patch(
+            f"/api/v1/support/conversations/{cid}/status",
+            json={"status": "resolved"},
+        )
+        self.assertEqual(status.status_code, 200, status.text)
+        self.assertEqual(status.json()["status"], "resolved")
+
+
 if __name__ == "__main__":
     unittest.main()
