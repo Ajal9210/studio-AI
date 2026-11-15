@@ -22,6 +22,8 @@ def current_user(
     db: Session = Depends(get_db),
 ) -> User:
     _, user = _current_session(authorization, session_cookie, db)
+    if user.role == "admin" and user.email_verified_at is None:
+        raise HTTPException(status_code=403, detail="Verified owner access is required.")
     return user
 
 
