@@ -35,6 +35,28 @@ allowlisted set of feature identifiers. Task payloads may contain prompt text,
 creative profile, task type and user-selected options. They must not contain
 absolute paths, filenames, media bytes, EXIF metadata or project documents.
 
+### Metadata rules (desktop + cloud API)
+
+`src/wedding_editor/cloud/connector.py` and `cloud-api/app/api/tasks.py` apply
+the same rules independently, so a client change or an older backend cannot
+weaken the guarantee. Rules must be changed in both files together.
+
+1. Keys are normalized before matching: camelCase/PascalCase and punctuation
+   become `snake_case` (`filePath` and `FILE_PATH` -> `file_path`). A key is
+   rejected when the normalized form is a known file/media field (`file_path`,
+   `source_path`, `filename`, `directory`, `path`, `media_uri`, ...) or ends
+   with `_path`, `_file`, `_filename`, `_uri`, `_directory`, `_folder` or
+   `_bytes`. Safe compound keys such as `file_size` or `source_media_policy`
+   remain allowed.
+2. String values are rejected when they contain a `file:` URI, a UNC path
+   (`\\server\share`), a Windows drive path (`C:\`, `D:/`), a POSIX
+   home/system path (`/Users/`, `/home/`, `/mnt/`, `/Volumes/`, `/var/`, ...),
+   a relative or home path (`./`, `../`, `~/`) or a known media/document
+   filename extension (`.mp4`, `.mov`, `.mxf`, `.wav`, `.prproj`, `.aep`,
+   `.jpg`, ...).
+3. Web URLs (`https://...`) and plain prose stay allowed; the rules target
+   local filesystem references, not general text.
+
 ## Security requirements
 
 - HTTPS is mandatory outside loopback development.

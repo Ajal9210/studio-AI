@@ -24,7 +24,7 @@ Tasdiqlangan ish muhiti: Python 3.12.16 (`.venv`), pytest 9.x, ruff 0.14.x. Root
 - **FAIL**: 16 ta nuqson topildi (3 HIGH, 7 MEDIUM, 6 LOW).
 - **NOT VERIFIED**: 3 ta jihat (API runtime, brauzer cookie/CORS, production deploy).
 
-Eng muhim xulosa: **"Cloud faqat metadata oladi, media yo'li chiqmaydi" degan va'da to'liq bajarilmagan.** Bir nechta mustaqil bypass mavjud (camelCase kalitlar, UNC/file URI, relative yo'llar, oddiy fayl nomi). Server ko'p holatda ikkinchi qatlam bo'lib ushlaydi, lekin desktop connector'ning o'zi ham mustaqil himoyalanishi shart, chunki u boshqa/kelajakdagi backend bilan ham ishlashi mumkin.
+Eng muhim xulosa: **"Cloud faqat metadata oladi, media yo'li chiqmaydi" degan va'da to'liq bajarilmagan.** Audit paytida bir nechta mustaqil bypass mavjud edi (camelCase kalitlar, UNC/file URI, relative yo'llar, oddiy fayl nomi). **F1-F3 `work/opencode-fix-metadata` branchida tuzatildi** (9-bo'lim), qolgan 13 nuqson ochiq. Server ko'p holatda ikkinchi qatlam bo'lib ushlaydi, lekin desktop connector'ning o'zi ham mustaqil himoyalanishi shart, chunki u boshqa/kelajakdagi backend bilan ham ishlashi mumkin.
 
 ## 2. Topilmalar
 
@@ -32,7 +32,8 @@ Severity: **HIGH** = maxfiylik va'zasini buzadi yoki hisobni himoyasiz qoldiradi
 
 ### F1 — HIGH — Desktop connector UNC va `file:///` yo'llarini o'tkazadi
 
-- Dalil: `src/wedding_editor/cloud/connector.py:252-256`. Regex `^(?:[A-Za-z]:[\\/]|\\\\|/(?:Users|home|mnt|Volumes)/)` `re.match` bilan **boshidan** bog'langan va `\\server\share\x.mp4` (ikkita backslash) hamda `file:///C:/...` ni ushlamaydi.
+- **HOLAT: TUZATILDI** — `connector.py` endi `LOCAL_PATH_PATTERN.search` ishlatadi va `file:`, UNC (`\\server`), drive-letter, POSIX home/system, `./`, `../`, `~/` hamda media fayl kengaytmalarini ushlaydi. Testlar oddiy PASS'ga aylantirildi.
+- Dalil (audit paytida): `src/wedding_editor/cloud/connector.py:252-256`. Regex `^(?:[A-Za-z]:[\\/]|\\\\|/(?:Users|home|mnt|Volumes)/)` `re.match` bilan **boshidan** bog'langan va `\\server\share\x.mp4` (ikkita backslash) hamda `file:///C:/...` ni ushlamaydi.
 - Empirik: `_metadata_only({"note": "\\\\server\\share\\clip.mp4"})` → **ALLOWED**; `{"note": "file:///C:/Media/clip.mp4"}` → **ALLOWED**.
 - Server tomoni bu ikkalasini ushlaydi (`cloud-api/app/api/tasks.py:22` `re.search` ishlatadi), ya'ni hozirgi juftlikda oxirgi to'siq bor. Lekin himoya ikki qatlamli bo'lishi kerak: connector mustaqil ishlatiladi va server versiyasi farq qilishi mumkin.
 - Test: `tests/unit/test_cloud_integration_audit.py::test_connector_blocks_unc_share_path`, `::test_connector_blocks_file_uri` (strict xfail).
@@ -40,7 +41,8 @@ Severity: **HIGH** = maxfiylik va'zasini buzadi yoki hisobni himoyasiz qoldiradi
 
 ### F2 — HIGH — camelCase va suffiksli kalitlar bloklistni chetlab o'tadi
 
-- Desktop: `connector.py:218-232` bloklist + `:241` `clean_key.lower() in forbidden`. `filePath` → `filepath` ≠ `file_path` → **ALLOWED**.
+- **HOLAT: TUZATILDI** — ikkala tomon `_normalize_metadata_key` bilan camelCase/PascalCase'ni `snake_case`ga keltiradi (`filePath` → `file_path`), so'ng aniq bloklist va `_path`/`_file`/`_filename`/`_uri`/`_directory`/`_folder`/`_bytes` suffikslari tekshiriladi. `file_size` kabi xavfsiz kalitlar o'tadi (regressiya testi bor).
+- Dalil (audit paytida): Desktop: `connector.py:218-232` bloklist + `:241` `clean_key.lower() in forbidden`. `filePath` → `filepath` ≠ `file_path` → **ALLOWED**.
 - Server: `tasks.py:30-32` `re.sub(r"[^a-z0-9]+", "_", key.lower())` `filePath` ni `filepath` ga aylantiradi, `FORBIDDEN_OPTION_KEYS` (`tasks.py:16-21`) esa `file_path` ni kutadi → **ALLOWED**.
 - Empirik (ikkala tomon): `filePath`, `sourcePath`, `Path`, `outputPath`, `localPath` — hammasi o'tadi; `fileName`/`file_name` bloklanadi.
 - Test: 6 ta strict xfail (`test_connector_blocks_camel_case_file_keys`, `test_server_blocks_camel_case_file_keys`).
@@ -48,7 +50,8 @@ Severity: **HIGH** = maxfiylik va'zasini buzadi yoki hisobni himoyasiz qoldiradi
 
 ### F3 — MEDIUM — Relative, `~/` va yalang'och fayl nomi metama'lumot sifatida o'tadi
 
-- Desktop: `connector.py:252-256`; server: `tasks.py:22`.
+- **HOLAT: TUZATILDI** — desktop va server bir xil qoidani qo'llaydi: `./`, `../`, `~/`, yo'l ajratgichlari va media/hujjat kengaytmalari (`mp4`, `mov`, `mxf`, `wav`, `prproj`, `aep`, `jpg`, ...) bloklanadi. Web URL (`https://...`) va oddiy matn o'tadi.
+- Dalil (audit paytida): Desktop: `connector.py:252-256`; server: `tasks.py:22`.
 - Empirik: `./relative/clip.mp4`, `../clips/a.mp4`, `~/Videos/a.mp4`, `clip.mp4` — ikkala tomonda **ALLOWED**.
 - Hujjat talabi: `docs/cloud-connector-api-contract.md:36` — "They must not contain absolute paths, **filenames**, media bytes...".
 - Test: `test_connector_blocks_relative_and_home_paths`, `test_server_blocks_relative_and_home_paths` (strict xfail).
@@ -155,8 +158,8 @@ Severity: **HIGH** = maxfiylik va'zasini buzadi yoki hisobni himoyasiz qoldiradi
 | P4 | Vazifa so'rovlari `user_id` bilan cheklangan | `tasks.py:158-160, 204-206, 234-236, 260-262, 276-278` | `test_task_endpoints_scope_queries_by_user`, `...::test_other_account_cannot_read_task`, `...::test_other_account_cannot_use_foreign_device` |
 | P5 | Qurilma capability allowlist | `devices.py:12-15, 57-58` | `...::test_device_capability_allowlist_is_enforced` |
 | P6 | `device_id` desktop va serverda validatsiya qilinadi | `session.py:15`, `connector.py:72, 202-205`, `devices.py:20` | `test_device_and_task_ids_are_validated_before_request`, `...::test_device_id_rejects_path_like_values` |
-| P7 | `file_path`/`source_path`/`directory` kabi snake_case kalitlar bloklanadi | `connector.py:218-232, 241`, `tasks.py:16-21` | `test_connector_blocks_snake_case_file_keys`, `test_server_blocks_snake_case_relative_keys`, `...::test_task_rejects_snake_case_file_options` |
-| P8 | Drive/`/Users`/UNC yo'llar serverda bloklanadi va desktop'da drive/`/Users` bloklanadi | `tasks.py:22`, `connector.py:252-256` | `test_server_blocks_absolute_paths_in_prompt_text`, `test_connector_blocks_absolute_local_paths`, `...::test_task_rejects_absolute_path_in_prompt` |
+| P7 | `file_path`/`source_path`/`directory` kabi kalitlar, camelCase va `_path`/`_uri`/`_file` suffikslari bloklanadi (normalizatsiya bilan) | `connector.py:30-86, 283-292`, `tasks.py:16-88` | `test_connector_blocks_snake_case_file_keys`, `test_connector_blocks_camel_case_file_keys`, `test_server_blocks_snake_case_relative_keys`, `test_server_blocks_camel_case_file_keys`, `...::test_task_rejects_snake_case_file_options` |
+| P8 | Drive/`/Users`/UNC/`file:`/`./`/`../`/`~/`/fayl kengaytmasi ikkala tomonda bloklanadi; web URL o'tadi | `tasks.py:39-60`, `connector.py:66-74, 297-302` | `test_server_blocks_absolute_paths_in_prompt_text`, `test_connector_blocks_absolute_local_paths`, `test_connector_blocks_unc_share_path`, `test_connector_blocks_file_uri`, `test_server_allows_web_urls_and_plain_text`, `...::test_task_rejects_absolute_path_in_prompt` |
 | P9 | Token DPAPI bilan shifrlanadi, notanish format fail-closed | `session.py:120-132` | mavjud `tests/unit/test_cloud_session.py` |
 | P10 | Sozlamalar fayli token/parol saqlamaydi | `session.py:143-150` | `test_settings_never_persist_secrets` |
 | P11 | Web bearer tokenni browser storage'da saqlamaydi, cookie ishlatadi | `account/page.tsx:23`, `devices/page.tsx:15` | `test_web_api_helper_sends_credentials`, `test_web_does_not_store_auth_token_in_browser_storage` |
@@ -178,19 +181,19 @@ Qo'shimcha: to'liq root test suite **1006 passed, 27 xfailed, 0 failed** (44.77 
 
 Yangi fayllar (faqat qo'shilgan, hech qanday mavjud fayl o'zgartirilmagan):
 
-1. `tests/unit/test_cloud_integration_audit.py` — **74 test** (47 PASS, 27 strict xfail). Hozir ishlaydi:
+1. `tests/unit/test_cloud_integration_audit.py` — **88 test** (78 PASS, 10 strict xfail). F1-F3 tuzatilgach 17 xfail oddiy testga aylandi va 14 yangi himoya testi qo'shildi. Hozir ishlaydi:
    - desktop connector/session xatti-harakati (mock'siz, sintetik qiymatlar),
    - Cloud API `_validate_metadata` AST orqali import'siz qayta qurilib tekshiriladi,
    - web va API statik kontraktlari,
-   - har bir nuqson uchun aynan bitta xfail (tuzatilganda XPASS bo'lib signal beradi).
+   - har bir **ochiq** nuqson uchun aynan bitta xfail (tuzatilganda XPASS bo'lib signal beradi).
 
 2. `cloud-api/tests/test_integration_audit.py` — **29 test** (unittest + TestClient + temp SQLite):
    - hisoblar/qurilmalar izolyatsiyasi, sessiya cookie bayroqlari, logout revoke, desktop bearer,
-   - metadata filtri (snake_case PASS, camelCase/relative xfail),
+   - metadata filtri (snake_case, camelCase, relative, `file:` URI, fayl nomi — barchasi PASS),
    - vazifa holati mashinasi (claim → running, cancel → cancel_requested, complete acknowledge),
    - GET `/licenses/me` yozuvining runtime isboti (subscription'siz sintetik hisob),
    - rate limit runtime xfail,
-   - `expectedFailure` bilan belgilangan 8 nuqson.
+   - `expectedFailure` bilan belgilangan **5** nuqson (F1-F3 tuzatilgach 3 tadan olib tashlandi).
 
 3. `docs/cloud-integration-audit-issue-4.md` — shu hisobot.
 
@@ -215,20 +218,21 @@ $env:COVERAGE_FILE = "$env:TEMP\audit.coverage"
 python -m pytest tests/test_integration_audit.py -q
 ```
 
-Natijalar:
+Natijalar (F1-F3 tuzatishidan keyin):
 
 | Buyruq | Natija |
 |---|---|
-| `pytest tests/unit/test_cloud_integration_audit.py` | **PASS** — 47 passed, 27 xfailed, 0 failed (1.03 s) |
-| `pytest` (to'liq root suite) | **PASS** — 1006 passed, 27 xfailed, 0 failed (44.77 s) |
-| `ruff check` (yangi fayllar) | **PASS** |
-| `ruff format --check` (yangi fayllar) | **PASS** |
-| `py_compile` (yangi fayllar) | **PASS** |
+| `pytest tests/unit/test_cloud_integration_audit.py` | **PASS** — 78 passed, 10 xfailed, 0 failed (0.8 s) |
+| `pytest` (to'liq root suite) | **PASS** — 1037 passed, 10 xfailed, 0 failed (34.36 s) |
+| `ruff check` (o'zgartirilgan 4 py fayl) | **PASS** — yangi xato yo'q; `cloud-api` faylida oldindan mavjud B008/I001/UP017 va testda SIM105 qoldi |
+| `ruff format --check` (F1-F3 da tegilgan qatorlar) | **PASS** — `connector.py`, ikkala test fayli toza; `cloud-api/app/api/tasks.py` da faqat oldindan mavjud format farqlari |
+| `py_compile` (4 py fayl) | **PASS** |
+| `mypy src` | **FAIL (oldindan mavjud)** — `connector.py:311` `no-any-return` auditgacha ham bor edi (baseline: `269`), F1-F3 bilan bog'liq emas |
 | `pytest cloud-api/tests/test_integration_audit.py` | **NOT VERIFIED** — dependency yo'q |
 
 ## 7. Tavsiya etilgan tuzatish tartibi
 
-1. **F1 + F2 + F3** — yagona metadata validatsiya moduli (desktop + server umumiy qoidalar): allowlist kalitlar, camelCase normalizatsiya, `search` asosidagi yo'l patterni (`file:`, UNC, `~`, `./`, `../`, fayl kengaytmalari).
+1. ~~**F1 + F2 + F3**~~ — **bajarildi (9-bo'lim)**: camelCase normalizatsiya, suffiks bloklash, `search` asosidagi yo'l patterni (`file:`, UNC, `~`, `./`, `../`, fayl kengaytmalari) ikkala tomonda bir xil.
 2. **F4** — login/desktop-login uchun rate limit; keyin F7/F8 (email tasdiqlash siyosati va dev token sharti).
 3. **F5 + F6** — cancel semantikasi (409) va GET yozuvini olib tashlash + `Subscription` unikalligi.
 4. **F9 + F13 + F14** — startup konfiguratsiya tekshiruvlari va xato tiplarini birxillashtirish.
@@ -243,4 +247,21 @@ Har bir tuzatishdan keyin mos strict xfail testini oddiy testga aylantirish va `
 - Brauzer cookie/CORS muammosi (F10) faqat kod daliliga asoslangan; foydalanuvchi oqimida bu "login ishlamaydi" ko'rinishida chiqishi mumkin.
 - Audit Issue #4 ning **aniq matni** bilan solishtirilmagan (N4); talablar boshqacha bo'lsa, doira kengaytirilishi kerak.
 - `web` build/lint tekshirilmadi (`node_modules` yo'q) — statik matn tekshiruvi TypeScript xatolarini ushlamaydi.
-- Bu hisobot "cloud 100% xavfsiz" degani emas: yuqoridagi 16 nuqson ochiq, ularning 3 tasi HIGH.
+- Bu hisobot "cloud 100% xavfsiz" degani emas: **13 nuqson ochiq (1 HIGH — F4), F1-F3 tuzatildi**. Tuzatishlar cloud API runtime muhitida hali ishga tushirilmagan (N1).
+
+## 9. F1-F3 tuzatish jurnali
+
+- Branch: `work/opencode-fix-metadata` (asos: audit commit `575d1cd`).
+- Yondashuv: alohida umumiy paket yaratish o'rniga **bir xil qoidalar ikkala deployable'da** (desktop `connector.py` + cloud API `tasks.py`) saqlandi; sabab — cloud-api alohida xizmat, desktop esa o'z himoyasini mustaqil saqlashi kerak. Qoidalar `docs/cloud-connector-api-contract.md` "Metadata rules" bo'limida rasmiylashtirilgan.
+- O'zgargan fayllar:
+  1. `src/wedding_editor/cloud/connector.py` — `FORBIDDEN_METADATA_KEYS`, `SENSITIVE_KEY_SUFFIXES`, `LOCAL_PATH_PATTERN`, `_normalize_metadata_key`, `_is_forbidden_metadata_key`; `_metadata_only` endi `search` va normalizatsiya ishlatadi.
+  2. `cloud-api/app/api/tasks.py` — xuddi shu qoidalar (`FORBIDDEN_OPTION_KEYS` kengaytirildi, `SENSITIVE_KEY_SUFFIXES`, `LOCAL_PATH`, normalizatsiya helperlari).
+  3. `tests/unit/test_cloud_integration_audit.py` — 17 strict xfail oddiy testga aylandi, 14 yangi test (web URL/oddiy matn o'tadi, `file_size` kabi xavfsiz kalitlar o'tadi).
+  4. `cloud-api/tests/test_integration_audit.py` — 3 `expectedFailure` olib tashlandi.
+  5. `docs/cloud-connector-api-contract.md` — "Metadata rules" bo'limi.
+  6. shu hisobot.
+- Yangi xatti-harakat (sintetik dalil):
+  - bloklanadi: `filePath`, `sourcePath`, `Path`, `FILE_PATH`, `image_path`, `\\\\server\\share\\clip.mp4`, `file:///C:/Media/clip.mp4`, `./relative/clip.mp4`, `../clips/a.mp4`, `~/Videos/a.mp4`, `IMG_0042.mov`, `video.MP4`;
+  - o'tadi: `https://cloud.example.com/api/v1`, `http://127.0.0.1:8000/account`, `profile: wedding`, `file_size`, `source_media_policy`.
+- Cheklovlar: fayl nomi endi **barcha** matn maydonlarida (prompt, error, result) bloklanadi — bu contract talabiga mos, lekin foydalanuvchi promptida fayl nomi uchrasa 422 qaytadi. Kengaytma ro'yxati (`mp4`, `mov`, `mxf`, `wav`, `prproj`, `aep`, `jpg`, ...) kodda yagona ro'yxat sifatida ikkala faylda takrorlanadi — yangi format qo'shilsa ikkalasini ham yangilash shart.
+- Tekshirilmagan: cloud API runtime (N1) — dependency o'rnatilmagani uchun `test_integration_audit.py` bajarilmadi; ya'ni server tomonidagi xatti-harakat faqat AST orqali qayta qurilgan funksiya bilan tasdiqlangan.

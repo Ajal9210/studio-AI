@@ -101,22 +101,23 @@ def _load_server_metadata_validator():
     """`_validate_metadata` ni FastAPI/SQLAlchemy importsiz ishga tushirish.
 
     Cloud API dependency'lari o'rnatilmagan muhitda ham server tomonidagi
-    filtrlash mantiqini tekshirish uchun funksiya AST orqali ajratiladi.
+    filtrlash mantiqini tekshirish uchun funksiyalar AST orqali ajratiladi.
     """
     source = _read(TASKS_MODULE)
     tree = ast.parse(source)
+    wanted = ("_validate_metadata", "_normalize_metadata_key", "_is_forbidden_metadata_key")
     nodes = [
-        node
-        for node in tree.body
-        if isinstance(node, ast.FunctionDef) and node.name == "_validate_metadata"
+        node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name in wanted
     ]
-    assert len(nodes) == 1, "tasks.py: _validate_metadata topilmadi yoki takrorlangan"
+    found = {node.name for node in nodes}
+    assert found == set(wanted), f"tasks.py: kutilgan funksiyalar topilmadi: {found}"
     namespace = {
         "re": re,
         "LOCAL_PATH": _module_regex(TASKS_MODULE, "LOCAL_PATH"),
         "FORBIDDEN_OPTION_KEYS": _module_constant(TASKS_MODULE, "FORBIDDEN_OPTION_KEYS"),
+        "SENSITIVE_KEY_SUFFIXES": _module_constant(TASKS_MODULE, "SENSITIVE_KEY_SUFFIXES"),
     }
-    module = ast.Module(body=[nodes[0]], type_ignores=[])
+    module = ast.Module(body=nodes, type_ignores=[])
     exec(compile(module, str(TASKS_MODULE), "exec"), namespace)
     return namespace["_validate_metadata"]
 
@@ -181,55 +182,53 @@ def test_connector_requires_mapping_root():
 
 
 # ---------------------------------------------------------------------------
-# 2. Desktop connector: aniqlangan bo'shliqlar (xfail = nuqson)
+# 2. Desktop connector: tuzatilgan bo'shliqlar (F1-F3 regressiya testlari)
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="connector.py:241 - bloklash faqat aynan snake_case kalitga tushadi",
-)
 @pytest.mark.parametrize("key", ["filePath", "sourcePath", "Path", "localPath"])
 def test_connector_blocks_camel_case_file_keys(key: str):
     with pytest.raises(CloudConnectorError):
         CloudConnector._metadata_only({key: "IMG_0042.mov"})
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="connector.py:252-256 - UNC va file:// URI regex'ga tushmaydi",
-)
 def test_connector_blocks_unc_share_path():
     with pytest.raises(CloudConnectorError):
         CloudConnector._metadata_only({"note": UNC_SHARE})
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="connector.py:252-256 - file:// URI lokal yo'l sifatida aniqlanmaydi",
-)
 def test_connector_blocks_file_uri():
     with pytest.raises(CloudConnectorError):
         CloudConnector._metadata_only({"note": FILE_URI})
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="connector.py:252-256 - relative va ~/ yo'llar bloklanmaydi",
-)
 @pytest.mark.parametrize("value", ["./relative/clip.mp4", "../clips/clip.mp4", "~/Videos/clip.mp4"])
 def test_connector_blocks_relative_and_home_paths(value: str):
     with pytest.raises(CloudConnectorError):
         CloudConnector._metadata_only({"note": value})
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="connector.py:241 - 'media' kabi umumiy kalit orqali fayl nomi o'tadi",
-)
 def test_connector_blocks_generic_media_key_with_filename():
     with pytest.raises(CloudConnectorError):
         CloudConnector._metadata_only({"media": "IMG_0042.mov"})
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "https://cloud.example.com/api/v1/tasks",
+        "http://127.0.0.1:8000/account",
+        "profile: wedding",
+        "file size is reviewed locally",
+    ],
+)
+def test_connector_allows_web_urls_and_plain_text(value: str):
+    assert CloudConnector._metadata_only({"note": value}) == {"note": value}
+
+
+@pytest.mark.parametrize("key", ["file_size", "source_media_policy", "approval_required"])
+def test_connector_allows_safe_compound_keys(key: str):
+    assert CloudConnector._metadata_only({key: 1024}) == {key: 1024}
 
 
 # ---------------------------------------------------------------------------
@@ -365,10 +364,6 @@ def test_server_accepts_clean_metadata(server_validator):
     server_validator(payload)  # istisno bo'lmasligi kerak
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="tasks.py:30-32 - camelCase 'filepath'ga aylanadi, 'file_path'ga emas",
-)
 @pytest.mark.parametrize("key", ["filePath", "sourcePath", "Path", "outputPath"])
 def test_server_blocks_camel_case_file_keys(server_validator, key: str):
     with pytest.raises(ValueError):
@@ -380,29 +375,38 @@ def test_server_blocks_camel_case_file_keys(server_validator, key: str):
     ["file:///C:/Media/clip.mp4", "file://server/share/clip.mp4"],
 )
 def test_server_blocks_file_uri(server_validator, value: str):
-    # Server `search` bilan tekshiradi, shuning uchun `file:` ichidagi `e:/`
-    # ham pattern'ga tushadi. Connector esa `^` bilan anchor qilgan (xfail).
+    # `file:` URI, ichidagi `C:/` yoki `//server` — ikkalasi ham pattern'ga tushadi.
     with pytest.raises(ValueError):
         server_validator({"prompt": value})
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="tasks.py:22 - relative va ~/ yo'llar uchun pattern yo'q",
-)
 @pytest.mark.parametrize("value", ["./relative/clip.mp4", "~/Videos/clip.mp4"])
 def test_server_blocks_relative_and_home_paths(server_validator, value: str):
     with pytest.raises(ValueError):
         server_validator({"prompt": value})
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="tasks.py:26-39 - 'media'/'asset' kabi umumiy kalitdagi fayl nomi o'tadi",
-)
 def test_server_blocks_generic_media_key_with_filename(server_validator):
     with pytest.raises(ValueError):
         server_validator({"options": {"media": "IMG_0042.mov"}})
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "https://cloud.example.com/api/v1/tasks",
+        "http://127.0.0.1:8000/account",
+        "profile: wedding",
+        "file size is reviewed locally",
+    ],
+)
+def test_server_allows_web_urls_and_plain_text(server_validator, value: str):
+    server_validator({"prompt": value})  # istisno bo'lmasligi kerak
+
+
+@pytest.mark.parametrize("key", ["file_size", "source_media_policy", "approval_required"])
+def test_server_allows_safe_compound_keys(server_validator, key: str):
+    server_validator({key: 1024})  # istisno bo'lmasligi kerak
 
 
 # ---------------------------------------------------------------------------

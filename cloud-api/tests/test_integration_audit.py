@@ -305,9 +305,7 @@ class IntegrationAuditTests(unittest.TestCase):
             )
             self.assertEqual(response.status_code, 422, prompt)
 
-    @unittest.expectedFailure
     def test_task_rejects_camel_case_file_options(self):
-        # tasks.py:30-32 - "filePath" -> "filepath" bo'lib, blocklist'ga tushmaydi.
         self.register()
         self.login()
         self.register_device()
@@ -323,9 +321,7 @@ class IntegrationAuditTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 422, response.text)
 
-    @unittest.expectedFailure
     def test_task_rejects_relative_path_in_prompt(self):
-        # tasks.py:22 - relative va ~/ yo'llar uchun pattern yo'q.
         self.register()
         self.login()
         self.register_device()
@@ -353,9 +349,7 @@ class IntegrationAuditTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 422)
 
-    @unittest.expectedFailure
     def test_task_complete_rejects_camel_case_result_keys(self):
-        # tasks.py:30-32 - camelCase kalit natijada ham o'tadi.
         self.register()
         self.login()
         self.register_device()
