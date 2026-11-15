@@ -98,6 +98,9 @@ class SupportApiTests(unittest.TestCase):
         cid = created.json()["id"]
         self.client.post("/api/v1/auth/logout")
         self.register_login("staff-support@example.com", role="staff")
+        inbox = self.client.get("/api/v1/support/conversations")
+        self.assertEqual(inbox.status_code, 200, inbox.text)
+        self.assertEqual(inbox.json()["total"], 1)
         reply = self.client.post(
             f"/api/v1/support/conversations/{cid}/messages",
             json={"body": "Murojaatingiz qabul qilindi."},
