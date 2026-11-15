@@ -24,8 +24,8 @@ from wedding_editor.orchestration.runner import OrchestrationError, run_register
 def _environment(tmp_path: Path) -> tuple[JobRequest, Any, Path]:
     source = tmp_path / "source"
     output = tmp_path / "output"
-    source.mkdir()
-    output.mkdir()
+    source.mkdir(exist_ok=True)
+    output.mkdir(exist_ok=True)
     media = source / "synthetic.bin"
     media.write_bytes(b"synthetic-media-fixture")
     policy = build_policy(sources=(source,), output_root=output)
