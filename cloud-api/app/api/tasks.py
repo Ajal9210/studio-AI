@@ -114,6 +114,16 @@ def _owned_device(db: Session, user_id: str, device_key: str) -> Device:
     return device
 
 
+def _lease_is_active(task: CloudTask, now: datetime) -> bool:
+    expires_at = task.lease_expires_at
+    if expires_at is None:
+        return False
+    # SQLite may return naive datetimes even for timezone-aware columns.
+    if expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=timezone.utc)
+    return expires_at > now
+
+
 def task_payload(task: CloudTask) -> dict:
     return {
         "id": task.id,
@@ -278,7 +288,7 @@ def complete_task(
         db.execute(update(Device).where(Device.id == device.id).values(state="ready", last_seen_at=task.updated_at))
         db.commit()
         return {"completed": False, "task": task_payload(task)}
-    if task.status != "running" or task.lease_expires_at is None or task.lease_expires_at <= datetime.now(timezone.utc):
+    if task.status != "running" or not _lease_is_active(task, datetime.now(timezone.utc)):
         raise HTTPException(status_code=409, detail="Task is not in an active lease.")
     task.result = payload.result
     task.status = "completed"
@@ -307,7 +317,7 @@ def fail_task(
         raise HTTPException(status_code=404, detail="Task not found for this device.")
     if task.status == "cancel_requested":
         task.status = "cancelled"
-    elif task.status == "running" and task.lease_expires_at is not None and task.lease_expires_at > datetime.now(timezone.utc):
+    elif task.status == "running" and _lease_is_active(task, datetime.now(timezone.utc)):
         task.status = "failed"
         task.result = {"error": payload.error}
     else:
