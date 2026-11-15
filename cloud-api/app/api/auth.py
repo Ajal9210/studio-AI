@@ -1,7 +1,7 @@
 from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Cookie, Depends, Header, HTTPException, Request, Response, status
 from fastapi.responses import RedirectResponse
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -34,6 +34,7 @@ def _google_client():
     )
 
 class RegisterRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     email: EmailStr
     password: str = Field(min_length=12, max_length=256)
     display_name: str | None = Field(default=None, max_length=120)
@@ -56,6 +57,7 @@ def _user_payload(user: User):
         "id": user.id,
         "email": user.email,
         "display_name": user.display_name,
+        "role": user.role,
         "email_verified": user.email_verified_at is not None,
         "created_at": user.created_at,
     }
