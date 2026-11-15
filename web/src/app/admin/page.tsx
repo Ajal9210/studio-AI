@@ -15,8 +15,6 @@ type Overview = {
 };
 type AuditEvent = { id: string; action: string; target_type: string | null; created_at: string; actor_user_id: string };
 type AuditResponse = { total: number; events: AuditEvent[] };
-type Conversation = { id: string; user_id: string; customer_email: string | null; customer_name: string | null; subject: string; status: "open" | "in_progress" | "resolved"; last_message: string; last_message_at: string };
-type SupportMessage = { id: string; sender_user_id: string; sender_role: string; body: string; created_at: string };
 
 const nav = [
   { id: "overview", label: "Dashboard", icon: "▦", group: "WORKSPACE" },
@@ -46,12 +44,6 @@ export default function AdminPage() {
   const [owner, setOwner] = useState<Owner | null>(null);
   const [overview, setOverview] = useState<Overview | null>(null);
   const [events, setEvents] = useState<AuditEvent[]>([]);
-  const [conversations, setConversations] = useState<Conversation[]>([]);
-  const [selectedConversation, setSelectedConversation] = useState<string>("");
-  const [messages, setMessages] = useState<SupportMessage[]>([]);
-  const [reply, setReply] = useState("");
-  const [supportError, setSupportError] = useState("");
-  const [supportBusy, setSupportBusy] = useState(false);
   const [active, setActive] = useState<string>("overview");
   const [state, setState] = useState<"checking" | "ready" | "unauthorized" | "error">("checking");
   const [error, setError] = useState("");
@@ -80,48 +72,6 @@ export default function AdminPage() {
   }, []);
 
   useEffect(() => { void load(); }, [load]);
-  const loadConversations = useCallback(async () => {
-    try {
-      const data = await api<{conversations: Conversation[]}>("/support/conversations");
-      setConversations(data.conversations);
-      if (!selectedConversation && data.conversations.length) setSelectedConversation(data.conversations[0].id);
-    } catch (err) { setSupportError(err instanceof Error ? err.message : "Murojaatlar yuklanmadi."); }
-  }, [selectedConversation]);
-
-  useEffect(() => { if (state === "ready" && active === "support") void loadConversations(); }, [state, active, loadConversations]);
-  useEffect(() => {
-    if (!selectedConversation || active !== "support") return;
-    let alive = true;
-    api<{messages: SupportMessage[]}>("/support/conversations/" + selectedConversation + "/messages")
-      .then(data => { if (alive) setMessages(data.messages); })
-      .catch(err => { if (alive) setSupportError(err instanceof Error ? err.message : "Xabarlar yuklanmadi."); });
-    return () => { alive = false; };
-  }, [selectedConversation, active]);
-
-  async function sendReply(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!reply.trim() || !selectedConversation) return;
-    setSupportBusy(true); setSupportError("");
-    try {
-      await api("/support/conversations/" + selectedConversation + "/messages", { method: "POST", body: JSON.stringify({ body: reply.trim() }) });
-      setReply("");
-      const data = await api<{messages: SupportMessage[]}>("/support/conversations/" + selectedConversation + "/messages");
-      setMessages(data.messages);
-      await loadConversations();
-    } catch (err) { setSupportError(err instanceof Error ? err.message : "Xabar yuborilmadi."); }
-    finally { setSupportBusy(false); }
-  }
-
-  async function changeSupportStatus(status: "open" | "in_progress" | "resolved") {
-    if (!selectedConversation) return;
-    setSupportBusy(true); setSupportError("");
-    try {
-      await api("/support/conversations/" + selectedConversation + "/status", { method: "PATCH", body: JSON.stringify({ status }) });
-      await loadConversations();
-    } catch (err) { setSupportError(err instanceof Error ? err.message : "Holat yangilanmadi."); }
-    finally { setSupportBusy(false); }
-  }
-
   useEffect(() => {
     const saved = window.localStorage.getItem("studio-admin-theme");
     if (saved === "light" || saved === "dark") setTheme(saved);
