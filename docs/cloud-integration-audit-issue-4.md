@@ -12,17 +12,17 @@
 | Cheklov | Sabab | Natija |
 |---|---|---|
 | Issue #4 ning GitHub matni o'qilmadi | `gh` CLI o'rnatilmagan, API/sahifa 404 qaytardi | Audit doirasi foydalanuvchi prompti + repo hujjatlari asosida belgilandi |
-| `cloud-api/tests/` haqiqiy ishga tushirilmadi | `cloud-api/requirements.txt` dependency'lari (SQLAlchemy, argon2-cffi, Authlib, email-validator) `.venv` da ham, global Python'da ham yo'q; paket o'rnatish foydalanuvchi tomonidan rad etildi | Cloud API runtime xatti-harakati **NOT VERIFIED**; statik kontrakt + AST orqali qayta qurilgan server filtri tekshirildi |
+| `cloud-api/tests/` dastlab ishga tushirilmadi | `cloud-api/requirements.txt` dependency'lari (SQLAlchemy, argon2-cffi, Authlib, email-validator) `.venv` da ham, global Python'da ham yo'q edi | Keyinchalik foydalanuvchi ruxsati bilan **vaqtinchalik venv**'da (`%TEMP%\opencode\cloud-api-venv`) o'rnatildi va suite ishga tushirildi — N1 **VERIFIED** (4.1 va 10-bo'limlar) |
 | Brauzer xatti-harakati (cookie SameSite, CORS) tekshirilmadi | `web/node_modules` yo'q, Next.js dev server ishga tushirilmadi | F10 **NOT VERIFIED** (kod dalili bor, brauzer dalili yo'q) |
 | Production muhit sinovi yo'q | Xavfsizlik qoidalari taqiqlaydi | Production-specific xulq statik tahlil bilan cheklandi |
 
-Tasdiqlangan ish muhiti: Python 3.12.16 (`.venv`), pytest 9.x, ruff 0.14.x. Root pytest `cloud-api/` ni collect qilmaydi (`pyproject.toml`: `testpaths = ["tests"]`), shuning uchun u yerdagi testlar asosiy suite'ni buzmaydi.
+Tasdiqlangan ish muhiti: Python 3.12.16 (`.venv`), pytest 9.x, ruff 0.14.x. Root pytest `cloud-api/` ni collect qilmaydi (`pyproject.toml`: `testpaths = ["tests"]`), shuning uchun u yerdagi testlar asosiy suite'ni buzmaydi. Cloud API runtime suite alohida **vaqtinchalik** venv'da yuritiladi (`%TEMP%\opencode\cloud-api-venv`, 4.1-bo'lim).
 
 ## 1. Xulosa
 
 - **PASS**: 13 ta himoya empirik yoki statik dalil bilan tasdiqlandi.
 - **FAIL**: 16 ta nuqson topildi (3 HIGH, 7 MEDIUM, 6 LOW).
-- **NOT VERIFIED**: 3 ta jihat (API runtime, brauzer cookie/CORS, production deploy).
+- **NOT VERIFIED**: 2 ta jihat (brauzer cookie/CORS, production deploy). Cloud API runtime (N1) keyinchalik vaqtinchalik venv'da **VERIFIED** qilindi.
 
 Eng muhim xulosa: **"Cloud faqat metadata oladi, media yo'li chiqmaydi" degan va'da to'liq bajarilmagan.** Audit paytida bir nechta mustaqil bypass mavjud edi (camelCase kalitlar, UNC/file URI, relative yo'llar, oddiy fayl nomi). **F1-F3 `work/opencode-fix-metadata` branchida tuzatildi** (9-bo'lim), qolgan 13 nuqson ochiq. Server ko'p holatda ikkinchi qatlam bo'lib ushlaydi, lekin desktop connector'ning o'zi ham mustaqil himoyalanishi shart, chunki u boshqa/kelajakdagi backend bilan ham ishlashi mumkin.
 
@@ -172,10 +172,20 @@ Qo'shimcha: to'liq root test suite **1006 passed, 27 xfailed, 0 failed** (44.77 
 
 | # | Jihat | Sabab | Qanday tekshiriladi |
 |---|---|---|---|
-| N1 | Cloud API runtime xatti-harakati (FastAPI + SQLAlchemy + argon2) | dependency'lar yo'q, o'rnatishga ruxsat berilmadi | venv'da `pip install -r cloud-api/requirements.txt` so'ng `python -m pytest tests/test_integration_audit.py -q` (cloud-api ichida) |
+| N1 | Cloud API runtime xatti-harakati (FastAPI + SQLAlchemy + argon2) | ~~dependency'lar yo'q~~ **HAL QILINDI**: vaqtinchalik venv yaratildi | Bajarildi: `%TEMP%\opencode\cloud-api-venv` + `pip install -r cloud-api/requirements.txt pytest`; natija 4.1/10-bo'limda — **VERIFIED** |
 | N2 | Brauzer cookie/CORS xatti-harakati (F10) | `web/node_modules` yo'q, dev server ishga tushirilmadi | `npm ci` + `npm run dev`, brauzer DevTools → Application → Cookies; login → `/auth/me` |
 | N3 | Production muhit xatti-harakati (`Secure` cookie, `DATABASE_URL`, docs o'chirilishi) | xavfsizlik qoidalari bo'yicha production sinov taqiqlangan | alohida staging muhitida `ENVIRONMENT=production` bilan smoke test |
 | N4 | Issue #4 ning aniq talab matni | `gh` yo'q, sahifa/API 404 | `gh issue view 4 --repo Ajal9210/studio-AI` bilan solishtirish |
+
+### 4.1 N1 runtime tasdiqi (vaqtinchalik venv)
+
+- Muhit: `%TEMP%\opencode\cloud-api-venv`, Python 3.12.16, fastapi 0.163.1, SQLAlchemy 2.1.8, pydantic 2.14.3, email-validator 2.4.0, httpx 0.28.1, pytest 9.2.0, Authlib 1.9.6, argon2-cffi 25.1.0.
+- `pytest tests/test_integration_audit.py -q` → **24 passed, 5 xfailed, 0 failed** (13.59 s).
+- `pytest tests -q` (to'liq cloud-api suite) → **52 passed, 5 xfailed, 0 failed** (19.80 s) — F1-F3 metadata o'zgarishi mavjud runtime testlarni buzmadi.
+- Ikki test-moslik nuqsoni faqat test tomonida tuzatildi (mahsulot kodi o'zgarmadi):
+  1. `email-validator` 2.4.0 `.test`/`.local`/`.invalid` domenlarini rad etadi → sintetik email'lar `@example.com` ga o'tkazildi (`cloud-api/tests/test_integration_audit.py`).
+  2. Yangi FastAPI'da `app.routes` router wrapper'larini ham qaytaradi (`_IncludedRouter.path` yo'q) → yo'llar `app.openapi()["paths"]` orqali olinadi.
+- Qolgan 5 xfail — aynan ochiq nuqsonlar: F4 (rate limit), F5 (cancel terminal 409), F6 (GET license yozuvi), F7 (email tasdiqlash), F8 (staging dev token). Ular tuzatilganda XPASS bo'ladi.
 
 ## 5. Regression testlar xaritasi
 
@@ -187,7 +197,7 @@ Yangi fayllar (faqat qo'shilgan, hech qanday mavjud fayl o'zgartirilmagan):
    - web va API statik kontraktlari,
    - har bir **ochiq** nuqson uchun aynan bitta xfail (tuzatilganda XPASS bo'lib signal beradi).
 
-2. `cloud-api/tests/test_integration_audit.py` — **29 test** (unittest + TestClient + temp SQLite):
+2. `cloud-api/tests/test_integration_audit.py` — **29 test** (unittest + TestClient + temp SQLite; runtime'da **24 passed, 5 xfailed**):
    - hisoblar/qurilmalar izolyatsiyasi, sessiya cookie bayroqlari, logout revoke, desktop bearer,
    - metadata filtri (snake_case, camelCase, relative, `file:` URI, fayl nomi — barchasi PASS),
    - vazifa holati mashinasi (claim → running, cancel → cancel_requested, complete acknowledge),
@@ -214,8 +224,11 @@ $env:COVERAGE_FILE = "$env:TEMP\audit.coverage"
 .\.venv\Scripts\ruff.exe check tests/unit/test_cloud_integration_audit.py cloud-api/tests/test_integration_audit.py
 .\.venv\Scripts\ruff.exe format --check tests/unit/test_cloud_integration_audit.py cloud-api/tests/test_integration_audit.py
 
-# 4. Cloud API runtime testlari (dependency o'rnatilgandan keyin, cloud-api ichida)
-python -m pytest tests/test_integration_audit.py -q
+# 4. Cloud API runtime testlari (vaqtinchalik venv, cloud-api ichida)
+$venv = Join-Path $env:TEMP "opencode\cloud-api-venv"
+& "$venv\Scripts\python.exe" -m pip install -q -r requirements.txt pytest
+& "$venv\Scripts\python.exe" -m pytest tests/test_integration_audit.py -q -p no:cacheprovider
+& "$venv\Scripts\python.exe" -m pytest tests -q -p no:cacheprovider
 ```
 
 Natijalar (F1-F3 tuzatishidan keyin):
@@ -228,7 +241,8 @@ Natijalar (F1-F3 tuzatishidan keyin):
 | `ruff format --check` (F1-F3 da tegilgan qatorlar) | **PASS** — `connector.py`, ikkala test fayli toza; `cloud-api/app/api/tasks.py` da faqat oldindan mavjud format farqlari |
 | `py_compile` (4 py fayl) | **PASS** |
 | `mypy src` | **FAIL (oldindan mavjud)** — `connector.py:311` `no-any-return` auditgacha ham bor edi (baseline: `269`), F1-F3 bilan bog'liq emas |
-| `pytest cloud-api/tests/test_integration_audit.py` | **NOT VERIFIED** — dependency yo'q |
+| `pytest cloud-api/tests/test_integration_audit.py` (vaqtinchalik venv) | **PASS** — 24 passed, 5 xfailed, 0 failed (13.59 s) |
+| `pytest tests` (to'liq cloud-api suite, vaqtinchalik venv) | **PASS** — 52 passed, 5 xfailed, 0 failed (19.80 s) |
 
 ## 7. Tavsiya etilgan tuzatish tartibi
 
@@ -243,11 +257,11 @@ Har bir tuzatishdan keyin mos strict xfail testini oddiy testga aylantirish va `
 
 ## 8. Qolgan xavflar
 
-- Cloud API runtime xatti-harakati hali **haqiqiy ishga tushirilmagan** (N1). Runtime testlari mantiqan yozilgan, lekin bajarilmagan — ular birinchi ishga tushirilganda kichik tuzatish talab qilishi mumkin.
+- Cloud API runtime xatti-harakati **vaqtinchalik venv'da tekshirildi** (N1 VERIFIED), lekin bu venv pinned bo'lmagan yangi paket versiyalarini oldi (fastapi 0.163.1, SQLAlchemy 2.1.8, pytest 9.2.0). Production/staging'da `requirements.txt` range'lari boshqa versiyalarni berishi mumkin — CI'da pinned lock tavsiya etiladi.
 - Brauzer cookie/CORS muammosi (F10) faqat kod daliliga asoslangan; foydalanuvchi oqimida bu "login ishlamaydi" ko'rinishida chiqishi mumkin.
 - Audit Issue #4 ning **aniq matni** bilan solishtirilmagan (N4); talablar boshqacha bo'lsa, doira kengaytirilishi kerak.
 - `web` build/lint tekshirilmadi (`node_modules` yo'q) — statik matn tekshiruvi TypeScript xatolarini ushlamaydi.
-- Bu hisobot "cloud 100% xavfsiz" degani emas: **13 nuqson ochiq (1 HIGH — F4), F1-F3 tuzatildi**. Tuzatishlar cloud API runtime muhitida hali ishga tushirilmagan (N1).
+- Bu hisobot "cloud 100% xavfsiz" degani emas: **13 nuqson ochiq (1 HIGH — F4), F1-F3 tuzatildi**. Runtime suite yashil, ammo 5 xfail aynan shu ochiq nuqsonlarni ko'rsatib turadi.
 
 ## 9. F1-F3 tuzatish jurnali
 
@@ -264,4 +278,20 @@ Har bir tuzatishdan keyin mos strict xfail testini oddiy testga aylantirish va `
   - bloklanadi: `filePath`, `sourcePath`, `Path`, `FILE_PATH`, `image_path`, `\\\\server\\share\\clip.mp4`, `file:///C:/Media/clip.mp4`, `./relative/clip.mp4`, `../clips/a.mp4`, `~/Videos/a.mp4`, `IMG_0042.mov`, `video.MP4`;
   - o'tadi: `https://cloud.example.com/api/v1`, `http://127.0.0.1:8000/account`, `profile: wedding`, `file_size`, `source_media_policy`.
 - Cheklovlar: fayl nomi endi **barcha** matn maydonlarida (prompt, error, result) bloklanadi — bu contract talabiga mos, lekin foydalanuvchi promptida fayl nomi uchrasa 422 qaytadi. Kengaytma ro'yxati (`mp4`, `mov`, `mxf`, `wav`, `prproj`, `aep`, `jpg`, ...) kodda yagona ro'yxat sifatida ikkala faylda takrorlanadi — yangi format qo'shilsa ikkalasini ham yangilash shart.
-- Tekshirilmagan: cloud API runtime (N1) — dependency o'rnatilmagani uchun `test_integration_audit.py` bajarilmadi; ya'ni server tomonidagi xatti-harakat faqat AST orqali qayta qurilgan funksiya bilan tasdiqlangan.
+- Tekshirilmagan: cloud API runtime **keyinchalik tekshirildi** — 10-bo'limga qarang (24 passed, 5 xfailed; 52 passed, 5 xfailed).
+
+## 10. Runtime tasdiq jurnali (N1 yopilishi)
+
+- Sana: 2026-11-15. Branch: `work/opencode-fix-metadata` (asos `d9a8949`).
+- Foydalanuvchi ruxsati bilan **vaqtinchalik** venv yaratildi; loyihaning `.venv`iga hech qanday paket o'rnatilmadi: `%TEMP%\opencode\cloud-api-venv`.
+- O'rnatilgan: `cloud-api/requirements.txt` + `pytest` (Python 3.12.16).
+- Natijalar:
+  | Suite | Natija |
+  |---|---|
+  | `tests/test_integration_audit.py` | **24 passed, 5 xfailed, 0 failed** (13.59 s) |
+  | `tests` (to'liq cloud-api) | **52 passed, 5 xfailed, 0 failed** (19.80 s) |
+- `test_integration_audit.py` da faqat test tomonidagi 2 moslik tuzatildi (mahsulot kodi tegilmadi):
+  1. sintetik email domeni `example.test` → `example.com` (email-validator 2.4.0 reserved domenlarni rad etadi);
+  2. media-upload route tekshiruvi `app.routes` → `app.openapi()["paths"]` (yangi FastAPI wrapper'lari `.path` bermaydi).
+- Backup: `backups/fix-metadata-20261115/cloud-api__tests__test_integration_audit.before-runtime-run.py` (SHA-256 `77FE8B52…`, manba bilan mos).
+- Xulosa: **F1-F3 statik + runtime dalil bilan PASS**; 5 xfail ochiq F4-F8 nuqsonlarini bildiradi va tuzatilganda XPASS signali beradi.
