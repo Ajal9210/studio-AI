@@ -42,6 +42,7 @@ jobs:
         env:
           PYTHONDONTWRITEBYTECODE: "1"
           COVERAGE_FILE: ${{ runner.temp }}/studio-ai.coverage
+          PYTHONPATH: ${{ github.workspace }}
         run: pytest -q --disable-warnings --maxfail=1
       - name: Ruff lint
         run: ruff check src tests backend
