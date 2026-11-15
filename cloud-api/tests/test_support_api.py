@@ -60,6 +60,14 @@ class SupportApiTests(unittest.TestCase):
         self.assertEqual(messages.status_code, 200, messages.text)
         self.assertEqual(len(messages.json()["messages"]), 1)
 
+
+    def test_blank_support_subject_and_message_are_rejected(self):
+        self.register_login("blank@support.test")
+        blank_subject = self.client.post("/api/v1/support/conversations", json={"subject": "   ", "message": "Valid message"})
+        blank_message = self.client.post("/api/v1/support/conversations", json={"subject": "Valid subject", "message": "   "})
+        self.assertEqual(blank_subject.status_code, 422)
+        self.assertEqual(blank_message.status_code, 422)
+
     def test_customer_cannot_read_another_users_conversation(self):
         self.register_login("first@support.test")
         created = self.client.post("/api/v1/support/conversations", json={"subject": "My issue", "message": "Help"})
