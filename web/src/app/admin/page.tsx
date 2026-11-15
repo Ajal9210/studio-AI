@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import "./admin.css";
+import SupportInbox from "./SupportInbox";
 
 type Owner = { id: string; email: string; display_name: string | null; role: string; email_verified: boolean };
 type Overview = {
@@ -163,7 +164,7 @@ export default function AdminPage() {
           </div>
           <section className="admin-panel admin-activity"><div className="admin-panel-head"><div><span className="admin-eyebrow">RECENT ACTIVITY</span><h2>So‘nggi muhim hodisalar</h2></div><span className="admin-panel-tag">AUDIT LOG</span></div>{events.length ? <div className="admin-events">{events.map(event => <div className="admin-event" key={event.id}><span className="event-dot" /><div><b>{event.action.replaceAll(".", " · ")}</b><small>{event.target_type || "Platform event"} · {event.actor_user_id === owner?.id ? "Owner" : "System user"}</small></div><time>{dateLabel(event.created_at)}</time></div>)}</div> : <div className="admin-empty-events">Hozircha ko‘rsatiladigan audit hodisalari yo‘q.</div>}</section>
           <div className="admin-bottom-note"><span>ⓘ</span><p>Ko‘rsatkichlar Cloud API’dan olingan. Worker, AI provider va to‘lov holatlari alohida tekshirilmaguncha faol deb ko‘rsatilmaydi. Admin prototipi hozircha faqat o‘qish rejimida.</p></div>
-        </> : <section className="admin-panel admin-coming"><span className="admin-eyebrow">PLANNED MODULE</span><h2>{activeLabel}</h2><p>Bu bo‘lim keyingi bosqichda tegishli Cloud API bilan ulanadi. Foydalanuvchilarga yordam berish, platforma vazifalari va xizmat doirasidagi boshqaruv shu yerda amalga oshiriladi. Hozircha bu ekran maket, amallar faol emas.</p><button className="admin-secondary" onClick={() => setActive("overview")}>Dashboardga qaytish</button></section>}
+        </> : active === "support" ? <SupportInbox /> : <section className="admin-panel admin-coming"><span className="admin-eyebrow">PLANNED MODULE</span><h2>{activeLabel}</h2><p>Bu bo‘lim keyingi bosqichda tegishli Cloud API bilan ulanadi. Hozircha bu ekran maket, amallar faol emas.</p><button className="admin-secondary" onClick={() => setActive("overview")}>Dashboardga qaytish</button></section>}
         <footer className="admin-footer"><span>STUDIO AI · OWNER CONTROL CENTER</span><span>{theme.toUpperCase()} MODE · ORIGINAL MEDIA STAYS LOCAL</span></footer>
       </div>
     </section>
