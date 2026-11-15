@@ -1,0 +1,32 @@
+name: Desktop Cloud Connector tests
+
+on:
+  push:
+    branches:
+      - feature/device-worker-lease-recovery
+  pull_request:
+    branches:
+      - feature/site-workspace-entry-flow
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  connector-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install test runner
+        run: python -m pip install --upgrade pytest
+      - name: Test metadata-only desktop cloud connector
+        env:
+          PYTHONPATH: src
+        run: python -m pytest -q tests/test_cloud_connector.py
