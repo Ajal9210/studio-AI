@@ -32,7 +32,7 @@ jobs:
       - name: Install FFmpeg for synthetic integration tests
         run: |
           sudo apt-get update
-          sudo apt-get install --yes ffmpeg
+          sudo apt-get install --yes ffmpeg xvfb
       - name: Install application and test dependencies
         run: |
           python -m pip install --upgrade pip
@@ -43,7 +43,7 @@ jobs:
           PYTHONDONTWRITEBYTECODE: "1"
           COVERAGE_FILE: ${{ runner.temp }}/studio-ai.coverage
           PYTHONPATH: ${{ github.workspace }}
-        run: pytest -q --disable-warnings --maxfail=1
+        run: xvfb-run -a pytest -q --disable-warnings --maxfail=1
       - name: Ruff lint
         run: ruff check src tests backend
       - name: Strict typing
