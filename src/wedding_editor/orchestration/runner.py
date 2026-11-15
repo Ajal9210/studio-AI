@@ -203,12 +203,15 @@ def run_registered_job(
         cancellation_requested=cancellation_requested,
     )
 
+    updated_at_floor = resume_from.updated_at if resume_from is not None else created_at
+
     def checkpoint(next_state: JobState) -> JobCheckpoint:
-        nonlocal state
+        nonlocal state, updated_at_floor
         if next_state != state:
             assert_transition(state, next_state)
             state = next_state
-        now = max(datetime.now(UTC), created_at)
+        now = max(datetime.now(UTC), created_at, updated_at_floor)
+        updated_at_floor = now
         snapshot = JobCheckpoint(
             job_id=request.job_id,
             profile_id=request.profile_id,
