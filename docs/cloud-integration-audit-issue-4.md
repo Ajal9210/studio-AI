@@ -1,0 +1,246 @@
+# Cloud API, Web va Desktop integratsiyasi auditi (Issue #4)
+
+- Sana: 2026-11-15
+- Branch: `work/opencode-integration-audit`
+- Rollback nuqtasi (audit boshlangan HEAD): `e016dd9`
+- Doira: `cloud-api/`, `web/src/`, `src/wedding_editor/cloud/`, ularga tegishli testlar va hujjatlar
+- Rejim: faqat o'qish + yangi test/hisobot fayllari. Mavjud kod fayllari **o'zgartirilmadi**, shuning uchun backup talab qilinmadi.
+- Real media, Premiere, to'lov, production server yoki tashqi AI xizmati **ishlatilmadi**.
+
+## 0. Muhim cheklovlar
+
+| Cheklov | Sabab | Natija |
+|---|---|---|
+| Issue #4 ning GitHub matni o'qilmadi | `gh` CLI o'rnatilmagan, API/sahifa 404 qaytardi | Audit doirasi foydalanuvchi prompti + repo hujjatlari asosida belgilandi |
+| `cloud-api/tests/` haqiqiy ishga tushirilmadi | `cloud-api/requirements.txt` dependency'lari (SQLAlchemy, argon2-cffi, Authlib, email-validator) `.venv` da ham, global Python'da ham yo'q; paket o'rnatish foydalanuvchi tomonidan rad etildi | Cloud API runtime xatti-harakati **NOT VERIFIED**; statik kontrakt + AST orqali qayta qurilgan server filtri tekshirildi |
+| Brauzer xatti-harakati (cookie SameSite, CORS) tekshirilmadi | `web/node_modules` yo'q, Next.js dev server ishga tushirilmadi | F10 **NOT VERIFIED** (kod dalili bor, brauzer dalili yo'q) |
+| Production muhit sinovi yo'q | Xavfsizlik qoidalari taqiqlaydi | Production-specific xulq statik tahlil bilan cheklandi |
+
+Tasdiqlangan ish muhiti: Python 3.12.16 (`.venv`), pytest 9.x, ruff 0.14.x. Root pytest `cloud-api/` ni collect qilmaydi (`pyproject.toml`: `testpaths = ["tests"]`), shuning uchun u yerdagi testlar asosiy suite'ni buzmaydi.
+
+## 1. Xulosa
+
+- **PASS**: 13 ta himoya empirik yoki statik dalil bilan tasdiqlandi.
+- **FAIL**: 16 ta nuqson topildi (3 HIGH, 7 MEDIUM, 6 LOW).
+- **NOT VERIFIED**: 3 ta jihat (API runtime, brauzer cookie/CORS, production deploy).
+
+Eng muhim xulosa: **"Cloud faqat metadata oladi, media yo'li chiqmaydi" degan va'da to'liq bajarilmagan.** Bir nechta mustaqil bypass mavjud (camelCase kalitlar, UNC/file URI, relative yo'llar, oddiy fayl nomi). Server ko'p holatda ikkinchi qatlam bo'lib ushlaydi, lekin desktop connector'ning o'zi ham mustaqil himoyalanishi shart, chunki u boshqa/kelajakdagi backend bilan ham ishlashi mumkin.
+
+## 2. Topilmalar
+
+Severity: **HIGH** = maxfiylik va'zasini buzadi yoki hisobni himoyasiz qoldiradi; **MEDIUM** = noto'g'ri xatti-harakat yoki himoya zaifligi; **LOW** = gigiena/robustlik.
+
+### F1 — HIGH — Desktop connector UNC va `file:///` yo'llarini o'tkazadi
+
+- Dalil: `src/wedding_editor/cloud/connector.py:252-256`. Regex `^(?:[A-Za-z]:[\\/]|\\\\|/(?:Users|home|mnt|Volumes)/)` `re.match` bilan **boshidan** bog'langan va `\\server\share\x.mp4` (ikkita backslash) hamda `file:///C:/...` ni ushlamaydi.
+- Empirik: `_metadata_only({"note": "\\\\server\\share\\clip.mp4"})` → **ALLOWED**; `{"note": "file:///C:/Media/clip.mp4"}` → **ALLOWED**.
+- Server tomoni bu ikkalasini ushlaydi (`cloud-api/app/api/tasks.py:22` `re.search` ishlatadi), ya'ni hozirgi juftlikda oxirgi to'siq bor. Lekin himoya ikki qatlamli bo'lishi kerak: connector mustaqil ishlatiladi va server versiyasi farq qilishi mumkin.
+- Test: `tests/unit/test_cloud_integration_audit.py::test_connector_blocks_unc_share_path`, `::test_connector_blocks_file_uri` (strict xfail).
+- Tavsiya: connector'da `^` anchor'ni olib tashlab `search` ishlatish, `file:`/`\\\\`/`~`/`./`/`../` ni aniq bloklash; server bilan **bitta umumiy** validatsiya moduli.
+
+### F2 — HIGH — camelCase va suffiksli kalitlar bloklistni chetlab o'tadi
+
+- Desktop: `connector.py:218-232` bloklist + `:241` `clean_key.lower() in forbidden`. `filePath` → `filepath` ≠ `file_path` → **ALLOWED**.
+- Server: `tasks.py:30-32` `re.sub(r"[^a-z0-9]+", "_", key.lower())` `filePath` ni `filepath` ga aylantiradi, `FORBIDDEN_OPTION_KEYS` (`tasks.py:16-21`) esa `file_path` ni kutadi → **ALLOWED**.
+- Empirik (ikkala tomon): `filePath`, `sourcePath`, `Path`, `outputPath`, `localPath` — hammasi o'tadi; `fileName`/`file_name` bloklanadi.
+- Test: 6 ta strict xfail (`test_connector_blocks_camel_case_file_keys`, `test_server_blocks_camel_case_file_keys`).
+- Tavsiya: kalitni **allowlist** qilish (`task_type`, `profile`, `prompt`, `options`, `result`, `summary`, `score`, ...) yoki camelCase'ni snake_case'ga aylantiruvchi normalizatsiya (`re.sub(r"(?<!^)(?=[A-Z])", "_", key).lower()`).
+
+### F3 — MEDIUM — Relative, `~/` va yalang'och fayl nomi metama'lumot sifatida o'tadi
+
+- Desktop: `connector.py:252-256`; server: `tasks.py:22`.
+- Empirik: `./relative/clip.mp4`, `../clips/a.mp4`, `~/Videos/a.mp4`, `clip.mp4` — ikkala tomonda **ALLOWED**.
+- Hujjat talabi: `docs/cloud-connector-api-contract.md:36` — "They must not contain absolute paths, **filenames**, media bytes...".
+- Test: `test_connector_blocks_relative_and_home_paths`, `test_server_blocks_relative_and_home_paths` (strict xfail).
+- Tavsiya: fayl kengaytmalari + yo'l ajratgichlari uchun alohida qoida; `prompt`/`result` maydonlarida fayl nomini aniqlash (masalan `\.(mp4|mov|mxf|wav|prproj)\b`) va user review'ga yuborish.
+
+### F4 — HIGH — Rate limiting umuman yo'q
+
+- Dalil: `cloud-api/app/` da `slowapi`/`Limiter`/`rate_limit`/`RateLimit` topilmadi (statik skan).
+- Talab: `docs/cloud-connector-api-contract.md:44`.
+- Ta'sir: `POST /auth/login` (`auth.py:198-210`) va `POST /auth/desktop/login` (`auth.py:232-249`) cheksiz parol urinishlariga ochiq; argon2 hisoblash CPU DoS vektori ham.
+- Test: `test_api_enforces_rate_limit` (static xfail), `cloud-api/tests/test_integration_audit.py::test_repeated_login_failures_are_rate_limited` (runtime xfail).
+- Tavsiya: IP + email bo'yicha token bucket (masalan 5 urinish/15 daqiqa), javobda `Retry-After`.
+
+### F5 — MEDIUM — Terminal holatdagi vazifani bekor qilish "muvaffaqiyatli" deb qaytadi
+
+- Dalil: `cloud-api/app/api/tasks.py:281-287`. `queued` → `cancelled`, `running` → `cancel_requested`, **boshqa har qanday holat** uchun hech narsa o'zgarmaydi, lekin javob baribir `200 {"cancel_requested": true}`.
+- Ta'sir: web (`web/src/app/devices/page.tsx:91-99`) foydalanuvchiga "so'rov yuborildi" deydi, aslida hech narsa bo'lmagan; `completed`/`failed`/`cancelled` holatlarida ham.
+- Test: `test_cancel_rejects_terminal_task_state` (static xfail), `cloud-api/tests/test_integration_audit.py::test_cancel_terminal_task_returns_conflict`.
+- Tavsiya: `409` + `{"cancel_requested": false, "reason": "<status>"}`.
+
+### F6 — MEDIUM — `GET /licenses/me` DB'ga yozadi
+
+- Dalil: `cloud-api/app/api/licenses.py:19-27` (`db.add`, `db.flush`) va `:47-60` (`db.commit()` GET ichida).
+- Ta'sir: GET idempotent emas; parallel so'rovlarda `Subscription` dublikatlari (unikal cheklov yo'q), kesh/proxy semantikasi buziladi, monitoring'da "yozuv" shovqini.
+- Test: `test_get_license_does_not_mutate_database` (static xfail), `cloud-api/tests/test_integration_audit.py::test_get_license_does_not_write_to_database` (runtime xfail, subscription'siz hisob bilan).
+- Tavsiya: `Subscription` yozuvini ro'yxatdan o'tishda (`auth.py:159`) yaratish, GET'da faqat o'qish + `user_id` bo'yicha unikal cheklov.
+
+### F7 — MEDIUM — Email tasdiqlash login'da majburlanmaydi, production'da yuborish o'chirilgan
+
+- Dalil: `auth.py:166-175` javobda `"required": true, "delivery": "disabled"`; `auth.py:198-210` login faqat parolni tekshiradi, `email_verified_at` ga qaramaydi.
+- Ta'sir: tasdiqlanmagan hisob to'liq ishlaydi; Google OAuth yo'lida esa tasdiqlash talab qilinadi (`auth.py:115-116`) — nomuvofiq siyosat.
+- Test: `test_login_requires_verified_email_when_verification_required` (static xfail), `...::test_login_requires_verified_email` (runtime xfail).
+- Tavsiya: siyosatni aniqlang (majburiy yoki yo'q) va ikkala yo'lda bir xil qo'llang; yuborish provayderi tanlanmaguncha register javobida buni aniq "feature off" deb belgilang.
+
+### F8 — MEDIUM — Development verification token `production`dan boshqa har qanday muhitda ochiladi
+
+- Dalil: `auth.py:174-175` `if get_settings().environment != "production": response["development_verification_token"] = raw`.
+- Ta'sir: `staging`, `test`, `preview` kabi muhitlarda email tasdiqlash tokeni API javobida ochiq matnda qaytadi — hisobni egallash vektori.
+- Test: `test_verification_token_only_in_explicit_development` (static xfail), `...::test_register_does_not_leak_token_in_staging` (runtime xfail).
+- Tavsiya: `== "development"` shartiga o'zgartirish yoki alohida `ALLOW_DEV_TOKENS` flagi (default `false`).
+
+### F9 — MEDIUM — Production `DATABASE_URL` startup'da emas, birinchi so'rovda tekshiriladi
+
+- Dalil: `cloud-api/app/core/database.py:13-16` tekshiruv `get_engine()` ichida (lazy, `@lru_cache`); `cloud-api/app/main.py:33-40` startup faqat `SESSION_SECRET_KEY` va Google juftligini tekshiradi.
+- Ta'sir: noto'g'ri konfiguratsiya bilan deploy "muvaffaqiyatli" ko'rinadi, health check o'tadi, keyin birinchi DB so'rovida 500.
+- Test: `test_startup_validates_production_database_url` (static xfail).
+- Tavsiya: startup'da `get_engine()` ni chaqirish yoki `DATABASE_URL` mavjudligini aniq tekshirish; health endpoint'ga DB probe qo'shish.
+
+### F10 — MEDIUM (NOT VERIFIED) — `SameSite=Strict` cookie + cross-origin web/API
+
+- Dalil: `auth.py:69-75` `samesite="strict"`, `path="/api/v1"`, `secure` faqat production'da; web API manzili `web/src/app/account/page.tsx:6` va `web/src/app/devices/page.tsx:7` default `http://127.0.0.1:8000`; `web/next.config.ts:3-15` da proxy/rewrite yo'q; CORS ikkala origin'ga ruxsat beradi (`config.py:10`).
+- Muammo: foydalanuvchi odatda `http://localhost:3000` ni ochadi, API esa `http://127.0.0.1:8000` — bu **cross-site**. `SameSite=Strict` cookie bunday so'rovda yuborilmaydi, natijada login "muvaffaqiyatli" ko'rinib, keyingi `/auth/me` 401 bo'ladi.
+- Holat: **brauzerda tasdiqlanmadi** (node_modules yo'q). Kod dalili aniq, xatti-harakat NOT VERIFIED.
+- Test: `test_web_serves_api_from_same_origin`, `test_web_default_api_origin_matches_page_origin_policy` (static xfail).
+- Tavsiya: Next.js `rewrites` bilan `/api/v1/:path*` → backend (same-origin), yoki `NEXT_PUBLIC_VANTA_API_URL` ni sahifa origin'i bilan majburan moslashtirish; `SameSite=Lax` + CSRF token varianti ham ko'rib chiqilsin.
+
+### F11 — LOW — Qurilmani bekor qilish (revoke) endpoint'i yo'q
+
+- Dalil: `cloud-api/app/api/devices.py:49-106` faqat `register`, `heartbeat`, `list`. `CloudTask`/`Device` modellari mavjud, lekin revoke yo'q.
+- Ta'sir: yo'qolgan/o'g'irlangan qurilma bearer tokenini foydalanuvchi bekor qila olmaydi; `desktop/login` har safar 12 soatlik yangi sessiya beradi (`auth.py:239-241`).
+- Test: `test_device_revocation_endpoint_exists` (static xfail).
+- Tavsiya: `DELETE /devices/{device_id}` + shu qurilmaga bog'langan `UserSession` larni revoke qilish.
+
+### F12 — LOW — Bearer sessiya qurilmaga bog'lanmagan
+
+- Dalil: `auth.py:232-249` `desktop/login` `device_id` qabul qilmaydi; `tasks.py:203-206`, `234-236` qurilma tekshiruvi faqat `complete`/`fail` da.
+- Ta'sir: token o'g'irlansa, istalgan qurilmadan hisob vazifalari o'qiladi (yozish uchun `device_id` kerak).
+- Test: bilvosita `cloud-api/tests/test_integration_audit.py::test_desktop_login_bearer_token_works_without_cookie`.
+- Tavsiya: `desktop/login` da `device_id` ni majburiy qilish va sessiyani `device_id` ga bog'lash.
+
+### F13 — LOW — `SESSION_SECRET_KEY` hech narsani imzolamaydi
+
+- Dalil: `cloud-api/app/core/config.py:11` default qiymat; `main.py:36` faqat production'da default emasligini tekshiradi. Kodda boshqa ishlatilishi yo'q.
+- Ta'sir: sozlama xavfsizlik hissi beradi, lekin cookie Imzolanmagan (opaque random token DB'da hash bilan saqlanadi — bu o'zi xavfsiz, lekin nom chalkash).
+- Tavsiya: yo nomini `REQUIRE_UNIQUE_SECRET` kabi aniqlashtirish, yo cookie'ni `itsdangerous` bilan imzolash (dependency allaqachon `requirements.txt:11` da).
+
+### F14 — LOW — `from_environment` noto'g'ri qiymatda `ValueError` beradi
+
+- Dalil: `connector.py:38` `float(os.environ.get(..., "12"))`.
+- Ta'sir: GUI/CLI `CloudConnectorError` o'rniga `ValueError` oladi → umumiy xato oynasi yoki crash; foydalanuvchiga tushunarli xabar chiqmaydi.
+- Test: `test_config_invalid_timeout_env_fails_with_safe_error` (strict xfail).
+- Tavsiya: `try/except ValueError` bilan `CloudConnectorError("Cloud timeout sozlamasi noto'g'ri.")`.
+
+### F15 — LOW — `device_id` pattern'i faqat nuqta/chiziqchadan iborat qiymatga ruxsat beradi
+
+- Dalil: `cloud-api/app/api/devices.py:20` `^[A-Za-z0-9._:-]+$`; desktop `session.py:15` `^[A-Za-z0-9._:-]{8,128}$`; connector `connector.py:72`.
+- Ta'sir: `"........"` yoki `"--------"` qabul qilinadi (fayl yo'li emas, shuning uchun past xavf), lekin log/UI'da chalkashtiradi.
+- Test: `cloud-api/tests/test_integration_audit.py::test_device_id_rejects_path_like_values` (path-like qiymatlar rad etiladi — PASS).
+- Tavsiya: kamida bitta alfanumerik belgi talab qilish.
+
+### F16 — LOW — Development CORS ikkala localhost origin'ga credentials bilan ruxsat beradi
+
+- Dalil: `cloud-api/app/core/config.py:10`, `cloud-api/app/main.py:19-25` (`allow_credentials=True`).
+- Ta'sir: mahalliy mashinada `localhost:3000`/`127.0.0.1:3000` da ishlaydigan boshqa sahifa foydalanuvchi sessiyasi bilan API'ga murojaat qilishi mumkin.
+- Tavsiya: production'da aniq domenlar; development'da ham bitta origin.
+
+## 3. PASS — tasdiqlangan himoyalar
+
+| # | Himoya | Dalil | Test |
+|---|---|---|---|
+| P1 | Media upload endpoint'i yo'q | `cloud-api/app/` da `UploadFile`/`multipart`/`File(...)` topilmadi | `test_api_has_no_media_upload_endpoint`, `...::test_api_exposes_no_media_upload_route` |
+| P2 | Cookie `HttpOnly`, `SameSite=strict`, `Path=/api/v1`, production'da `Secure` | `auth.py:69-75` | `test_session_cookie_uses_httponly_strict_and_scoped_path`, `...::test_session_cookie_is_httponly_strict_and_scoped` |
+| P3 | Sessiya revoke va expiry tekshiriladi | `auth.py:77-94`, `219-228` | `test_session_lookup_checks_revocation_and_expiry`, `...::test_logout_revokes_the_session` |
+| P4 | Vazifa so'rovlari `user_id` bilan cheklangan | `tasks.py:158-160, 204-206, 234-236, 260-262, 276-278` | `test_task_endpoints_scope_queries_by_user`, `...::test_other_account_cannot_read_task`, `...::test_other_account_cannot_use_foreign_device` |
+| P5 | Qurilma capability allowlist | `devices.py:12-15, 57-58` | `...::test_device_capability_allowlist_is_enforced` |
+| P6 | `device_id` desktop va serverda validatsiya qilinadi | `session.py:15`, `connector.py:72, 202-205`, `devices.py:20` | `test_device_and_task_ids_are_validated_before_request`, `...::test_device_id_rejects_path_like_values` |
+| P7 | `file_path`/`source_path`/`directory` kabi snake_case kalitlar bloklanadi | `connector.py:218-232, 241`, `tasks.py:16-21` | `test_connector_blocks_snake_case_file_keys`, `test_server_blocks_snake_case_relative_keys`, `...::test_task_rejects_snake_case_file_options` |
+| P8 | Drive/`/Users`/UNC yo'llar serverda bloklanadi va desktop'da drive/`/Users` bloklanadi | `tasks.py:22`, `connector.py:252-256` | `test_server_blocks_absolute_paths_in_prompt_text`, `test_connector_blocks_absolute_local_paths`, `...::test_task_rejects_absolute_path_in_prompt` |
+| P9 | Token DPAPI bilan shifrlanadi, notanish format fail-closed | `session.py:120-132` | mavjud `tests/unit/test_cloud_session.py` |
+| P10 | Sozlamalar fayli token/parol saqlamaydi | `session.py:143-150` | `test_settings_never_persist_secrets` |
+| P11 | Web bearer tokenni browser storage'da saqlamaydi, cookie ishlatadi | `account/page.tsx:23`, `devices/page.tsx:15` | `test_web_api_helper_sends_credentials`, `test_web_does_not_store_auth_token_in_browser_storage` |
+| P12 | Web faqat metadata maydonlarini yuboradi | `devices/page.tsx:75-81` | `test_web_never_sends_local_file_metadata`, `test_web_task_payload_uses_only_metadata_fields` |
+| P13 | HTTPS loopback'dan tashqarida majburiy; natija hajmi/chuqurligi cheklangan | `connector.py:42-66, 234-265`, `tasks.py:23, 73-83` | `test_config_requires_https_outside_loopback`, `test_connector_rejects_deep_nesting` |
+
+Qo'shimcha: to'liq root test suite **1006 passed, 27 xfailed, 0 failed** (44.77 s), ya'ni yangi testlar mavjud 952+ test bilan birga yashil.
+
+## 4. NOT VERIFIED
+
+| # | Jihat | Sabab | Qanday tekshiriladi |
+|---|---|---|---|
+| N1 | Cloud API runtime xatti-harakati (FastAPI + SQLAlchemy + argon2) | dependency'lar yo'q, o'rnatishga ruxsat berilmadi | venv'da `pip install -r cloud-api/requirements.txt` so'ng `python -m pytest tests/test_integration_audit.py -q` (cloud-api ichida) |
+| N2 | Brauzer cookie/CORS xatti-harakati (F10) | `web/node_modules` yo'q, dev server ishga tushirilmadi | `npm ci` + `npm run dev`, brauzer DevTools → Application → Cookies; login → `/auth/me` |
+| N3 | Production muhit xatti-harakati (`Secure` cookie, `DATABASE_URL`, docs o'chirilishi) | xavfsizlik qoidalari bo'yicha production sinov taqiqlangan | alohida staging muhitida `ENVIRONMENT=production` bilan smoke test |
+| N4 | Issue #4 ning aniq talab matni | `gh` yo'q, sahifa/API 404 | `gh issue view 4 --repo Ajal9210/studio-AI` bilan solishtirish |
+
+## 5. Regression testlar xaritasi
+
+Yangi fayllar (faqat qo'shilgan, hech qanday mavjud fayl o'zgartirilmagan):
+
+1. `tests/unit/test_cloud_integration_audit.py` — **74 test** (47 PASS, 27 strict xfail). Hozir ishlaydi:
+   - desktop connector/session xatti-harakati (mock'siz, sintetik qiymatlar),
+   - Cloud API `_validate_metadata` AST orqali import'siz qayta qurilib tekshiriladi,
+   - web va API statik kontraktlari,
+   - har bir nuqson uchun aynan bitta xfail (tuzatilganda XPASS bo'lib signal beradi).
+
+2. `cloud-api/tests/test_integration_audit.py` — **29 test** (unittest + TestClient + temp SQLite):
+   - hisoblar/qurilmalar izolyatsiyasi, sessiya cookie bayroqlari, logout revoke, desktop bearer,
+   - metadata filtri (snake_case PASS, camelCase/relative xfail),
+   - vazifa holati mashinasi (claim → running, cancel → cancel_requested, complete acknowledge),
+   - GET `/licenses/me` yozuvining runtime isboti (subscription'siz sintetik hisob),
+   - rate limit runtime xfail,
+   - `expectedFailure` bilan belgilangan 8 nuqson.
+
+3. `docs/cloud-integration-audit-issue-4.md` — shu hisobot.
+
+Strict xfail siyosati: nuqson tuzatilsa test XPASS bo'ladi va suite yiqiladi — bu ataylab shunday, chunki xfail'ni o'sha commitda olib tashlash kerak.
+
+## 6. Buyruqlar (dalil)
+
+```powershell
+# 1. Yangi regressiya testlari (ishlaydi)
+$env:PYTHONDONTWRITEBYTECODE = "1"
+$env:COVERAGE_FILE = "$env:TEMP\audit.coverage"
+.\.venv\Scripts\python.exe -m pytest tests/unit/test_cloud_integration_audit.py -p no:cacheprovider -q
+
+# 2. To'liq root suite (regressiya yo'q)
+.\.venv\Scripts\python.exe -m pytest -p no:cacheprovider -q --basetemp="$env:TEMP\audit-basetemp"
+
+# 3. Lint
+.\.venv\Scripts\ruff.exe check tests/unit/test_cloud_integration_audit.py cloud-api/tests/test_integration_audit.py
+.\.venv\Scripts\ruff.exe format --check tests/unit/test_cloud_integration_audit.py cloud-api/tests/test_integration_audit.py
+
+# 4. Cloud API runtime testlari (dependency o'rnatilgandan keyin, cloud-api ichida)
+python -m pytest tests/test_integration_audit.py -q
+```
+
+Natijalar:
+
+| Buyruq | Natija |
+|---|---|
+| `pytest tests/unit/test_cloud_integration_audit.py` | **PASS** — 47 passed, 27 xfailed, 0 failed (1.03 s) |
+| `pytest` (to'liq root suite) | **PASS** — 1006 passed, 27 xfailed, 0 failed (44.77 s) |
+| `ruff check` (yangi fayllar) | **PASS** |
+| `ruff format --check` (yangi fayllar) | **PASS** |
+| `py_compile` (yangi fayllar) | **PASS** |
+| `pytest cloud-api/tests/test_integration_audit.py` | **NOT VERIFIED** — dependency yo'q |
+
+## 7. Tavsiya etilgan tuzatish tartibi
+
+1. **F1 + F2 + F3** — yagona metadata validatsiya moduli (desktop + server umumiy qoidalar): allowlist kalitlar, camelCase normalizatsiya, `search` asosidagi yo'l patterni (`file:`, UNC, `~`, `./`, `../`, fayl kengaytmalari).
+2. **F4** — login/desktop-login uchun rate limit; keyin F7/F8 (email tasdiqlash siyosati va dev token sharti).
+3. **F5 + F6** — cancel semantikasi (409) va GET yozuvini olib tashlash + `Subscription` unikalligi.
+4. **F9 + F13 + F14** — startup konfiguratsiya tekshiruvlari va xato tiplarini birxillashtirish.
+5. **F10** — same-origin proxy yoki cookie siyosatini qayta ko'rib chiqish (brauzerda tasdiqlash bilan).
+6. **F11 + F12 + F15 + F16** — qurilma revoke, sessiyani qurilmaga bog'lash, pattern va CORS gigienasi.
+
+Har bir tuzatishdan keyin mos strict xfail testini oddiy testga aylantirish va `docs/cloud-connector-api-contract.md` ni yangilash kerak.
+
+## 8. Qolgan xavflar
+
+- Cloud API runtime xatti-harakati hali **haqiqiy ishga tushirilmagan** (N1). Runtime testlari mantiqan yozilgan, lekin bajarilmagan — ular birinchi ishga tushirilganda kichik tuzatish talab qilishi mumkin.
+- Brauzer cookie/CORS muammosi (F10) faqat kod daliliga asoslangan; foydalanuvchi oqimida bu "login ishlamaydi" ko'rinishida chiqishi mumkin.
+- Audit Issue #4 ning **aniq matni** bilan solishtirilmagan (N4); talablar boshqacha bo'lsa, doira kengaytirilishi kerak.
+- `web` build/lint tekshirilmadi (`node_modules` yo'q) — statik matn tekshiruvi TypeScript xatolarini ushlamaydi.
+- Bu hisobot "cloud 100% xavfsiz" degani emas: yuqoridagi 16 nuqson ochiq, ularning 3 tasi HIGH.
