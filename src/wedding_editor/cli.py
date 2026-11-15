@@ -23,6 +23,7 @@ from .analysis import params_from_config, run_scene_detection
 from .analysis.edl_builder import build_edl
 from .analysis.shots_io import SHOTS_SCHEMA, ShotsDocument
 from .automation import run_auto_pipeline
+from .bridge_pairing import BridgeCredentialError, BridgeCredentialStore
 from .core.audit import AUDIT_RELATIVE, AuditLog, verify_chain
 from .core.config import AppConfig, load_config
 from .core.errors import AuditIntegrityError, ConfigError, WeddingEditorError
@@ -580,7 +581,12 @@ def premiere_bridge(
         raise typer.BadParameter(
             "--source-root config'dagi ruxsat etilgan SOURCE ichida bo'lishi kerak"
         )
-    bridge = PremiereBridge(policy.output_root, source_root=source_root)
+    try:
+        credential = BridgeCredentialStore().load_or_create()
+    except BridgeCredentialError as exc:
+        err_console.print(f"[red]Bridge credential xatosi:[/red] {exc}")
+        raise typer.Exit(code=1) from exc
+    bridge = PremiereBridge(policy.output_root, source_root=source_root, token=credential.token)
     try:
         host, actual_port = bridge.start(port=port)
     except OSError as exc:

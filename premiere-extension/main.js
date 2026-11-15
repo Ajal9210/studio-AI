@@ -7,6 +7,9 @@
   var pendingResult = null;
   var polling = false;
   var storageKey = "aiEditorBridgePendingResult";
+  var credentialStorageKey = "studioAiPremiereBridgeCredentialV1";
+  var tokenInput = document.getElementById("token");
+  var connectButton = document.getElementById("connect");
   var host = new CSInterface();
   var status = document.getElementById("status");
   var pendingBox = document.getElementById("pending");
@@ -30,6 +33,26 @@
   }
 
   function show(message) { status.textContent = message; }
+
+  function readSavedToken() {
+    try {
+      var saved = window.localStorage.getItem(credentialStorageKey);
+      return typeof saved === "string" && saved.length >= 32 ? saved : "";
+    } catch (error) {
+      show("Saved pairing is unavailable: " + error.message);
+      return "";
+    }
+  }
+
+  function saveToken(value) {
+    try { window.localStorage.setItem(credentialStorageKey, value); }
+    catch (error) { show("Could not save this Premiere pairing: " + error.message); }
+  }
+
+  function clearSavedToken() {
+    try { window.localStorage.removeItem(credentialStorageKey); }
+    catch (error) { show("Could not clear saved pairing: " + error.message); }
+  }
 
   function readStoredResult(commandId) {
     try {
@@ -153,10 +176,11 @@
   }
 
   document.getElementById("connect").addEventListener("click", function () {
-    token = document.getElementById("token").value.trim();
+    token = tokenInput.value.trim();
     if (!token) { show("Enter the local bridge token."); return; }
     request("/health").then(function (data) {
-      show("Connected: " + data.service);
+      saveToken(token);
+      show("Connected: " + data.service + ". This Premiere installation is paired.");
       document.getElementById("connect").disabled = true;
       document.getElementById("disconnect").disabled = false;
       if (completedImportCommand) qcButton.disabled = false;
@@ -166,12 +190,25 @@
       timer = window.setInterval(poll, 900);
       if (!pending) poll();
     }).catch(function (error) {
-      show("Cannot connect: " + error.message);
+      if (error.message.indexOf("Bridge HTTP 401") >= 0) {
+        clearSavedToken();
+        tokenInput.value = "";
+        token = "";
+        show("Saved pairing expired or was revoked. Enter the new license-period token once.");
+      } else {
+        show("Cannot connect: " + error.message);
+      }
       disconnect();
     });
   });
 
   document.getElementById("disconnect").addEventListener("click", disconnect);
+  document.getElementById("forgetPairing").addEventListener("click", function () {
+    clearSavedToken();
+    tokenInput.value = "";
+    disconnect();
+    show("Saved Premiere pairing was cleared. Enter a token to pair again.");
+  });
   document.getElementById("reject").addEventListener("click", function () {
     if (!pending) return;
     submitResult(pending, { ok: false, message: "User cancelled import." });
@@ -215,6 +252,12 @@
         });
     });
   });
+
+  var savedToken = readSavedToken();
+  if (savedToken) {
+    tokenInput.value = savedToken;
+    connectButton.click();
+  }
 
   confirmButton.addEventListener("click", function () {
     if (!pending) return;

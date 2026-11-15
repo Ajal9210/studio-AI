@@ -9,20 +9,21 @@ const source = fs.readFileSync(
   "utf8"
 );
 
-function createHarness(command) {
+function createHarness(command, sharedStorage = new Map()) {
   const elements = new Map();
   const requests = [];
   const hostCalls = [];
-  const storage = new Map();
+  const storage = sharedStorage;
   let intervalCallback = null;
 
   function element(id) {
     if (!elements.has(id)) {
       elements.set(id, {
-        id, value: id === "token" ? "test-token" : "",
+        id, value: id === "token" ? "t".repeat(40) : "",
         textContent: "", hidden: id === "pending" || id === "runQc",
         disabled: id === "disconnect", handlers: {},
-        addEventListener(event, callback) { this.handlers[event] = callback; }
+        addEventListener(event, callback) { this.handlers[event] = callback; },
+        click() { if (this.handlers.click) this.handlers.click(); }
       });
     }
     return elements.get(id);
@@ -82,7 +83,7 @@ function createHarness(command) {
   async function flush() {
     for (let i = 0; i < 8; i++) await new Promise(resolve => setImmediate(resolve));
   }
-  return { element, requests, hostCalls, flush, connect: async () => {
+  return { element, requests, hostCalls, storage, flush, connect: async () => {
     element("connect").handlers.click();
     await flush();
   }, clickImport: async () => {
@@ -136,6 +137,20 @@ test("valid receipt is displayed and import runs only after final click", async 
   const resultPost = app.requests.find(item => item.url.endsWith("/result/" + command.id));
   assert.ok(resultPost, "host result must be sent to Bridge");
   assert.equal(JSON.parse(resultPost.options.body).ok, true);
+});
+
+test("saves pairing and reconnects automatically after the panel is reopened", async () => {
+  const sharedStorage = new Map();
+  const first = createHarness(null, sharedStorage);
+  await first.connect();
+  const key = "studioAiPremiereBridgeCredentialV1";
+  assert.equal(sharedStorage.get(key), "t".repeat(40));
+
+  const reopened = createHarness(null, sharedStorage);
+  await reopened.flush();
+  assert.equal(reopened.element("token").value, "t".repeat(40));
+  assert.ok(reopened.requests.some(item => item.url.endsWith("/health")),
+    "panel startup should automatically validate the saved pairing");
 });
 
 test("does not expose an import surface for missing command", async () => {

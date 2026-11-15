@@ -20,9 +20,10 @@ button.secondary{background:#263750}button:disabled{opacity:.5}
 </head>
 <body>
 <div class="brand">AI EDITOR</div><div class="sub">KARIMOV PRODUCTION · PREMIERE BRIDGE</div>
-<label for="token">Local Bridge token</label>
+<label for="token">Local Bridge token · saved on this Premiere installation</label>
 <input id="token" type="password" autocomplete="off" placeholder="Paste token from AI Editor">
 <div class="actions"><button id="connect">Connect</button><button class="secondary" id="disconnect" disabled>Disconnect</button></div>
+<div class="actions"><button class="secondary" id="forgetPairing">Forget saved pairing</button></div>
 <div id="status" class="status">Bridge disconnected.</div>
 <div id="pending" hidden>
   <div class="status warn" id="pendingText"></div>

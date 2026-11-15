@@ -17,6 +17,7 @@ from tkinter import filedialog, messagebox, ttk
 
 from . import gui_media
 from .automation import run_auto_pipeline
+from .bridge_pairing import BridgeCredentialError, BridgeCredentialStore
 from .core.config import AppConfig, load_config
 from .core.creative_profiles import (
     CreativeProfile,
@@ -921,9 +922,14 @@ class WeddingEditorWindow:
             )
             return
         try:
-            bridge = PremiereBridge(self.policy.output_root, source_root=self.policy.sources[0])
+            credential = BridgeCredentialStore().load_or_create()
+            bridge = PremiereBridge(
+                self.policy.output_root,
+                source_root=self.policy.sources[0],
+                token=credential.token,
+            )
             host, port = bridge.start()
-        except (OSError, ValueError) as exc:
+        except (OSError, ValueError, BridgeCredentialError) as exc:
             self.preview_status.configure(text=f"Bridge ishga tushmadi: {exc}")
             return
         self.premiere_bridge = bridge

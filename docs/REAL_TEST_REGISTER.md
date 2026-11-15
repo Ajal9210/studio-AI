@@ -25,6 +25,9 @@ Never delete, move, rename, overwrite, relink, trim, save, or otherwise modify o
 | RT-10 | Large-project limits | Measure snapshot payload size, CEP/Bridge request limits, long-sequence latency and memory use; define safe pagination/chunking | REAL TEST REQUIRED |
 | RT-11 | Recovery and persistence | Restart Bridge and CEP, reconnect, recover the last successful import/QC state without stale command reuse | REAL TEST REQUIRED |
 | RT-12 | Performance and stability | Measure ingest, analysis, QC and rendering on the actual supported hardware; confirm no UI freeze or background resource leak | REAL TEST REQUIRED |
+| RT-13 | Windows DPAPI | Verify credential encryption/decryption, same-user recovery, other-user rejection and recovery after app restart | REAL TEST REQUIRED |
+| RT-14 | Premiere pairing persistence | Verify CEP local storage survives panel/Premiere restarts, auto-connects, forget control works and stale tokens clear | REAL TEST REQUIRED |
+| RT-15 | License/billing rotation | Verify signed license token, device binding, renewal period, expiry/revocation and Bridge token rotation through the actual licensing service | REAL TEST REQUIRED |
 
 ## Current synthetic coverage
 
