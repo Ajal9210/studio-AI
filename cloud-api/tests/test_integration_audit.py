@@ -70,7 +70,7 @@ class IntegrationAuditTests(unittest.TestCase):
 
     # -- yordamchilar -----------------------------------------------------
 
-    def register(self, email: str = "synthetic-a@example.test") -> dict:
+    def register(self, email: str = "synthetic-a@example.com") -> dict:
         response = self.client.post(
             f"{API}/auth/register",
             json={"email": email, "password": PASSWORD, "display_name": "Synthetic User"},
@@ -78,7 +78,7 @@ class IntegrationAuditTests(unittest.TestCase):
         self.assertEqual(response.status_code, 201, response.text)
         return response.json()
 
-    def login(self, email: str = "synthetic-a@example.test") -> str:
+    def login(self, email: str = "synthetic-a@example.com") -> str:
         response = self.client.post(
             f"{API}/auth/login", json={"email": email, "password": PASSWORD}
         )
@@ -137,7 +137,7 @@ class IntegrationAuditTests(unittest.TestCase):
         self.register()
         response = self.client.post(
             f"{API}/auth/login",
-            json={"email": "synthetic-a@example.test", "password": PASSWORD},
+            json={"email": "synthetic-a@example.com", "password": PASSWORD},
         )
         self.assertEqual(response.status_code, 200)
         cookie = response.headers["set-cookie"].lower()
@@ -162,7 +162,7 @@ class IntegrationAuditTests(unittest.TestCase):
         self.register()
         response = self.client.post(
             f"{API}/auth/desktop/login",
-            json={"email": "synthetic-a@example.test", "password": PASSWORD},
+            json={"email": "synthetic-a@example.com", "password": PASSWORD},
         )
         self.assertEqual(response.status_code, 200, response.text)
         token = response.json()["access_token"]
@@ -189,21 +189,21 @@ class IntegrationAuditTests(unittest.TestCase):
         self.register()
         response = self.client.post(
             f"{API}/auth/login",
-            json={"email": "synthetic-a@example.test", "password": PASSWORD},
+            json={"email": "synthetic-a@example.com", "password": PASSWORD},
         )
         self.assertEqual(response.status_code, 403, response.text)
 
     # -- hisoblar va qurilmalar orasidagi izolyatsiya ---------------------
 
     def test_other_account_cannot_read_task(self):
-        self.register("synthetic-a@example.test")
-        self.login("synthetic-a@example.test")
+        self.register("synthetic-a@example.com")
+        self.login("synthetic-a@example.com")
         self.register_device()
         task = self.create_task()
 
         self.client.cookies.clear()
-        self.register("synthetic-b@example.test")
-        self.login("synthetic-b@example.test")
+        self.register("synthetic-b@example.com")
+        self.login("synthetic-b@example.com")
 
         self.assertEqual(self.client.get(f"{API}/tasks/{task['id']}").status_code, 404)
         self.assertEqual(self.client.post(f"{API}/tasks/{task['id']}/cancel").status_code, 404)
@@ -211,13 +211,13 @@ class IntegrationAuditTests(unittest.TestCase):
         self.assertEqual(listing, [])
 
     def test_other_account_cannot_use_foreign_device(self):
-        self.register("synthetic-a@example.test")
-        self.login("synthetic-a@example.test")
+        self.register("synthetic-a@example.com")
+        self.login("synthetic-a@example.com")
         self.register_device()
 
         self.client.cookies.clear()
-        self.register("synthetic-b@example.test")
-        self.login("synthetic-b@example.test")
+        self.register("synthetic-b@example.com")
+        self.login("synthetic-b@example.com")
 
         response = self.client.post(
             f"{API}/tasks",
@@ -232,13 +232,13 @@ class IntegrationAuditTests(unittest.TestCase):
         self.assertEqual(response.status_code, 404, response.text)
 
     def test_device_listing_is_scoped_to_account(self):
-        self.register("synthetic-a@example.test")
-        self.login("synthetic-a@example.test")
+        self.register("synthetic-a@example.com")
+        self.login("synthetic-a@example.com")
         self.register_device()
 
         self.client.cookies.clear()
-        self.register("synthetic-b@example.test")
-        self.login("synthetic-b@example.test")
+        self.register("synthetic-b@example.com")
+        self.login("synthetic-b@example.com")
         self.assertEqual(self.client.get(f"{API}/devices").json()["devices"], [])
 
     def test_device_capability_allowlist_is_enforced(self):
@@ -428,7 +428,7 @@ class IntegrationAuditTests(unittest.TestCase):
     @unittest.expectedFailure
     def test_get_license_does_not_write_to_database(self):
         # licenses.py:19-27,47-54 - GET /licenses/me Subscription yaratadi.
-        token = self.seed_user_without_subscription("synthetic-c@example.test")
+        token = self.seed_user_without_subscription("synthetic-c@example.com")
         before = self.subscription_count()
         response = self.client.get(
             f"{API}/licenses/me", headers={"Authorization": "Bearer " + token}
@@ -461,7 +461,7 @@ class IntegrationAuditTests(unittest.TestCase):
         statuses = [
             self.client.post(
                 f"{API}/auth/login",
-                json={"email": "synthetic-a@example.test", "password": "wrong-password"},
+                json={"email": "synthetic-a@example.com", "password": "wrong-password"},
             ).status_code
             for _ in range(12)
         ]
@@ -475,7 +475,9 @@ class IntegrationAuditTests(unittest.TestCase):
         self.assertEqual(set(body), {"status", "service", "version"})
 
     def test_api_exposes_no_media_upload_route(self):
-        paths = {route.path for route in app.routes}
+        # `app.routes` yangi FastAPI versiyalarida router wrapper'lari ham
+        # qaytaradi; OpenAPI sxemasi esa faqat real yo'llarni beradi.
+        paths = set(app.openapi()["paths"])
         for path in paths:
             self.assertNotIn("upload", path.lower())
             self.assertNotIn("media", path.lower())
