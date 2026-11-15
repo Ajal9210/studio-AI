@@ -75,7 +75,7 @@ def validate_relative(relative: str | Path) -> tuple[str, ...]:
     """
     # Treat Windows separators consistently even when validating on POSIX.
     # This rejects UNC/root-relative paths and traversal in either separator style.
-    rel = Path(str(relative).replace("\\\\", "/"))
+    rel = Path(str(relative).replace("\\", "/"))
 
     # ``\`` yoki ``\foo`` — drive'siz root-relative yo'l. ``is_absolute()`` buni
     # ushlamaydi (Windows'da drive bo'lmasa False), lekin ``joinpath`` ildizni
