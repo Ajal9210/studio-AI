@@ -18,7 +18,12 @@ from tkinter import filedialog, messagebox, simpledialog, ttk
 
 from . import gui_media
 from .automation import run_auto_pipeline
-from .cloud.connector import (\n    CloudConfig,\n    CloudConnector,\n    CloudConnectorError,\n    desktop_capabilities,\n)
+from .cloud.connector import (
+    CloudConfig,
+    CloudConnector,
+    CloudConnectorError,
+    desktop_capabilities,
+)
 from .cloud.session import CloudSessionStore, TokenStoreError
 from .core.config import AppConfig, load_config
 from .core.creative_profiles import (
