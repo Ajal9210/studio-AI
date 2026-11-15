@@ -204,3 +204,31 @@ profiles:
         contrast: 0.20
     timeline_tracks: [MAIN_VIDEO, BROLL, OVERLAY, TITLE, ORIGINAL_AUDIO, VOICEOVER, MUSIC, SFX]
     color_look: neutral
+  motion_design:
+    profile_id: motion_design
+    name: Motion Design
+    project_type: motion_design
+    description: Graphic-led compositions with editable typography, shapes, keyframes and motion systems.
+    aspect_ratio: "16:9"
+    width: 1920
+    height: 1080
+    fps_num: 30
+    fps_den: 1
+    shot_min_seconds: 1.0
+    shot_max_seconds: 6.0
+    cut_on: manual
+    transition: cut
+    transition_frames: 0
+    music_sync: false
+    quality_thresholds:
+      min_total_score: 0.30
+      min_sharpness: 0.10
+      min_exposure: 0.25
+      min_contrast: 0.08
+      selection_ratio: 0.85
+      weights:
+        sharpness: 0.35
+        exposure: 0.30
+        contrast: 0.35
+    timeline_tracks: [MAIN_VIDEO, BROLL, OVERLAY, TITLE, VOICEOVER, MUSIC, SFX]
+    color_look: neutral
