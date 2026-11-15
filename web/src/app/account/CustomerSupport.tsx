@@ -29,7 +29,7 @@ export default function CustomerSupport() {
   const refresh = useCallback(async () => {
     try { const result=await request<{conversations:Conversation[]}>("/support/conversations"); setItems(result.conversations); if (!selected && result.conversations.length) setSelected(result.conversations[0].id); }
     catch(err) { setError(err instanceof Error?err.message:t("Murojaatlar yuklanmadi.","Не удалось загрузить обращения.","Could not load support requests.")); }
-  },[selected,language]);
+  },[selected,t]);
   useEffect(()=>{
     let active=true;
     request<{conversations:Conversation[]}>("/support/conversations")
