@@ -73,6 +73,7 @@ def run_registered_job(
     cancellation_requested: Callable[[], bool] = lambda: False,
     on_progress: ProgressCallback | None = None,
     approval_granted: ApprovalCallback = lambda _checkpoint: False,
+    resume_from: JobCheckpoint | None = None,
 ) -> JobCheckpoint:
     """Run a sequential module plan and persist every checkpoint.
 
@@ -126,19 +127,72 @@ def run_registered_job(
     if policy.role_of(workspace) is not PathRole.OUTPUT:
         raise ValueError("Job workspace escaped the approved output root.")
     writer = SafeWriter(workspace)
-    writer.ensure_root(fresh=True)
     manifest = ManifestSession(policy=policy, writer=writer, paths=approved_sources)
-    source_manifest = manifest.begin()
+
+    if resume_from is None:
+        writer.ensure_root(fresh=True)
+        source_manifest = manifest.begin()
+        results: list[StageResult] = []
+        completed_ids: list[str] = []
+        created_at = datetime.now(UTC)
+        state = JobState.CREATED
+    else:
+        if resume_from.job_state is not JobState.WAITING_FOR_USER:
+            raise ValueError("Only WAITING_FOR_USER checkpoints can be resumed safely.")
+        if resume_from.job_id != request.job_id:
+            raise ValueError("Resume checkpoint job_id does not match the request.")
+        if resume_from.profile_id != request.profile_id:
+            raise ValueError("Resume checkpoint profile_id does not match the request.")
+        if resume_from.protection_policy_id != policy.policy_id:
+            raise ValueError("Resume checkpoint protection policy does not match.")
+        if workspace.is_symlink() or not workspace.is_dir():
+            raise ValueError("Resume workspace is missing or is not a regular directory.")
+        writer.ensure_root(fresh=False)
+        source_manifest = manifest.resume()
+        if writer.exists("checkpoint.json"):
+            try:
+                stored_checkpoint = JobCheckpoint.model_validate(
+                    json.loads(writer.path("checkpoint.json").read_text(encoding="utf-8"))
+                )
+            except (OSError, ValueError, json.JSONDecodeError) as exc:
+                raise ValueError("Persisted checkpoint is missing or invalid.") from exc
+        else:
+            raise ValueError("Persisted checkpoint file is missing.")
+        if stored_checkpoint != resume_from:
+            raise ValueError("Supplied checkpoint differs from the persisted checkpoint.")
+        result_ids = tuple(result.module_id for result in resume_from.stage_results)
+        expected_prefix = tuple(module.module_id for module in modules[: len(result_ids)])
+        if not result_ids or result_ids != expected_prefix:
+            raise ValueError("Resume checkpoint does not contain a valid completed module prefix.")
+        if stage_states[result_ids[-1]] is not JobState.READY_FOR_REVIEW:
+            raise ValueError("Resume checkpoint must stop immediately after the review stage.")
+        remaining_modules = modules[len(result_ids) :]
+        if not remaining_modules or any(
+            stage_states[module.module_id] is not JobState.EXPORT_PREPARATION
+            for module in remaining_modules
+        ):
+            raise ValueError("Only export-preparation modules may remain after review.")
+        results = list(resume_from.stage_results)
+        completed_ids = list(resume_from.completed_stage_ids)
+        expected_completed = [
+            result.module_id
+            for result in results
+            if result.status in {StageStatus.COMPLETED, StageStatus.SKIPPED}
+        ]
+        if completed_ids != expected_completed:
+            raise ValueError("Resume checkpoint completed-stage list is inconsistent.")
+        for result in results:
+            _verify_output_refs(workspace, result)
+        created_at = resume_from.created_at
+        state = JobState.WAITING_FOR_USER
+
     manifest_digest = hashlib.sha256(
         json.dumps(source_manifest.to_dict(), sort_keys=True, separators=(",", ":")).encode(
             "utf-8"
         )
     ).hexdigest()
-
-    created_at = datetime.now(UTC)
-    state = JobState.CREATED
-    results: list[StageResult] = []
-    completed_ids: list[str] = []
+    if resume_from is not None and manifest_digest != resume_from.source_manifest_digest:
+        raise ValueError("Resume checkpoint source manifest digest does not match.")
     context = JobContext(
         request=request,
         profile=profile,
@@ -169,9 +223,19 @@ def run_registered_job(
         writer.write_json("checkpoint.json", snapshot.model_dump(mode="json"), overwrite=True)
         return snapshot
 
-    checkpoint(JobState.PREFLIGHT)
+    if resume_from is None:
+        checkpoint(JobState.PREFLIGHT)
+    else:
+        waiting_checkpoint = checkpoint(JobState.WAITING_FOR_USER)
+        if not approval_granted(waiting_checkpoint):
+            return waiting_checkpoint
+        checkpoint(JobState.EXPORT_PREPARATION)
+
     try:
+        prior_result_ids = {result.module_id for result in results}
         for index, module in enumerate(modules, start=1):
+            if module.module_id in prior_result_ids:
+                continue
             if cancellation_requested():
                 manifest.checkpoint()
                 return checkpoint(JobState.CANCELLED)
