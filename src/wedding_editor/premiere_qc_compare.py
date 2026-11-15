@@ -145,7 +145,13 @@ def compare_snapshot_to_handoff_xml(
     if any(expected_tracks[k] is None or actual_tracks[k] is None for k in ("video", "audio")):
         checks.extend([
             _check("clip_count", None, None, "warn", "Clip ro'yxatlari mavjud emas."),
-            _check("media_identity", None, None, "warn", "Media identifikatsiyasini tekshirib bo'lmadi."),
+            _check(
+                "media_identity",
+                None,
+                None,
+                "warn",
+                "Media identifikatsiyasini tekshirib bo'lmadi.",
+            ),
             _check("clip_durations", None, None, "warn", "Clip davomiyliklari mavjud emas."),
             _check("clip_offsets", None, None, "warn", "Clip joylashuvlari mavjud emas."),
         ])
