@@ -14,8 +14,8 @@ from .contracts import (
     StageResult,
     StageStatus,
 )
-from .state_machine import InvalidJobTransitionError, allowed_transitions, can_transition
 from .runner import JobContext, OrchestrationError, ProgressEvent, run_registered_job
+from .state_machine import InvalidJobTransitionError, allowed_transitions, can_transition
 
 __all__ = [
     "InvalidJobTransitionError",
