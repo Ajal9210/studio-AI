@@ -23,7 +23,7 @@ commercials, product videos, social media, automotive and custom work.
 ## Current implemented foundation
 
 - Protected project creation and project browsing.
-- Seven validated creative profiles with project-specific sequence defaults.
+- Eight validated creative profiles, including Motion Design, with project-specific sequence defaults.
 - Media indexing, scene detection, audio analysis and quality scoring foundations.
 - EDL and FCP7 XML generation for Premiere import.
 - Authenticated loopback Premiere bridge with bounded command/result queues.
