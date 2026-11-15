@@ -16,6 +16,7 @@ from typing import Any
 
 from wedding_editor.analysis import params_from_config
 from wedding_editor.analysis.edl_builder import build_edl
+from wedding_editor.analysis.edit_decisions import build_edit_decisions
 from wedding_editor.analysis.media_model import build_media_file
 from wedding_editor.analysis.quality import score_documents
 from wedding_editor.analysis.runner import run_scene_detection
@@ -322,12 +323,82 @@ def run_auto_pipeline(
         music_duration_frames = round(music_seconds * sequence.fps)
         music_id = str(music_record.get("id", "")) or None
 
-    edl = build_edl(
-        documents,
-        selected_shot_ids=quality_report["selected_shot_ids"],
-        sequence=sequence,
-        music_id=music_id,
-    )
+    edit_decisions_payload: dict[str, Any] | None = None
+    if profile is not None:
+        raw_scores = quality_report.get("shots", [])
+        if not isinstance(raw_scores, list):
+            raise MediaError("Quality report shots must be a list.")
+        score_map: dict[str, float] = {}
+        for item in raw_scores:
+            if not isinstance(item, dict):
+                continue
+            shot_id = item.get("shot_id")
+            total = item.get("total")
+            if (
+                isinstance(shot_id, str)
+                and isinstance(total, (int, float))
+                and not isinstance(total, bool)
+                and math.isfinite(float(total))
+            ):
+                score_map[shot_id] = float(total)
+        raw_eligible_ids = quality_report.get("selected_shot_ids", [])
+        if not isinstance(raw_eligible_ids, list) or not all(
+            isinstance(shot_id, str) for shot_id in raw_eligible_ids
+        ):
+            raise MediaError("Quality report selected_shot_ids is invalid.")
+        eligible_ids = set(raw_eligible_ids)
+        decision_result = build_edit_decisions(
+            documents,
+            score_map,
+            profile,
+            sequence=sequence,
+            minimum_quality=0.0,
+            music_id=music_id,
+            eligible_shot_ids=eligible_ids,
+        )
+        edl = decision_result.edl
+        selected_ids_after_pacing = [
+            decision.shot_id for decision in decision_result.decisions if decision.selected
+        ]
+        quality_report["selected_shot_ids"] = selected_ids_after_pacing
+        quality_report["selected_count"] = len(selected_ids_after_pacing)
+        quality_report["selection_ratio"] = round(
+            len(selected_ids_after_pacing) / max(1, int(quality_report["shot_count"])),
+            4,
+        )
+        quality_report["profile_pacing"] = {
+            "minimum_seconds": profile.shot_min_seconds,
+            "maximum_seconds": profile.shot_max_seconds,
+            "excluded_short_shots": sum(
+                decision.reason == "shorter_than_profile_minimum"
+                for decision in decision_result.decisions
+            ),
+            "long_shots_recommended_for_review": sum(
+                decision.reason == "selected_long_shot_review_recommended"
+                for decision in decision_result.decisions
+            ),
+        }
+        edit_decisions_payload = {
+            "schema": "ai-editor-edit-decisions/1",
+            "profile_id": profile.profile_id,
+            "decisions": [
+                {
+                    "shot_id": decision.shot_id,
+                    "selected": decision.selected,
+                    "score": decision.score,
+                    "duration_seconds": round(decision.duration_seconds, 4),
+                    "reason": decision.reason,
+                }
+                for decision in decision_result.decisions
+            ],
+        }
+    else:
+        edl = build_edl(
+            documents,
+            selected_shot_ids=quality_report["selected_shot_ids"],
+            sequence=sequence,
+            music_id=music_id,
+        )
 
     render_job_report: dict[str, Any] = {
         "schema": "ai-editor-render-job-report/1",
@@ -433,6 +504,8 @@ def run_auto_pipeline(
         audio_streams=audio_streams,
     )
     writer.write_json("quality_report.json", quality_report)
+    if edit_decisions_payload is not None:
+        writer.write_json("edit_decisions.json", edit_decisions_payload)
     writer.write_json("edl.json", edl.model_dump(mode="json"))
     writer.write_text("premiere_import.xml", xml_text)
     report = {
@@ -463,13 +536,13 @@ def run_auto_pipeline(
             ["camera_sync"] if "camera_sync" not in analysis_modules else []
         ),
         "profile_settings_applied": (
-            ["sequence_format", "sequence_name"]
+            ["sequence_format", "sequence_name", "shot_pacing"]
             + (["camera_sync"] if "camera_sync" in analysis_modules else [])
             if profile is not None
             else ["user_export_configuration"]
         ),
         "profile_settings_pending": (
-            ["shot_pacing", "transition_effects", "color_look", "beat_sync"]
+            ["transition_effects", "color_look", "beat_sync"]
             if profile is not None
             else []
         ),
@@ -478,6 +551,12 @@ def run_auto_pipeline(
         "shots": sum(len(item.shots) for item in documents),
         "selected_shots": len(quality_report["selected_shot_ids"]),
         "quality_report": str(writer.root / "quality_report.json"),
+        "edit_decisions": (
+            str(writer.root / "edit_decisions.json")
+            if edit_decisions_payload is not None
+            else None
+        ),
+        "profile_pacing": quality_report.get("profile_pacing"),
         "music_included": music_path is not None,
         "original_audio_included": any(audio_streams.values()),
         "original_audio_track_count": max(
