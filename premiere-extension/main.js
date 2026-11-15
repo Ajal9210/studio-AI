@@ -60,17 +60,36 @@
     }
   }
 
+  function isAuthorizedImportCommand(command) {
+    return !!command &&
+      command.action === "import_xml" &&
+      typeof command.id === "string" && command.id.length > 0 &&
+      typeof command.path === "string" && command.path.length > 0 &&
+      command.user_confirmed === true &&
+      command.confirmation_required === false &&
+      typeof command.receipt_id === "string" &&
+      /^[a-f0-9]{32}$/i.test(command.receipt_id);
+  }
+
   function showPending(command) {
+    if (!isAuthorizedImportCommand(command)) {
+      pending = null;
+      pendingResult = null;
+      pendingBox.hidden = true;
+      show("Blocked: Bridge command is missing explicit confirmation or a valid preflight receipt.");
+      return;
+    }
     pending = command;
     var savedResult = readStoredResult(command.id);
     pendingResult = savedResult ? { command: command, result: savedResult } : null;
-    pendingText.textContent = "Ready to import:\n" + command.path;
+    pendingText.textContent = "Verified handoff receipt: " + command.receipt_id +
+      "\nReady to import: " + command.path;
     pendingBox.hidden = false;
     confirmButton.disabled = false;
     confirmButton.textContent = pendingResult ? "Retry result" : "Import XML into active project";
     show(pendingResult
       ? "A previous Premiere response is waiting to be recorded. Retry result, do not import again."
-      : "XML import is waiting for your confirmation.");
+      : "Verified package is waiting for your final confirmation in Premiere.");
   }
 
   function submitResult(command, result) {
