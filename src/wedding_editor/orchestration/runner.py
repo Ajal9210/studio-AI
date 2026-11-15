@@ -89,7 +89,9 @@ def run_registered_job(
     modules = registry.resolve_order(requested_module_ids)
     if not modules:
         raise ValueError("A job must request at least one registered module.")
-    missing_states = [module.module_id for module in modules if module.module_id not in stage_states]
+    missing_states = [
+        module.module_id for module in modules if module.module_id not in stage_states
+    ]
     if missing_states:
         raise ValueError(f"Lifecycle state is missing for modules: {', '.join(missing_states)}")
 
@@ -244,4 +246,6 @@ def _verify_output_refs(workspace: Path, result: StageResult) -> None:
     for reference in result.output_refs:
         target = (root / reference).resolve(strict=False)
         if not target.is_relative_to(root) or not target.is_file():
-            raise ValueError(f"Declared stage output is missing or outside job workspace: {reference}")
+            raise ValueError(
+                f"Declared stage output is missing or outside job workspace: {reference}"
+            )
