@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import re
 from fastapi import APIRouter, Cookie, Depends, Header, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
@@ -6,7 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 from app.api.auth import _current_session, SESSION_COOKIE
 from app.core.database import get_db
-from app.models import Device
+from app.models import CloudTask, Device
 
 router = APIRouter(prefix="/devices", tags=["devices"])
 ALLOWED_CAPABILITIES = {
@@ -86,9 +86,18 @@ def heartbeat(
     ))
     if device is None:
         raise HTTPException(status_code=404, detail="Device is not registered for this account.")
+    now = datetime.now(timezone.utc)
+    active_task = db.scalar(select(CloudTask).where(
+        CloudTask.device_id == device.id,
+        CloudTask.status.in_(("running", "cancel_requested")),
+        CloudTask.lease_expires_at > now,
+    ).limit(1))
     device.app_version = payload.app_version
-    device.state = payload.state
-    device.last_seen_at = datetime.now(timezone.utc)
+    device.state = "busy" if active_task is not None else payload.state
+    device.last_seen_at = now
+    if active_task is not None:
+        active_task.lease_expires_at = now + timedelta(minutes=10)
+        active_task.updated_at = now
     db.commit()
     return {"updated": True, "device": device_payload(device)}
 
