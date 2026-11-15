@@ -4,7 +4,7 @@ import { FormEvent, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import "./devices.css";
 
-const API = (process.env.NEXT_PUBLIC_VANTA_API_URL || "http://127.0.0.1:8000") + "/api/v1";
+const API = "/api/v1";
 type Device = { device_id: string; app_version: string; platform: string; capabilities: string[]; state: string; last_seen_at: string };
 type Task = { id: string; task_type: string; profile: string; prompt: string; status: string; created_at: string; result?: Record<string, unknown> | null };
 type User = { email: string; display_name: string | null };
