@@ -134,3 +134,50 @@ The PR changed-file list and selected patches were inspected. Review findings:
 ## Immediate next action
 
 Obtain PR #1's exact head/base refs from GitHub's pull-request page or repository maintainer view, then compare those refs against the reviewed integration candidate. Until that is known, keep PR #1 draft and do not merge it.
+
+
+## Phase 1 follow-up: PR #1 ancestry and candidate validation
+
+The exact PR #1 metadata was subsequently confirmed:
+
+- Base: `feature/cloud-web-desktop-integration` at `34210e7cdb47f3a398545459d69ee2e80386eb81`.
+- Head: `work/main-abdulloh-integration` at `04bed821c1bb8da4c90468d0ced0e6428fb621ff`.
+- PR #1 remains an open draft. PR #6 remains an open draft.
+- PR #1's base is an older Cloud/Web branch, not the current device-worker baseline.
+- PR #1 and the current device-worker branch have a shared merge base at `e016dd98379c1e192e79673615a0119a13697e3f`.
+
+A separate integration candidate was assembled:
+- Branch: `work/phase-1-integration-candidate`.
+- PR: https://github.com/Ajal9210/studio-AI/pull/8 (draft).
+- Current candidate preserves the current Cloud/Web versions of shared files and manually combines the shared GUI file so Bridge runtime capabilities are advertised only while the Bridge is active.
+- PR #1 and PR #6 remain unchanged and unmerged.
+
+### Integration-specific fixes and test findings
+
+- The Windows-only `ctypes.WinDLL` initialization in `pinned_tools.py` was deferred until Windows runtime use. This allows safe module import on non-Windows systems while keeping exclusive pinned-handle operations Windows-only.
+- Added a platform import regression test.
+- Updated GUI tests to reflect signed-license gating and the new two-stage handoff preflight/confirmation flow.
+- Added a clear status message when no handoff manifest is selected.
+- Full desktop tests are now run on Windows, where Win32 and Tk APIs are available. Tcl/Tk library paths are configured explicitly in CI.
+
+### Latest observed CI before the final fixture-only adjustment
+
+| Check | Result |
+|---|---|
+| Web ESLint + Next.js production build | success |
+| Cloud API tests | 53 passed, 4 warnings |
+| CEP Bridge Node tests | success |
+| Desktop Cloud Connector targeted tests | success |
+| Full Windows desktop suite | 1006 passed, 1 skipped, 3 subtests passed; one GUI fixture token-string assertion failed |
+
+The single remaining desktop test failure was a synthetic test-fixture token mismatch, not a production code failure. The fixture was corrected in the latest candidate commit; final CI for that commit is pending.
+
+### Remaining production blockers
+
+1. The signed-license trusted public-key map is empty by default. Production activation requires trusted publisher public keys.
+2. PR #1 does not implement the server-side signed-license issuance/activation API described by its design drafts.
+3. CEP currently persists its Bridge bearer token in extension localStorage. Replace or explicitly harden this before production.
+4. Real Premiere import, sequence snapshot/QC, Windows DPAPI behavior on a real user machine, and media-identity checks still require controlled real-environment tests.
+5. Full website-to-desktop task execution and result return are not yet verified.
+
+**Revised Phase 1 status:** branch ancestry and the isolated integration candidate are established; targeted CI and Web build pass. Phase 1 remains open until the latest full Windows suite passes and PR #8 receives final review. No PR has been merged.
