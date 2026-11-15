@@ -13,6 +13,7 @@ from typing import Any
 from urllib.parse import urlparse
 from xml.etree import ElementTree as ET
 
+from wedding_editor.premiere_qc import PremiereQcError, bind_sequence_snapshot
 from wedding_editor.premiere_handoff import (
     PremiereHandoffPreflightError,
     preflight_handoff_package,
@@ -51,6 +52,7 @@ class PremiereBridge:
         self._commands_by_id: dict[str, dict[str, Any]] = {}
         self._delivered_commands: set[str] = set()
         self._results: dict[str, dict[str, Any]] = {}
+        self._sequence_snapshots: dict[str, dict[str, Any]] = {}
         self._preflight_receipts: dict[str, dict[str, Any]] = {}
         self._receipts_by_manifest: dict[str, str] = {}
         self._confirming_receipts: set[str] = set()
@@ -174,6 +176,14 @@ class PremiereBridge:
                         self._send(200, {"receipt": dict(receipt)})
                 elif route == "/pending":
                     self._send(200, {"commands": bridge._pending_commands()})
+                elif route.startswith("/qc/"):
+                    command_id = route.rsplit("/", 1)[-1]
+                    with bridge._lock:
+                        snapshot = bridge._sequence_snapshots.get(command_id)
+                    if snapshot is None:
+                        self._send(404, {"error": "unknown_sequence_qc"})
+                    else:
+                        self._send(200, {"qc": snapshot})
                 elif route.startswith("/result/"):
                     command_id = route.rsplit("/", 1)[-1]
                     with bridge._lock:
@@ -225,6 +235,10 @@ class PremiereBridge:
                             "Direct XML import is disabled. Preflight a handoff package and "
                             "confirm its receipt explicitly."
                         )
+                    elif route.startswith("/qc/"):
+                        command_id = route.rsplit("/", 1)[-1]
+                        qc = bridge.record_sequence_snapshot(command_id, payload.get("snapshot"))
+                        self._send(201, {"qc": qc})
                     elif route.startswith("/result/"):
                         command_id = route.rsplit("/", 1)[-1]
                         bridge.record_result(command_id, payload)
@@ -387,7 +401,44 @@ class PremiereBridge:
                 self._results.pop(oldest_id)
                 self._issued_commands.discard(oldest_id)
                 self._commands_by_id.pop(oldest_id, None)
+                self._sequence_snapshots.pop(oldest_id, None)
                 self._delivered_commands.discard(oldest_id)
+
+    def record_sequence_snapshot(
+        self, command_id: str, snapshot: Any
+    ) -> dict[str, Any]:
+        """Accept a read-only snapshot only after this exact import succeeded."""
+        with self._lock:
+            command = self._commands_by_id.get(command_id)
+            result = self._results.get(command_id)
+            if command is None or result is None or result.get("ok") is not True:
+                raise PremiereBridgeError(
+                    "Read-only QC requires a successfully completed import command."
+                )
+            receipt_id = command.get("receipt_id")
+            receipt = self._preflight_receipts.get(str(receipt_id))
+            if receipt is None:
+                raise PremiereBridgeError("The import preflight receipt is unavailable.")
+            if command_id in self._sequence_snapshots:
+                raise PremiereBridgeError("A sequence QC snapshot already exists for this import.")
+            command_copy = dict(command)
+            receipt_copy = dict(receipt)
+
+        try:
+            bound = bind_sequence_snapshot(
+                command=command_copy, receipt=receipt_copy, snapshot=snapshot
+            )
+        except PremiereQcError as exc:
+            raise PremiereBridgeError(f"Sequence QC rejected: {exc}") from exc
+
+        with self._lock:
+            if command_id in self._sequence_snapshots:
+                raise PremiereBridgeError("A sequence QC snapshot already exists for this import.")
+            current_result = self._results.get(command_id)
+            if current_result is None or current_result.get("ok") is not True:
+                raise PremiereBridgeError("Import completion state changed before QC was stored.")
+            self._sequence_snapshots[command_id] = bound
+            return dict(bound)
 
     def start(self, host: str = "127.0.0.1", port: int = 8765) -> tuple[str, int]:
         if host != "127.0.0.1":

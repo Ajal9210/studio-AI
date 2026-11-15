@@ -20,7 +20,7 @@ function createHarness(command) {
     if (!elements.has(id)) {
       elements.set(id, {
         id, value: id === "token" ? "test-token" : "",
-        textContent: "", hidden: id === "pending",
+        textContent: "", hidden: id === "pending" || id === "runQc",
         disabled: id === "disconnect", handlers: {},
         addEventListener(event, callback) { this.handlers[event] = callback; }
       });
@@ -54,7 +54,26 @@ function createHarness(command) {
     CSInterface: function () {
       this.evalScript = (jsx, callback) => {
         hostCalls.push(jsx);
-        callback("OK: synthetic host accepted request");
+        if (jsx === "inspectActiveSequence()") {
+          callback(JSON.stringify({
+            schema: "studio-ai-premiere-sequence-snapshot/1",
+            status: "read",
+            read_only: true,
+            project_modified: false,
+            source_media_modified: false,
+            sequence: {
+              name: "Synthetic", sequence_id: "seq-1", timebase_ticks: "8467200000",
+              fps_estimate: 30, frame_width: "1920", frame_height: "1080"
+            },
+            video_tracks: [{ index: 0, clip_count: 1, clips: [{
+              name: "clip", start_seconds: 0, end_seconds: 1, in_seconds: 0,
+              out_seconds: 1, media_name: "synthetic.mp4", media_path: "C:\\\\Synthetic\\\\synthetic.mp4"
+            }]}],
+            audio_tracks: []
+          }));
+        } else {
+          callback("OK: synthetic host accepted request");
+        }
       };
     }
   };
@@ -68,6 +87,9 @@ function createHarness(command) {
     await flush();
   }, clickImport: async () => {
     element("confirm").handlers.click();
+    await flush();
+  }, clickQc: async () => {
+    element("runQc").handlers.click();
     await flush();
   }, get intervalCallback() { return intervalCallback; } };
 }
@@ -121,4 +143,22 @@ test("does not expose an import surface for missing command", async () => {
   await app.connect();
   assert.equal(app.element("pending").hidden, true);
   assert.equal(app.hostCalls.length, 0);
+});
+
+test("read-only QC is a separate user action after a successful import", async () => {
+  const command = validCommand();
+  const app = createHarness(command);
+  await app.connect();
+  assert.equal(app.element("runQc").hidden, true);
+  await app.clickImport();
+
+  assert.equal(app.element("runQc").hidden, false);
+  assert.equal(app.hostCalls.length, 1, "import confirmation is the only initial host call");
+  await app.clickQc();
+
+  assert.equal(app.hostCalls.length, 2);
+  assert.equal(app.hostCalls[1], "inspectActiveSequence()");
+  const qcPost = app.requests.find(item => item.url.endsWith("/qc/" + command.id));
+  assert.ok(qcPost, "snapshot must be sent to the command-bound QC endpoint");
+  assert.equal(JSON.parse(qcPost.options.body).snapshot.status, "read");
 });

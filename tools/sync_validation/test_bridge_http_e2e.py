@@ -135,6 +135,38 @@ class BridgeHttpE2ETests(unittest.TestCase):
                 self.assertEqual(status, 200)
                 self.assertEqual(body["command"]["id"], command["id"])
 
+                # QC is rejected until the exact import command has a successful result.
+                synthetic_snapshot = {
+                    "schema": "studio-ai-premiere-sequence-snapshot/1",
+                    "status": "read",
+                    "read_only": True,
+                    "project_modified": False,
+                    "source_media_modified": False,
+                    "sequence": {
+                        "name": "Synthetic E2E sequence",
+                        "sequence_id": "synthetic-sequence",
+                        "timebase_ticks": "8467200000",
+                        "fps_estimate": 30.0,
+                        "frame_width": "1920",
+                        "frame_height": "1080",
+                    },
+                    "video_tracks": [{
+                        "index": 0, "clip_count": 1, "clips": [{
+                            "name": "Synthetic clip", "start_seconds": 0.0,
+                            "end_seconds": 5.0, "in_seconds": 0.0,
+                            "out_seconds": 5.0, "media_name": "a.mp4",
+                            "media_path": str(media_a),
+                        }],
+                    }],
+                    "audio_tracks": [{"index": 0, "clip_count": 0, "clips": []}],
+                }
+                status, body = self._request(
+                    base, token, "POST", "/qc/" + command["id"],
+                    {"snapshot": synthetic_snapshot},
+                )
+                self.assertEqual(status, 400)
+                self.assertIn("successfully completed import", body["error"])
+
                 # Synthetic CEP host result is recorded; Premiere is never launched.
                 status, body = self._request(
                     base, token, "POST", "/result/" + command["id"],
@@ -142,6 +174,20 @@ class BridgeHttpE2ETests(unittest.TestCase):
                 )
                 self.assertEqual(status, 200)
                 self.assertTrue(body["ok"])
+
+                # A user-triggered synthetic snapshot is now bound to the completed import.
+                status, body = self._request(
+                    base, token, "POST", "/qc/" + command["id"],
+                    {"snapshot": synthetic_snapshot},
+                )
+                self.assertEqual(status, 201)
+                qc = body["qc"]
+                self.assertEqual(qc["import_binding"]["command_id"], command["id"])
+                self.assertEqual(qc["import_binding"]["receipt_id"], receipt["receipt_id"])
+                self.assertEqual(qc["import_binding"]["handoff_xml_sha256"], xml_hash)
+                status, body = self._request(base, token, "GET", "/qc/" + command["id"])
+                self.assertEqual(status, 200)
+                self.assertEqual(body["qc"]["status"], "snapshot_valid")
 
                 # Original source bytes and output XML remain unchanged.
                 for path, digest in source_hashes.items():

@@ -12,6 +12,8 @@
   var pendingBox = document.getElementById("pending");
   var pendingText = document.getElementById("pendingText");
   var confirmButton = document.getElementById("confirm");
+  var qcButton = document.getElementById("runQc");
+  var completedImportCommand = null;
 
   function request(path, method, body) {
     return fetch(base + path, {
@@ -80,6 +82,9 @@
       return;
     }
     pending = command;
+    completedImportCommand = null;
+    qcButton.hidden = true;
+    qcButton.disabled = true;
     var savedResult = readStoredResult(command.id);
     pendingResult = savedResult ? { command: command, result: savedResult } : null;
     pendingText.textContent = "Verified handoff receipt: " + command.receipt_id +
@@ -98,6 +103,11 @@
     request("/result/" + command.id, "POST", result).then(function () {
       clearStoredResult();
       pendingResult = null;
+      if (result.ok) {
+        completedImportCommand = command;
+        qcButton.hidden = false;
+        qcButton.disabled = false;
+      }
       if (pending && pending.id === command.id) {
         pending = null;
         pendingBox.hidden = true;
@@ -139,6 +149,7 @@
     polling = false;
     document.getElementById("connect").disabled = false;
     document.getElementById("disconnect").disabled = true;
+    qcButton.disabled = true;
   }
 
   document.getElementById("connect").addEventListener("click", function () {
@@ -148,6 +159,7 @@
       show("Connected: " + data.service);
       document.getElementById("connect").disabled = true;
       document.getElementById("disconnect").disabled = false;
+      if (completedImportCommand) qcButton.disabled = false;
       return request("/pending");
     }).then(function (data) {
       if (data.commands && data.commands.length) showPending(data.commands[0]);
@@ -163,6 +175,38 @@
   document.getElementById("reject").addEventListener("click", function () {
     if (!pending) return;
     submitResult(pending, { ok: false, message: "User cancelled import." });
+  });
+
+  qcButton.addEventListener("click", function () {
+    if (!completedImportCommand || !token) return;
+    qcButton.disabled = true;
+    show("Reading the active sequence without changing the project...");
+    host.evalScript("inspectActiveSequence()", function (rawSnapshot) {
+      var snapshot;
+      try {
+        snapshot = JSON.parse(String(rawSnapshot || ""));
+      } catch (error) {
+        qcButton.disabled = false;
+        show("Read-only QC could not parse the Premiere snapshot: " + error.message);
+        return;
+      }
+      if (!snapshot || snapshot.status !== "read" || snapshot.read_only !== true) {
+        qcButton.disabled = false;
+        show("Read-only QC unavailable. Open the intended sequence, then click QC again.");
+        return;
+      }
+      request("/qc/" + completedImportCommand.id, "POST", { snapshot: snapshot })
+        .then(function (data) {
+          qcButton.disabled = false;
+          show(data.qc.status === "snapshot_valid"
+            ? "Read-only sequence snapshot received and bound to the completed import."
+            : "Snapshot received, but metadata is incomplete. Manual review is required.");
+        })
+        .catch(function (error) {
+          qcButton.disabled = false;
+          show("Read-only QC was not stored: " + error.message);
+        });
+    });
   });
 
   confirmButton.addEventListener("click", function () {
