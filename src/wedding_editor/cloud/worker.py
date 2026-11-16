@@ -282,6 +282,7 @@ class DesktopCloudWorker:
         if (
             not isinstance(task_id, str)
             or not _TASK_ID.fullmatch(task_id)
+            or not isinstance(task_type, str)
             or task_type not in SUPPORTED_TASK_TYPES
             or not isinstance(profile, str)
             or not _PROFILE.fullmatch(profile)
@@ -291,6 +292,7 @@ class DesktopCloudWorker:
             or status != "running"
         ):
             raise WorkerProtocolError("Cloud task envelope is invalid.")
-        # Reuse the same restrictions for task options before exposing them to a handler.
+        # Apply metadata restrictions to prompts and options before exposing them to handlers.
+        _validate_metadata({"prompt": prompt})
         clean_options = _validate_metadata(options)
         return CloudTaskEnvelope(task_id, task_type, profile, prompt, clean_options)
