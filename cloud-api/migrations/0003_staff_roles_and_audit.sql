@@ -1,7 +1,10 @@
 -- Apply once to an existing production database before deploying staff administration.
 -- Back up the database and verify that all target users have verified email addresses first.
 ALTER TABLE users
-    ADD COLUMN role VARCHAR(24) NOT NULL DEFAULT 'user'
+    ADD COLUMN role VARCHAR(24) NOT NULL DEFAULT 'user';
+
+ALTER TABLE users
+    ADD CONSTRAINT ck_users_role
     CHECK (role IN ('user', 'staff', 'admin'));
 
 CREATE INDEX ix_users_role ON users (role);
