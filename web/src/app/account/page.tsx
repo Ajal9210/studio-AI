@@ -69,6 +69,21 @@ export default function AccountPage() {
     return () => { active = false; };
   }, []);
 
+  async function startGoogleLogin() {
+    setBusy(true); setError("");
+    try {
+      const response = await fetch(API + "/auth/google/login", {
+        method: "POST", credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ invite_code: inviteCode || null }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Google orqali kirish boshlanmadi.");
+      if (typeof data.authorization_url !== "string") throw new Error("Google avtorizatsiya manzili olinmadi.");
+      window.location.assign(data.authorization_url);
+    } catch (err) { setError(err instanceof Error ? err.message : "Google orqali kirish amalga oshmadi."); setBusy(false); }
+  }
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setBusy(true); setError(""); setMessage("");
     try {
@@ -140,9 +155,10 @@ export default function AccountPage() {
       {message && <div className="account-alert">{message}</div>}
       {!user ? <section className="account-panel auth-panel">
         <div className="panel-eyebrow">STUDIO AI ACCOUNT / 01</div>
-        <button type="button" className="google-quick" onClick={()=>window.location.assign(API+"/auth/google/login")} disabled={!googleEnabled||busy}>
-          <span className="google-g">G</span><span className="google-quick-copy"><b>{tr("Google orqali davom etish","Продолжить через Google","Continue with Google")}</b><small>{googleEnabled?"Bir bosishda xavfsiz davom eting":"Google OAuth sozlamalari kutilmoqda"}</small></span><i>↗</i>
+        <button type="button" className="google-quick" onClick={startGoogleLogin} disabled={!googleEnabled||busy}>
+          <span className="google-g">G</span><span className="google-quick-copy"><b>{tr("Google orqali davom etish","Продолжить через Google","Continue with Google")}</b><small>{googleEnabled?"Mavjud hisobga kiring yoki taklif kodi bilan yangi hisob oching":"Google OAuth sozlamalari kutilmoqda"}</small></span><i>↗</i>
         </button>
+        {googleEnabled && <div className="google-invite-field"><label>{tr("Yangi Google hisobi uchun taklif kodi (ixtiyoriy)","Код приглашения для нового Google-аккаунта (необязательно)","Invite code for a new Google account (optional)")}</label><input value={inviteCode} onChange={e=>setInviteCode(e.target.value)} placeholder={tr("Taklif kodi","Код приглашения","Invite code")} autoComplete="off"/></div>}
         <div className="auth-divider"><span>{tr("YOKI EMAIL ORQALI","ИЛИ ЧЕРЕЗ EMAIL","OR CONTINUE WITH EMAIL")}</span></div>
         <div className="auth-tabs">
           <button className={mode==="login"?"active":""} onClick={()=>{setMode("login");setPendingVerification(false);}}>{tr("Kirish","Войти","Sign in")}</button>
@@ -155,7 +171,7 @@ export default function AccountPage() {
           <input value={verificationToken} onChange={e=>setVerificationToken(e.target.value)} placeholder={tr("Tasdiqlash tokeni","Код подтверждения","Verification token")}/>
           <button className="account-primary" onClick={verifyEmail} disabled={busy||!verificationToken}>{tr("Tasdiqlash va davom etish","Подтвердить и продолжить","Verify and continue")} <span>↗</span></button>
         </div> : <form onSubmit={handleSubmit}>
-          {mode==="register" && <><label>{tr("Ismingiz","Ваше имя","Your name")}</label><input value={displayName} onChange={e=>setDisplayName(e.target.value)} placeholder={tr("Ism","Имя","Name")} maxLength={120}/><label>{tr("Yopiq test taklif kodi","Код приглашения на закрытый тест","Private beta invite code")}</label><input value={inviteCode} onChange={e=>setInviteCode(e.target.value)} placeholder={tr("Taklif kodini kiriting","Введите код приглашения","Enter your invite code")} autoComplete="off"/></>}
+          {mode==="register" && <><label>{tr("Ismingiz","Ваше имя","Your name")}</label><input value={displayName} onChange={e=>setDisplayName(e.target.value)} placeholder={tr("Ism","Имя","Name")} maxLength={120}/></>}
           <label>Email</label><input type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="name@example.com" autoComplete="email" required/>
           <label>{tr("Parol","Пароль","Password")}</label><input type="password" value={password} onChange={e=>setPassword(e.target.value)} placeholder={tr("Kamida 12 ta belgi","Не менее 12 символов","At least 12 characters")} minLength={mode==="register"?12:1} maxLength={256} autoComplete={mode==="register"?"new-password":"current-password"} required/>
           <button className="account-primary" type="submit" disabled={busy}>{busy?"Kutilmoqda...":mode==="login"?"Hisobga kirish":"Hisob yaratish"} <span>↗</span></button>
