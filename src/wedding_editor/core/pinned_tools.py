@@ -22,6 +22,7 @@ import hmac
 import os
 import re
 import stat
+import sys
 from collections.abc import Iterator
 from ctypes import wintypes
 from dataclasses import dataclass
@@ -42,7 +43,7 @@ __all__ = [
 ]
 
 # src/wedding_editor/core/pinned_tools.py -> [0]=core [1]=wedding_editor [2]=src [3]=root
-PROJECT_ROOT: Final[Path] = Path(__file__).resolve().parents[3]
+PROJECT_ROOT: Final[Path] = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[3]))
 
 _FFMPEG_RELATIVE: Final = Path("tools") / "ffmpeg"
 _BIN_DIR_NAME: Final = "bin"
