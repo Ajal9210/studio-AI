@@ -9,6 +9,7 @@ class Settings(BaseSettings):
     database_url: str | None = None
     cors_origins: list[str] = ["http://127.0.0.1:3001", "http://localhost:3001", "http://127.0.0.1:3000", "http://localhost:3000"]
     session_secret_key: str = "local-development-only-change-before-deploy"
+    beta_invite_code: str = ""
     google_client_id: str | None = None
     google_client_secret: str | None = None
     google_redirect_uri: str = "http://127.0.0.1:8001/api/v1/auth/google/callback"
