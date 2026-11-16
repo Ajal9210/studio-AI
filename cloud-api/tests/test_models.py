@@ -1,9 +1,18 @@
 ﻿import unittest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
-from app.models import Base, User, Subscription, FeatureEntitlement
+from app.models import Base, User, Subscription, FeatureEntitlement, SupportConversation
 
 class ModelTests(unittest.TestCase):
+    def test_support_conversation_constraint_and_indexes_match_migration(self):
+        table = SupportConversation.__table__
+        constraints = {constraint.name for constraint in table.constraints}
+        indexes = {index.name for index in table.indexes}
+        self.assertIn("ck_support_conversations_status", constraints)
+        self.assertIn("ix_support_conversations_user_id", indexes)
+        self.assertIn("ix_support_conversations_status", indexes)
+        self.assertIn("ix_support_conversations_updated_at", indexes)
+
     def test_schema_creates_on_ephemeral_sqlite(self):
         engine = create_engine("sqlite+pysqlite:///:memory:")
         Base.metadata.create_all(engine)
