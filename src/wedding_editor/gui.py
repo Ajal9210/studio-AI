@@ -141,7 +141,9 @@ class WeddingEditorWindow:
         self.render_progress_var = tk.DoubleVar(master=root, value=0.0)
         self.auto_running = False
         self.auto_results: queue.Queue[tuple[bool, dict[str, object] | Exception]] = queue.Queue()
-        self.ai_core_results: queue.Queue[tuple[bool, dict[str, object] | Exception]] = queue.Queue()
+        self.ai_core_results: queue.Queue[
+            tuple[bool, dict[str, object] | Exception]
+        ] = queue.Queue()
         self.ai_core_cancel_event = threading.Event()
         self.ai_core_resume_plan: DesktopPipelinePlan | None = None
         self.ai_core_resume_checkpoint: JobCheckpoint | None = None
@@ -981,7 +983,10 @@ class WeddingEditorWindow:
         self.auto_button.configure(state="disabled")
         self.ai_core_cancel_button.configure(state="normal")
         self.preview_status.configure(
-            text=f"AI Core tahlili boshlandi: {video_count} ta video. Jarayon fon rejimida ishlaydi..."
+            text=(
+                f"AI Core tahlili boshlandi: {video_count} ta video. "
+                "Jarayon fon rejimida ishlaydi..."
+            )
         )
         self.auto_thread = threading.Thread(
             target=self._ai_core_worker,
@@ -1006,7 +1011,10 @@ class WeddingEditorWindow:
         self.ai_core_cancel_event.set()
         self.ai_core_cancel_button.configure(state="disabled")
         self.preview_status.configure(
-            text="Bekor qilish so'rovi yuborildi. AI Core joriy xavfsiz bosqich tugagach to'xtaydi..."
+            text=(
+                "Bekor qilish so'rovi yuborildi. AI Core joriy xavfsiz bosqich "
+                "tugagach to'xtaydi..."
+            )
         )
 
     def resume_ai_core_montage(self) -> None:
@@ -1128,7 +1136,9 @@ class WeddingEditorWindow:
             if not isinstance(plan, DesktopPipelinePlan) or not isinstance(
                 checkpoint, JobCheckpoint
             ):
-                self.preview_status.configure(text="AI Core review checkpoint ma'lumotlari yaroqsiz.")
+                self.preview_status.configure(
+                    text="AI Core review checkpoint ma'lumotlari yaroqsiz."
+                )
                 return
             self.ai_core_resume_plan = plan
             self.ai_core_resume_checkpoint = checkpoint
