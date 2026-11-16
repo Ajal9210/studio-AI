@@ -173,21 +173,28 @@ def register(payload: RegisterRequest, db: Session = Depends(get_db)):
         db.add(user)
         db.flush()
         db.add(Subscription(user_id=user.id, status="free", plan_code="starter", addon_count=0))
-        raw = new_opaque_token()
-        db.add(EmailVerification(
-            user_id=user.id, token_digest=digest_token(raw),
-            expires_at=_now() + timedelta(hours=VERIFICATION_HOURS)
-        ))
+        production = get_settings().environment == "production"
+        raw = None
+        if not production:
+            raw = new_opaque_token()
+            db.add(EmailVerification(
+                user_id=user.id, token_digest=digest_token(raw),
+                expires_at=_now() + timedelta(hours=VERIFICATION_HOURS)
+            ))
         db.commit()
         response = {
             "user": _user_payload(user),
             "email_verification": {
-                "required": True,
-                "delivery": "disabled",
-                "message": "Email yuborish provayderi tanlanmagan. Tasdiqlash xati hozircha yuborilmadi."
+                "required": not production,
+                "delivery": "invite_code" if production else "disabled",
+                "message": (
+                    "Taklif kodi qabul qilindi. Yopiq test hisobi tayyor; email tasdiqlash hozircha talab qilinmaydi."
+                    if production else
+                    "Email yuborish provayderi tanlanmagan. Mahalliy sinov tokeni orqali tasdiqlang."
+                )
             }
         }
-        if get_settings().environment != "production":
+        if raw is not None:
             response["development_verification_token"] = raw
         return response
     except IntegrityError:
