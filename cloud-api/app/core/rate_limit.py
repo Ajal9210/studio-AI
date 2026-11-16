@@ -1,14 +1,14 @@
-"""Database-backed, multi-instance rate limiting for authentication endpoints.
+"""Persistent per-identity rate limiting for authentication endpoints.
 
-Client IP headers are deliberately not used: the deployment proxy chain must be
-explicitly trusted before forwarded addresses can safely key security controls.
+No client IP is trusted here. Render's proxy trust boundary must be explicitly
+configured before an IP-based bucket can be safely enabled.
 """
 from datetime import datetime, timedelta, timezone
 import hashlib
 import hmac
 
-from fastapi import HTTPException, Request
-from sqlalchemy import case
+from fastapi import HTTPException
+from sqlalchemy import case, delete
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
@@ -24,29 +24,26 @@ def _digest(value: str) -> str:
 
 def enforce_auth_rate_limit(
     db: Session,
-    request: Request,
     action: str,
-    subject: str | None = None,
+    subject: str,
     *,
     limit: int = 10,
-    global_limit: int = 1000,
     window_seconds: int = 900,
 ) -> None:
-    """Consume a global safety bucket and, when supplied, a subject bucket."""
-    del request  # Forwarded client IPs are not trusted in this deployment.
+    """Atomically consume a bucket scoped to an account or verification token."""
     now = datetime.now(timezone.utc)
     cutoff = now - timedelta(seconds=window_seconds)
-    buckets = [(f"{action}:global", global_limit)]
-    if subject:
-        buckets.append((f"{action}:subject:{subject.strip().lower()}", limit))
-
     table = AuthRateLimit.__table__
     dialect = db.get_bind().dialect.name
     insert = pg_insert if dialect == "postgresql" else sqlite_insert if dialect == "sqlite" else None
     if insert is None:
         raise HTTPException(status_code=503, detail="Autentifikatsiya himoyasi vaqtincha ishlamayapti.")
 
-    for raw_key, bucket_limit in buckets:
+    try:
+        # Keep this small table bounded. The indexed retention cutoff is one day,
+        # comfortably longer than the maximum authentication window.
+        db.execute(delete(table).where(table.c.window_started_at < now - timedelta(days=1)))
+        raw_key = f"{action}:subject:{subject.strip().lower()}"
         statement = insert(table).values(
             key_hash=_digest(raw_key),
             window_started_at=now,
@@ -65,18 +62,18 @@ def enforce_auth_rate_limit(
                 ),
             },
         ).returning(table.c.request_count)
-        try:
-            count = db.execute(statement).scalar_one()
-            db.commit()
-        except Exception:
-            db.rollback()
-            raise HTTPException(
-                status_code=503,
-                detail="Autentifikatsiya himoyasi vaqtincha ishlamayapti.",
-            )
-        if count > bucket_limit:
-            raise HTTPException(
-                status_code=429,
-                detail="Juda ko‘p urinish. Biroz kutib qayta urinib ko‘ring.",
-                headers={"Retry-After": str(window_seconds)},
-            )
+        count = db.execute(statement).scalar_one()
+        db.commit()
+    except Exception as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=503,
+            detail="Autentifikatsiya himoyasi vaqtincha ishlamayapti.",
+        ) from exc
+
+    if count > limit:
+        raise HTTPException(
+            status_code=429,
+            detail="Juda ko‘p urinish. Biroz kutib qayta urinib ko‘ring.",
+            headers={"Retry-After": str(window_seconds)},
+        )
