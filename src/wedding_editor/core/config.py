@@ -7,6 +7,7 @@ bu "jimgina e'tiborsiz qoldirilgan sozlama" xatolarining oldini oladi.
 from __future__ import annotations
 
 from pathlib import Path
+import sys
 from typing import Any, Self
 
 import yaml
@@ -26,7 +27,7 @@ __all__ = [
 ]
 
 # src/wedding_editor/core/config.py -> [0]=core [1]=wedding_editor [2]=src [3]=project root
-PROJECT_ROOT = Path(__file__).resolve().parents[3]
+PROJECT_ROOT = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[3]))
 
 
 class _Strict(BaseModel):
