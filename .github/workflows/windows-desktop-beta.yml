@@ -59,10 +59,10 @@ jobs:
         run: pyinstaller --noconfirm --clean distribution/StudioAI.spec
       - name: Create portable ZIP
         shell: pwsh
-        run: Compress-Archive -Path "dist/StudioAI/*" -DestinationPath "dist/StudioAI-Windows-x64-beta.zip" -CompressionLevel Optimal
+        run: Compress-Archive -Path "dist/StudioAI/*" -DestinationPath "dist/StudioAI-Beta-v0.0.1-Windows-x64.zip" -CompressionLevel Optimal
       - uses: actions/upload-artifact@v4
         with:
-          name: StudioAI-Windows-x64-beta
+          name: StudioAI-Beta-v0.0.1-Windows-x64
           path: dist/StudioAI-Windows-x64-beta.zip
           if-no-files-found: error
           retention-days: 14
