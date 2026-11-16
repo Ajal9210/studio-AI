@@ -1,6 +1,9 @@
 name: Desktop Python safety tests
 
 on:
+  push:
+    branches:
+      - feature/studio-ai-integrated-release-candidate
   pull_request:
     branches:
       - feature/owner-admin-control-center
