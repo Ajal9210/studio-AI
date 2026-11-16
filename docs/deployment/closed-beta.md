@@ -21,7 +21,7 @@ The root `render.yaml` defines both services with `autoDeploy: false`. Import th
 During initial Blueprint setup, provide:
 
 - `DATABASE_URL`: Supabase PostgreSQL connection string, using SQLAlchemy's `postgresql+psycopg://` driver prefix and SSL required.
-- `BETA_INVITE_CODE`: a randomly generated secret with at least 24 characters. Share it privately with invited testers, separately from the website URL.
+- `BETA_INVITE_CODE`: a randomly generated secret with at least 24 characters. Share it privately with invited testers, separately from the website URL. In production, a valid invite code authorizes account creation and email verification is intentionally not required because no email delivery provider is configured yet.
 - `FRONTEND_BASE_URL`: the actual HTTPS URL assigned to the Render web service.
 - `CORS_ORIGINS`: a JSON array containing the actual HTTPS website origin, for example `["https://your-web-service.onrender.com"]`.
 - `STUDIO_API_INTERNAL_URL`: despite the legacy variable name, enter the API's actual public HTTPS origin, for example `https://your-api-service.onrender.com`.
