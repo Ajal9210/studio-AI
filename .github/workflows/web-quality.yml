@@ -8,8 +8,10 @@ on:
       - work/phase-4-web-cloud-workspace
       - feature/studio-ai-integrated-release-candidate
       - feature/closed-beta-invite-gate
+      - fix/closed-beta-deployment-readiness
   pull_request:
     branches:
+      - main
       - work/phase-4-web-cloud-workspace
       - feature/studio-ai-integrated-release-candidate
       - feature/site-workspace-entry-flow
