@@ -34,6 +34,7 @@ export default function AccountPage() {
   const [email,setEmail] = useState("");
   const [password,setPassword] = useState("");
   const [displayName,setDisplayName] = useState("");
+  const [inviteCode,setInviteCode] = useState("");
   const [user,setUser] = useState<User|null>(null);
   const [license,setLicense] = useState<License|null>(null);
   const [selected,setSelected] = useState<string[]>([]);
@@ -73,7 +74,7 @@ export default function AccountPage() {
     try {
       if (mode === "register") {
         const result = await api<{email_verification:{message:string};development_verification_token?:string}>("/auth/register", {
-          method:"POST", body:JSON.stringify({email,password,display_name:displayName})
+          method:"POST", body:JSON.stringify({email,password,display_name:displayName,invite_code:inviteCode})
         });
         setVerificationToken(result.development_verification_token || "");
         setPendingVerification(true); setMessage(result.email_verification.message);
@@ -149,7 +150,7 @@ export default function AccountPage() {
           <input value={verificationToken} onChange={e=>setVerificationToken(e.target.value)} placeholder={tr("Tasdiqlash tokeni","Код подтверждения","Verification token")}/>
           <button className="account-primary" onClick={verifyEmail} disabled={busy||!verificationToken}>{tr("Tasdiqlash va davom etish","Подтвердить и продолжить","Verify and continue")} <span>↗</span></button>
         </div> : <form onSubmit={handleSubmit}>
-          {mode==="register" && <><label>{tr("Ismingiz","Ваше имя","Your name")}</label><input value={displayName} onChange={e=>setDisplayName(e.target.value)} placeholder={tr("Ism","Имя","Name")} maxLength={120}/></>}
+          {mode==="register" && <><label>{tr("Ismingiz","Ваше имя","Your name")}</label><input value={displayName} onChange={e=>setDisplayName(e.target.value)} placeholder={tr("Ism","Имя","Name")} maxLength={120}/><label>{tr("Yopiq test taklif kodi","Код приглашения на закрытый тест","Private beta invite code")}</label><input value={inviteCode} onChange={e=>setInviteCode(e.target.value)} placeholder={tr("Taklif kodini kiriting","Введите код приглашения","Enter your invite code")} autoComplete="off" required/></>}
           <label>Email</label><input type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="name@example.com" autoComplete="email" required/>
           <label>{tr("Parol","Пароль","Password")}</label><input type="password" value={password} onChange={e=>setPassword(e.target.value)} placeholder={tr("Kamida 12 ta belgi","Не менее 12 символов","At least 12 characters")} minLength={mode==="register"?12:1} maxLength={256} autoComplete={mode==="register"?"new-password":"current-password"} required/>
           <button className="account-primary" type="submit" disabled={busy}>{busy?"Kutilmoqda...":mode==="login"?"Hisobga kirish":"Hisob yaratish"} <span>↗</span></button>
