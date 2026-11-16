@@ -11,7 +11,7 @@ services:
     autoDeploy: false
     envVars:
       # Enter the API's public HTTPS origin from the Render dashboard.
-      - key: STUDIO_API_INTERNAL_URL
+      - key: STUDIO_API_BASE_URL
         sync: false
 
   - type: web
