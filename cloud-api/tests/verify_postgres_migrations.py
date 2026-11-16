@@ -92,6 +92,7 @@ def main() -> None:
                 "ix_cloud_tasks_lease_expires_at",
                 "ix_users_role",
                 "ix_support_conversations_updated_at",
+                "ix_auth_rate_limits_window_started_at",
             }
             missing_indexes = required_indexes - indexes
             if missing_indexes:
