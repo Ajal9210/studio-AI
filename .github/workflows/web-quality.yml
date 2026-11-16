@@ -3,7 +3,7 @@ name: Web app quality checks
 on:
   push:
     branches:
-      - feature/owner-admin-control-center
+      - feature/staff-admin-control-center
       - work/phase-4-web-cloud-workspace
   pull_request:
     branches:
