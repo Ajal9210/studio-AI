@@ -148,3 +148,11 @@
 .admin-gate .gate-mark{border:0;border-radius:14px;background:linear-gradient(145deg,#8f4dff,#4b37c7);color:white}
 @media(max-width:1100px){.admin-sidebar{width:225px;flex-basis:225px}.admin-content{padding:27px 22px}.admin-topbar{padding:0 22px}}
 @media(max-width:760px){.admin-sidebar{padding:12px;background:#0b1020}.admin-brand{padding-bottom:13px}.admin-owner-chip{margin-bottom:10px}.admin-nav-group:first-of-type{gap:5px}.admin-nav-item{height:36px}.admin-topbar{height:56px;padding:0 14px}.admin-content{padding:22px 14px}.admin-heading{align-items:flex-start;gap:10px}.admin-heading h1{font-size:26px}.admin-stat{border-radius:12px}.admin-stat>b{font-size:23px}.admin-panel{border-radius:12px;padding:16px}.admin-dashboard-grid{grid-template-columns:1fr}.admin-footer{gap:8px}}
+
+@media(max-width:760px){
+  .admin-nav-group,.admin-nav-group:not(:first-of-type){display:flex;flex:0 0 auto;gap:4px;overflow:visible;margin:0}
+  .admin-sidebar{overflow:hidden}
+  .admin-sidebar nav{min-width:0}
+  .admin-nav-item{flex:0 0 auto}
+  .admin-nav-group:first-of-type{overflow:visible}
+}
