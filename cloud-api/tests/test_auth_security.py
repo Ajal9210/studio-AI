@@ -27,6 +27,7 @@ def test_session_cookie_is_secure_in_production(monkeypatch):
     "overrides",
     [
         {"session_secret_key": "short"},
+        {"database_url": None},
         {"beta_invite_code": "too-short"},
         {"frontend_base_url": "http://studio.example.test"},
         {"cors_origins": ["http://studio.example.test"]},
@@ -43,6 +44,7 @@ def test_production_startup_rejects_unsafe_configuration(monkeypatch, overrides)
 
     values = {
         "environment": "production",
+        "database_url": "postgresql+psycopg://test:test@localhost/studio_ai",
         "session_secret_key": "a" * 48,
         "beta_invite_code": "b" * 40,
         "frontend_base_url": "https://studio.example.test",
@@ -64,6 +66,7 @@ def test_production_startup_accepts_secure_configuration(monkeypatch):
         "settings",
         Settings(
             environment="production",
+            database_url="postgresql+psycopg://test:test@localhost/studio_ai",
             session_secret_key="s" * 48,
             beta_invite_code="b" * 40,
             frontend_base_url="https://studio.example.test",
