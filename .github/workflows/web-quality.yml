@@ -6,6 +6,7 @@ on:
       - feature/owner-admin-control-center
       - feature/full-studio-validation
       - work/phase-4-web-cloud-workspace
+      - feature/studio-ai-integrated-release-candidate
   pull_request:
     branches:
       - work/phase-4-web-cloud-workspace
