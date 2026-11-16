@@ -1,9 +1,9 @@
 # Studio AI full-system audit and recovery report
 
 Date: 2026-11-16
-Branch: `feature/full-system-validation`
-Pull request: [#13](https://github.com/Ajal9210/studio-AI/pull/13) (Draft)
-Related Staff Admin pull request: [#14](https://github.com/Ajal9210/studio-AI/pull/14) (Draft)
+Branch: `feature/studio-ai-integrated-release-candidate`
+Integrated pull request: [#15](https://github.com/Ajal9210/studio-AI/pull/15) (Draft)
+Source branches preserved: [PR #13](https://github.com/Ajal9210/studio-AI/pull/13) and [PR #14](https://github.com/Ajal9210/studio-AI/pull/14), both Draft.
 Scope: repository evidence, synthetic acceptance tests and GitHub Actions. The primary Windows workstation is offline.
 
 ## Executive result
@@ -22,30 +22,28 @@ Provisional engineering-readiness score: **58/100**. This is a structured estima
 | AI Core orchestration | 60 | Lifecycle runner, source-integrity checks, checkpoint resume and a real desktop-pipeline adapter now exist. GUI START has not yet been switched to this path. |
 | Media analysis / scene intelligence | 40 | Scene detection, stream inspection and heuristic visual quality scoring exist. No verified semantic event/action/person understanding or model-backed evidence pipeline. |
 | Camera synchronization | 30 | Audio-envelope correlation and sync reports exist. Automatic timeline alignment remains explicitly disabled; drift and difficult multi-camera cases need benchmark validation. |
-| Eight creative profiles | 75 | Eight profile configurations validate, including Motion Design. The live pipeline still reports shot pacing, transition effects, color look and beat sync as pending. |
+| Eight creative profiles | 75 | Eight profile configurations validate, including Motion Design. Shot-pacing metadata is applied; transition effects, color-look application and beat-sync behavior remain pending. |
 | Timeline and Premiere package | 60 | EDL and V3 multi-track timeline foundations exist. Exporter support for all audio, transitions, color and motion constructs is incomplete. |
 | Render manager / FFmpeg | 65 | Local render job planning, pinned tool validation and synthetic render/QC foundations exist. Render execution and all delivery paths are not fully validated. |
 | Premiere Bridge / CEP | 25 | Authenticated loopback bridge and package preflight/confirmation exist. Real CEP installation, sequence semantics and Media Encoder export remain unverified. |
 | Cloud API / worker | 70 | Account, device, task and licensing metadata APIs exist. Cloud task metadata is not the same as a complete, production-running desktop worker. |
-| Web workspace and Staff Admin | 65 | Web quality checks pass. Staff Admin read-only inventories and support triage are in PR #14; production deployment and role provisioning remain pending. |
+| Web workspace and Staff Admin | 65 | Staff Admin dark console, read-only inventories and support triage are integrated in PR #15. Production deployment, role provisioning and real account acceptance remain pending. |
 | Licensing / updater / payments | 50 | Cryptographic entitlement and update primitives exist; strict typing passes. Production keys, payment webhooks, installer and rollback are not complete. |
 | Tests / release readiness | 82 | Current Linux synthetic suite, Ruff and strict typing pass. Windows-specific pinned-handle tests pass on a Windows GitHub runner. Real Premiere and workstation acceptance remain open. |
 
 ## Latest verified CI evidence
 
-Latest full-system workflow run on PR #13 head `230f2c9` (2026-11-16):
+Latest verified push CI on integrated PR #15 head `4fb74f9` (2026-11-16):
 
-- Desktop Python synthetic suite: **1,023 passed, 8 skipped, 3 subtests passed** (run `43813654633`, job `133120677405`).
+- Desktop Python synthetic suite: **1,023 passed, 8 skipped, 3 subtests passed** (run `43816267095`, job `133128906462`).
 - Ruff lint: PASS.
-- Strict Mypy for licensing/updater: PASS.
-- Strict Mypy for AI Core orchestration: PASS.
-- Cloud API safety tests: PASS.
-- Web quality checks: PASS.
-- Windows pinned-tool tests: PASS on `windows-latest`, including exclusive executable-handle behavior.
+- Strict Mypy for licensing/updater: PASS (16 source files).
+- Strict Mypy for AI Core orchestration: PASS (6 source files).
+- Cloud API: **68 passed** (run `43816267000`, job `133128906172`).
+- Web TypeScript, ESLint and production build: PASS (run `43816266984`).
+- Windows pinned-tool tests: PASS on `windows-latest`, including exclusive executable-handle behavior (job `133128906385`).
 
-Web quality run `43813654591` also passed TypeScript, ESLint and production build. Cloud API tests passed in run `43813654633`; Windows pinned-tool tests passed in job `133120677303`.
-
-The 8 Linux skips are platform-specific Windows tests. The Windows workflow separately executes the four critical pinned-tool tests on a Windows runner. This is not a substitute for testing Premiere Pro and Media Encoder on the user's own workstation.
+These are successful push checks on the exact integrated head. Pull-request checks for the same head were still running at the time of this audit refresh. The 8 Linux skips are platform-specific Windows tests. This is not a substitute for testing Premiere Pro and Media Encoder on the user's own workstation.
 
 ## New work in this branch
 
@@ -81,7 +79,7 @@ The adapter integration test uses synthetic media metadata and mocked scene-anal
 
 ## Staff Admin status
 
-PR #14 aligns the Admin panel with the selected Staff model:
+The Admin and customer-support feature set from PR #14 is now integrated into the combined Draft PR #15. It includes:
 
 - verified `staff` and `admin` accounts can access read-only platform inventories;
 - staff can triage support conversations and update ticket status;
@@ -100,7 +98,8 @@ Cloud API and Web checks passed on the Admin branch's validated head. Production
 
 ## Repository and recovery state
 
-- Full-system and AI Core work is preserved in GitHub branch `feature/full-system-validation` and PR #13.
-- Staff Admin work is preserved in `feature/staff-admin-control-center` and PR #14.
-- Both PRs remain Draft and open. Neither is merged or deployed.
+- Original full-system work remains preserved in `feature/full-system-validation` / PR #13.
+- Original Staff Admin work remains preserved in `feature/staff-admin-control-center` / PR #14.
+- Combined candidate is preserved in `feature/studio-ai-integrated-release-candidate` / Draft PR #15.
+- All three PRs remain open and unmerged. No production deployment occurred.
 - Any changes that existed only in the powered-off workstation's unpushed working tree cannot be recovered from GitHub. This report covers remotely available commits and new work created after shutdown.
