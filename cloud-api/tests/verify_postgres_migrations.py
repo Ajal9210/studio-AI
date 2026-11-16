@@ -15,6 +15,7 @@ MIGRATIONS = (
     "002_worker_task_leases.sql",
     "0003_staff_roles_and_audit.sql",
     "0004_support_conversations.sql",
+    "0005_auth_rate_limits.sql",
 )
 
 EXPECTED_COLUMNS = {
@@ -23,6 +24,7 @@ EXPECTED_COLUMNS = {
     "admin_audit_events": {"id", "actor_user_id", "action", "created_at"},
     "support_conversations": {"id", "user_id", "status", "updated_at"},
     "support_messages": {"id", "conversation_id", "sender_user_id", "body"},
+    "auth_rate_limits": {"key_hash", "window_started_at", "request_count"},
 }
 
 
