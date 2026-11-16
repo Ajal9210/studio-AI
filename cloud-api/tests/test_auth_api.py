@@ -234,18 +234,12 @@ class AuthApiTests(unittest.TestCase):
 
 
     def test_auth_rate_limit_blocks_after_configured_attempts(self):
-        from fastapi import HTTPException, Request
+        from fastapi import HTTPException
         from app.core.rate_limit import enforce_auth_rate_limit
 
-        request = Request({
-            "type": "http", "method": "POST", "path": "/auth/login",
-            "headers": [], "client": ("198.51.100.10", 1234),
-            "server": ("testserver", 80), "scheme": "http",
-            "query_string": b"",
-        })
         with self.Factory() as db:
             enforce_auth_rate_limit(
-                db, request, "unit_test_login", "person@example.com",
+                db, "unit_test_login", "person@example.com",
                 limit=2, window_seconds=900,
             )
             enforce_auth_rate_limit(
