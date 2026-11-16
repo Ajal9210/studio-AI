@@ -12,7 +12,8 @@ For a new Supabase project with an empty database, apply these files exactly onc
 4. `0003_staff_roles_and_audit.sql` adds the server-controlled user role and staff audit log.
 5. `0004_support_conversations.sql` creates support conversation/message tables and their indexes.
 6. `0005_auth_rate_limits.sql` creates the shared PostgreSQL-backed authentication rate-limit table.
-7. `0006_restrict_rls_auto_enable_rpc.sql` revokes direct API-role execution of the Supabase `rls_auto_enable()` SECURITY DEFINER function when it exists. It is a no-op on databases without that Supabase helper.
+7. `0006_restrict_rls_auto_enable_rpc.sql` revokes direct API-role execution of the Supabase `rls_auto_enable()` SECURITY DEFINER function when it exists.
+8. `0007_desktop_error_reports.sql` creates the privacy-filtered desktop diagnostics inbox.
 
 ## Existing database
 
