@@ -43,6 +43,7 @@ ATTACKS = [
     r"\\?\C:\x.txt",
     r"\\server\share\x.txt",
     "../escape.txt",
+    "..\\escape.txt",
     "a/../../escape.txt",
     "",
     ".",

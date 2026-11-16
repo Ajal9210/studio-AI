@@ -3,6 +3,7 @@ import { FormEvent, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useLanguage } from "../language-provider";
 import "./account.css";
+import CustomerSupport from "./CustomerSupport";
 
 const API = "/api/v1";
 type User = { id: string; email: string; display_name: string | null; email_verified: boolean };
@@ -175,6 +176,7 @@ export default function AccountPage() {
           <div className="license-note">To‘lov provayderi hali ulanmagan. Qo‘shimcha joylar xaridi hozircha faollashtirilmagan.</div>
         </section>
       </div>}
+      {user && <CustomerSupport />}
     </section>
     <footer className="account-footer"><span>STUDIO AI CREATIVE INTELLIGENCE</span><span>PRIVATE BY DESIGN · ORIGINAL MEDIA STAYS LOCAL</span></footer>
   </main>;
