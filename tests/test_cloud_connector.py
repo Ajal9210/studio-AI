@@ -118,6 +118,36 @@ def test_claim_task_uses_device_scoped_metadata_request():
     assert captured["body"] == {"device_id": "desktop-worker-0001"}
 
 
+def test_claim_task_sends_explicit_supported_task_types():
+    connector = CloudConnector(CloudConfig("https://cloud.example", "token"))
+    captured = {}
+
+    def fake_open(request, timeout):
+        captured["body"] = json.loads(request.data.decode("utf-8"))
+        return FakeResponse({"task": None})
+
+    with patch("urllib.request.urlopen", side_effect=fake_open):
+        result = connector.claim_task(
+            "desktop-worker-0001", ["creative_plan", "audio_analysis"]
+        )
+
+    assert result == {"task": None}
+    assert captured["body"] == {
+        "device_id": "desktop-worker-0001",
+        "supported_task_types": ["creative_plan", "audio_analysis"],
+    }
+
+
+@pytest.mark.parametrize(
+    "task_types",
+    [[], ["unknown_task"], ["script", "script"]],
+)
+def test_claim_task_rejects_invalid_supported_task_types(task_types):
+    connector = CloudConnector(CloudConfig("https://cloud.example", "token"))
+    with pytest.raises(CloudConnectorError):
+        connector.claim_task("desktop-worker-0001", task_types)
+
+
 def test_complete_task_rejects_local_paths_before_network_call():
     connector = CloudConnector(CloudConfig("https://cloud.example", "token"))
     with pytest.raises(CloudConnectorError):
