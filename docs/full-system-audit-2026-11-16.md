@@ -19,7 +19,7 @@ Provisional engineering-readiness score: **58/100**. This is a structured estima
 | Area | Score | Evidence and remaining gap |
 |---|---:|---|
 | Desktop application and project workflow | 70 | Project creation, media indexing, analysis and GUI workflow exist. Actual workstation behavior remains to be checked. |
-| AI Core orchestration | 65 | Lifecycle runner, source-integrity checks, checkpoint resume, desktop adapter and GUI review/resume/cancellation handoff exist. New GUI worker tests are in CI; real Windows acceptance remains open. |
+| AI Core orchestration | 65 | Lifecycle runner, source-integrity checks, checkpoint resume, desktop adapter and GUI review/resume/cancellation handoff exist. Synthetic GUI worker tests pass; resume after GUI process restart is not yet exposed, and real Windows acceptance remains open. |
 | Media analysis / scene intelligence | 40 | Scene detection, stream inspection and heuristic visual quality scoring exist. No verified semantic event/action/person understanding or model-backed evidence pipeline. |
 | Camera synchronization | 30 | Audio-envelope correlation and sync reports exist. Automatic timeline alignment remains explicitly disabled; drift and difficult multi-camera cases need benchmark validation. |
 | Eight creative profiles | 75 | Eight profile configurations validate, including Motion Design. Shot-pacing metadata is applied; transition effects, color-look application and beat-sync behavior remain pending. |
@@ -33,17 +33,17 @@ Provisional engineering-readiness score: **58/100**. This is a structured estima
 
 ## Latest verified CI evidence
 
-Latest verified push CI on integrated PR #15 head `4fb74f9` (2026-11-16):
+Latest verified push CI on integrated PR #15 head `029dc13` (2026-11-16):
 
-- Desktop Python synthetic suite: **1,023 passed, 8 skipped, 3 subtests passed** (run `43816267095`, job `133128906462`).
+- Desktop Python synthetic suite: **1,027 passed, 8 skipped, 3 subtests passed** (run `43817683175`, job `133133423860`).
 - Ruff lint: PASS.
 - Strict Mypy for licensing/updater: PASS (16 source files).
 - Strict Mypy for AI Core orchestration: PASS (6 source files).
-- Cloud API: **68 passed** (run `43816267000`, job `133128906172`).
-- Web TypeScript, ESLint and production build: PASS (run `43816266984`).
-- Windows pinned-tool tests: PASS on `windows-latest`, including exclusive executable-handle behavior (job `133128906385`).
+- Cloud API: **68 passed** (run `43817683192`, job `133133423909`).
+- Web TypeScript, ESLint and production build: PASS (run `43817683178`, job `133133364432`).
+- Windows pinned-tool tests: PASS on `windows-latest`, including exclusive executable-handle behavior (job `133133423496`).
 
-These are successful push checks on the exact integrated head. Pull-request checks for the same head were still running at the time of this audit refresh. The 8 Linux skips are platform-specific Windows tests. This is not a substitute for testing Premiere Pro and Media Encoder on the user's own workstation.
+These are successful push checks on the exact integrated head. Pull-request Cloud API and Web checks also passed; the matching pull-request Desktop job was still completing at the time of this audit refresh. The 8 Linux skips are platform-specific Windows tests. This is not a substitute for testing Premiere Pro and Media Encoder on the user's own workstation.
 
 ## New work in this branch
 
@@ -69,7 +69,7 @@ The adapter integration test uses synthetic media metadata and mocked scene-anal
 
 ## Remaining acceptance gates
 
-- Validate the new GUI-to-AI-Core review/resume/cancellation flow on the real Windows workstation. The 2026-11-14 GUI synthetic E2E still proves only the legacy GUI path and FFmpeg render/QC.
+- Validate the new GUI-to-AI-Core review/resume/cancellation flow on the real Windows workstation. Review/resume currently requires the same GUI session; add UI recovery from persisted checkpoints after process restart. The 2026-11-14 GUI synthetic E2E still proves only the legacy GUI path and FFmpeg render/QC.
 - Apply profile shot pacing, transition effects, color looks and music-beat decisions in the actual timeline/export pipeline.
 - Implement semantic event/action/person understanding only behind explicit privacy and cost controls; current scoring is heuristic.
 - Benchmark camera sync and enable automatic timeline alignment only after measured drift/offset acceptance.
