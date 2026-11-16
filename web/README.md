@@ -38,4 +38,4 @@ Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/bui
 
 ## Closed-beta hosting configuration
 
-The web service uses `STUDIO_API_BASE_URL` as the public HTTPS origin of the Cloud API for its `/api/v1/*` rewrite. Set this environment variable in the hosting dashboard; do not use a private Render hostname because free web services cannot use private networking. The API service requires `DATABASE_URL`, `SESSION_SECRET_KEY`, `BETA_INVITE_CODE`, `FRONTEND_BASE_URL`, and `CORS_ORIGINS`. The API readiness endpoint is `/api/v1/ready` and checks the database connection.
+The web service uses `STUDIO_API_BASE_URL` as the public HTTPS origin of the Cloud API for its `/api/v1/*` rewrite. Set this environment variable in the hosting dashboard without a trailing slash; do not use a private Render hostname because free web services cannot use private networking. The API service requires `DATABASE_URL`, `SESSION_SECRET_KEY`, `BETA_INVITE_CODE`, `FRONTEND_BASE_URL`, and `CORS_ORIGINS`. The API readiness endpoint is `/api/v1/ready` and checks the database connection.
