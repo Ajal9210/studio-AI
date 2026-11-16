@@ -4,7 +4,8 @@ CREATE TABLE support_conversations (
     id VARCHAR(36) PRIMARY KEY,
     user_id VARCHAR(36) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     subject VARCHAR(120) NOT NULL,
-    status VARCHAR(24) NOT NULL DEFAULT 'open'
+    status VARCHAR(24) NOT NULL DEFAULT 'open',
+    CONSTRAINT ck_support_conversations_status
         CHECK (status IN ('open', 'in_progress', 'resolved')),
     created_at TIMESTAMP WITH TIME ZONE NOT NULL,
     updated_at TIMESTAMP WITH TIME ZONE NOT NULL
