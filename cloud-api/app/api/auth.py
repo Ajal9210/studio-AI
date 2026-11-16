@@ -41,6 +41,10 @@ class RegisterRequest(BaseModel):
     display_name: str | None = Field(default=None, max_length=120)
     invite_code: str | None = Field(default=None, min_length=1, max_length=256)
 
+class GoogleLoginRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    invite_code: str | None = Field(default=None, min_length=1, max_length=256)
+
 class LoginRequest(BaseModel):
     email: EmailStr
     password: str = Field(min_length=1, max_length=256)
@@ -48,13 +52,17 @@ class LoginRequest(BaseModel):
 class VerifyEmailRequest(BaseModel):
     token: str = Field(min_length=20, max_length=256)
 
-def _require_beta_invite(invite_code: str | None) -> None:
+def _has_valid_beta_invite(invite_code: str | None) -> bool:
     settings = get_settings()
     if settings.environment != "production":
-        return
+        return True
     expected = settings.beta_invite_code
     supplied = invite_code or ""
-    if not expected or not secrets.compare_digest(supplied, expected):
+    return bool(expected) and secrets.compare_digest(supplied, expected)
+
+
+def _require_beta_invite(invite_code: str | None) -> None:
+    if not _has_valid_beta_invite(invite_code):
         raise HTTPException(status_code=403, detail="Yopiq test uchun taklif kodi noto‘g‘ri yoki kiritilmagan.")
 
 
@@ -113,6 +121,16 @@ def google_status():
 
 @router.get("/google/login")
 async def google_login(request: Request):
+    """Sign in an existing Google account; new production accounts need an invite."""
+    client = _google_client()
+    return await client.authorize_redirect(request, get_settings().google_redirect_uri)
+
+
+@router.post("/google/login")
+async def google_login_with_invite(request: Request, payload: GoogleLoginRequest):
+    """Validate a beta invite without putting the secret in a URL or OAuth query."""
+    _require_beta_invite(payload.invite_code)
+    request.session["google_beta_invite_authorized"] = True
     client = _google_client()
     return await client.authorize_redirect(request, get_settings().google_redirect_uri)
 
@@ -121,6 +139,9 @@ async def google_callback(request: Request, db: Session = Depends(get_db)):
     settings = get_settings()
     try:
         token = await _google_client().authorize_access_token(request)
+        # Authlib validates and consumes the OAuth state before this point.
+        # Keep only a signed, one-use authorization flag in the session cookie.
+        beta_invite_authorized = request.session.pop("google_beta_invite_authorized", False)
         claims = token.get("userinfo")
         if not claims:
             raise HTTPException(status_code=401, detail="Google foydalanuvchi ma'lumotlari olinmadi.")
@@ -134,7 +155,8 @@ async def google_callback(request: Request, db: Session = Depends(get_db)):
             if user and user.google_subject and user.google_subject != subject:
                 raise HTTPException(status_code=409, detail="Bu hisob boshqa Google profiliga bog‘langan.")
             if user is None:
-                _require_beta_invite(None)
+                if settings.environment == "production" and not beta_invite_authorized:
+                    raise HTTPException(status_code=403, detail="Yangi Google hisobi uchun yopiq test taklif kodi talab qilinadi.")
                 user = User(
                     email=email,
                     password_hash=hash_password(new_opaque_token()),
