@@ -136,6 +136,22 @@ class CloudConnector:
         except (TimeoutError, json.JSONDecodeError, UnicodeDecodeError) as exc:
             raise CloudConnectorError("Cloud login javobini o'qib bo'lmadi.") from exc
 
+    def report_error(self, *, error_code: str, safe_message: str, action: str, fingerprint: str) -> dict[str, Any]:
+        """Send only approved diagnostic metadata, never paths, media or tracebacks."""
+        if (not re.fullmatch(r"[A-Z0-9_]{1,64}", error_code)
+                or not safe_message or len(safe_message) > 500
+                or not re.fullmatch(r"[a-z0-9_]{1,64}", action)
+                or not re.fullmatch(r"[a-f0-9]{64}", fingerprint)):
+            raise CloudConnectorError("Diagnostika maydonlari noto'g'ri.")
+        return self._request("POST", "/diagnostics/report", {
+            "app_version": self._config.app_version,
+            "platform": platform.system().lower()[:32],
+            "error_code": error_code,
+            "safe_message": safe_message,
+            "action": action,
+            "fingerprint": fingerprint,
+        })
+
     def logout(self) -> dict[str, Any]:
         return self._request("POST", "/auth/logout", {})
 
