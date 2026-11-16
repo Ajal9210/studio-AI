@@ -1,6 +1,7 @@
 ﻿from functools import lru_cache
 from pydantic_settings import BaseSettings, SettingsConfigDict
-from pydantic import field_validator
+from pydantic import field_validator, NoDecode
+from typing import Annotated
 import json
 
 class Settings(BaseSettings):
@@ -9,7 +10,7 @@ class Settings(BaseSettings):
     environment: str = "development"
     api_prefix: str = "/api/v1"
     database_url: str | None = None
-    cors_origins: list[str] = ["http://127.0.0.1:3001", "http://localhost:3001", "http://127.0.0.1:3000", "http://localhost:3000"]
+    cors_origins: Annotated[list[str], NoDecode] = ["http://127.0.0.1:3001", "http://localhost:3001", "http://127.0.0.1:3000", "http://localhost:3000"]
     session_secret_key: str = "local-development-only-change-before-deploy"
     beta_invite_code: str = ""
     google_client_id: str | None = None
