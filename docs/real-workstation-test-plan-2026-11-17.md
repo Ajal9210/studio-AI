@@ -51,13 +51,45 @@ Acceptance:
 5. Keep Premiere import and final render as separate explicit approvals.
 6. Separately verify the AI Core runner's synthetic checkpoint/resume/cancellation tests in CI. The GUI-level AI Core acceptance remains BLOCKED until the UI is wired to `build_desktop_pipeline_plan` / `run_desktop_pipeline_job` and a dedicated integration test passes.
 
-Acceptance:
+Legacy GUI path acceptance:
+- Analysis completes using the disposable sample set.
+- All generated files remain inside the fresh OUTPUT job folder.
+- Source hashes before and after match exactly.
+
+AI Core GUI acceptance (**BLOCKED until START integration is implemented**):
 - Job reaches WAITING_FOR_USER before export preparation.
 - No approval means no export preparation.
 - Resume succeeds only when source files and completed artifacts are unchanged.
+- Cancellation stops safely at a stage boundary.
 - Source hashes before and after match exactly.
 
-## 4. Premiere Pro handoff
+## 4. Creative Studio profile matrix (metadata smoke test)
+
+Use a disposable clip and create a project for each profile. Verify the selected profile ID, project type, sequence size/FPS, track definitions and shot-pacing metadata. Do not treat transition, color or beat-sync configuration as applied timeline behavior yet.
+
+| Profile ID | Sequence | FPS | Expected metadata |
+|---|---:|---:|---|
+| `wedding_cinematic` | 1920x1080 (16:9) | 25 | camera sync enabled; dissolve; warm_cinematic; music sync configured |
+| `event_documentary` | 1920x1080 (16:9) | 25 | camera sync enabled; cut; natural; speech-pause pacing |
+| `commercial_brand` | 1920x1080 (16:9) | 25 | dissolve; brand_clean; beat-cut configuration |
+| `product_showcase` | 1920x1080 (16:9) | 30 | cut; studio_clean; beat-cut configuration |
+| `social_reels` | 1080x1920 (9:16) | 30 | whip_pan configured; vivid_social; vertical track layout |
+| `automotive_dynamic` | 1920x1080 (16:9) | 25 | whip_pan configured; contrast_automotive; dynamic pacing |
+| `custom_flexible` | 1920x1080 (16:9) | 25 | manual cut; neutral look; flexible tracks |
+| `motion_design` | 1920x1080 (16:9) | 30 | graphic-led profile recognized; title/overlay/voice/music/SFX tracks |
+
+Known limitations to record rather than fail the metadata smoke test:
+- Transition effects, color-look application and music beat-sync are still pending timeline implementation.
+- Motion Design is a registered project profile, not yet a full keyframe/shape/typography editor.
+- Automatic timeline alignment remains disabled.
+
+Acceptance:
+- All eight IDs load without fallback to another profile.
+- Sequence dimensions and frame rates match the table.
+- Track definitions and shot-pacing metadata are recorded correctly.
+- Pending transition/color/beat-sync behavior is clearly reported and is not falsely marked PASS.
+
+## 5. Premiere Pro handoff
 
 1. Open a new blank Premiere project.
 2. Run Bridge preflight on the generated package.
@@ -72,7 +104,7 @@ Acceptance:
 - Existing projects and source files remain untouched.
 - Bridge never saves, closes, restarts or modifies an active unsaved project without explicit confirmation.
 
-## 5. Render and output QC
+## 6. Render and output QC
 
 1. Generate a short low-resolution test render to OUTPUT.
 2. First test the local FFmpeg path. Test Media Encoder separately if supported.
@@ -85,7 +117,7 @@ Acceptance:
 - Failed/cancelled jobs do not corrupt source media or previous outputs.
 - All outputs stay inside the approved job workspace or OUTPUT folder.
 
-## 6. Camera synchronization benchmark
+## 7. Camera synchronization benchmark
 
 1. Use a sample with a visible clap or clear transient at the start and near the end.
 2. Compare the sync report's estimated offset with the visible/audio reference.
@@ -97,7 +129,7 @@ Acceptance:
 - Document drift over the clip duration.
 - Do not enable automatic alignment on a failed or ambiguous sample.
 
-## 7. Staff Admin
+## 8. Staff Admin
 
 1. Use a dedicated verified test account whose role is provisioned as `staff` by an authorized database operator.
 2. Sign in to the Staff Admin page.
@@ -112,7 +144,7 @@ Acceptance:
 - Staff cannot assign roles, delete accounts, change billing, access secrets, view local media paths or control Premiere.
 - All support reads and actions are audit-recorded.
 
-## 8. Evidence and sign-off
+## 9. Evidence and sign-off
 
 Record:
 - Windows/Premiere/Media Encoder/FFmpeg versions.
