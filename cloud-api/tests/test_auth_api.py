@@ -174,5 +174,63 @@ class AuthApiTests(unittest.TestCase):
             db.add_all([first, second])
             db.commit()
             self.assertEqual(db.scalar(select(User).where(User.google_subject == "google-sub-1")).email, "one@example.com")
+    def test_google_oauth_new_account_requires_signed_beta_invite_handoff(self):
+        from app.api import auth
+        from app.core.config import Settings
+        from fastapi.responses import RedirectResponse
+        from sqlalchemy import select
+        from app.models import User
+
+        production = Settings(
+            environment="production",
+            beta_invite_code="a-long-private-beta-invite-code-2026",
+            google_client_id="client-id",
+            google_client_secret="client-secret",
+        )
+
+        class FakeGoogleClient:
+            async def authorize_redirect(self, request, redirect_uri):
+                return RedirectResponse("https://accounts.google.com/mock?state=test")
+
+            async def authorize_access_token(self, request):
+                return {"userinfo": {
+                    "email": "oauth-invited@example.com",
+                    "sub": "google-subject-123",
+                    "email_verified": True,
+                    "name": "OAuth Invited",
+                }}
+
+        original_settings = auth.get_settings
+        original_client = auth._google_client
+        auth.get_settings = lambda: production
+        auth._google_client = lambda: FakeGoogleClient()
+        try:
+            invalid = self.client.post("/api/v1/auth/google/login", json={
+                "invite_code": "wrong-private-code"
+            })
+            self.assertEqual(invalid.status_code, 403)
+
+            denied = self.client.get("/api/v1/auth/google/callback")
+            self.assertEqual(denied.status_code, 403)
+
+            started = self.client.post("/api/v1/auth/google/login", json={
+                "invite_code": "a-long-private-beta-invite-code-2026"
+            })
+            self.assertEqual(started.status_code, 200, started.text)
+            self.assertIn("authorization_url", started.json())
+            session_cookie = self.client.cookies.get("session")
+            self.assertTrue(session_cookie)
+            self.assertNotIn("a-long-private-beta-invite-code-2026", session_cookie)
+
+            completed = self.client.get("/api/v1/auth/google/callback", follow_redirects=False)
+            self.assertEqual(completed.status_code, 303, completed.text)
+            with self.Factory() as db:
+                user = db.scalar(select(User).where(User.email == "oauth-invited@example.com"))
+                self.assertIsNotNone(user)
+                self.assertEqual(user.google_subject, "google-subject-123")
+        finally:
+            auth.get_settings = original_settings
+            auth._google_client = original_client
+
 if __name__ == "__main__":
     unittest.main()
