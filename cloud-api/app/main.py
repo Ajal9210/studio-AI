@@ -49,6 +49,8 @@ def startup():
             or len(settings.session_secret_key) < 32
         ):
             raise RuntimeError("Production SESSION_SECRET_KEY must be a unique random value of at least 32 characters.")
+        if len(settings.beta_invite_code) < 24:
+            raise RuntimeError("Production BETA_INVITE_CODE must be a unique random value of at least 24 characters.")
         if bool(settings.google_client_id) != bool(settings.google_client_secret):
             raise RuntimeError("Set both GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET, or neither.")
         if not settings.frontend_base_url.startswith("https://"):
