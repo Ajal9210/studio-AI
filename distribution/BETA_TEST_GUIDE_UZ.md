@@ -1,8 +1,8 @@
-# Studio AI Windows Beta Test Guide
+# Studio AI Beta v0.0.1 | Windows sinov qo‘llanmasi
 
 ## Beta package status
 
-This package is a portable Windows x64 build. It is not an installer. Extract the ZIP to a normal user-writable folder and start `StudioAI.exe`.
+This package is Studio AI Beta v0.0.1, a portable Windows x64 build. It is not an installer. Extract the ZIP to a normal user-writable folder and start `StudioAI.exe`.
 
 ## First launch
 
