@@ -34,3 +34,8 @@ You can check out [the Next.js GitHub repository](https://github.com/vercel/next
 The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
 
 Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+
+
+## Closed-beta hosting configuration
+
+The web service uses `STUDIO_API_BASE_URL` as the public HTTPS origin of the Cloud API for its `/api/v1/*` rewrite. Set this environment variable in the hosting dashboard; do not use a private Render hostname because free web services cannot use private networking. The API service requires `DATABASE_URL`, `SESSION_SECRET_KEY`, `BETA_INVITE_CODE`, `FRONTEND_BASE_URL`, and `CORS_ORIGINS`. The API readiness endpoint is `/api/v1/ready` and checks the database connection.
