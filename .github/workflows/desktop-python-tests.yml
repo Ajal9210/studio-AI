@@ -4,10 +4,12 @@ on:
   push:
     branches:
       - feature/studio-ai-integrated-release-candidate
+      - feature/closed-beta-invite-gate
   pull_request:
     branches:
       - feature/owner-admin-control-center
       - work/phase-4-web-cloud-workspace
+      - feature/studio-ai-integrated-release-candidate
   workflow_dispatch:
 
 permissions:
