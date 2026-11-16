@@ -4,7 +4,7 @@ Date: 2026-11-16
 Branch: `feature/studio-ai-integrated-release-candidate`
 Integrated pull request: [#15](https://github.com/Ajal9210/studio-AI/pull/15) (Draft)
 Source branches preserved: [PR #13](https://github.com/Ajal9210/studio-AI/pull/13) and [PR #14](https://github.com/Ajal9210/studio-AI/pull/14), both Draft.
-Scope: repository evidence, synthetic acceptance tests and GitHub Actions. The primary Windows workstation is offline.
+Scope: repository evidence, synthetic acceptance tests and GitHub Actions. The primary Windows workstation and Abdulloh's workstation are currently unavailable/offline; all local GUI, real-footage, Premiere and Media Encoder acceptance is deferred.
 
 ## Executive result
 
@@ -33,17 +33,13 @@ Provisional engineering-readiness score: **58/100**. This is a structured estima
 
 ## Latest verified CI evidence
 
-Latest verified CI on integrated PR #15 head `65f6d59` (2026-11-16):
+Latest verified CI on integrated PR #15 head `9d4949dce22e11317662174156a9171aad1a0652` (2026-11-16):
 
-- Desktop Python synthetic suite: **1,027 passed, 8 skipped, 3 subtests passed** (PR run `43817958429`, job `133134218670`).
-- Ruff lint: PASS.
-- Strict Mypy for licensing/updater: PASS (16 source files).
-- Strict Mypy for AI Core orchestration: PASS (6 source files).
-- Cloud API: **68 passed** (PR run `43817958523`, job `133134218455`).
-- Web TypeScript, ESLint and production build: PASS (PR run `43817958435`, job `133134218535`).
-- Windows pinned-tool tests: PASS on `windows-latest`, including exclusive executable-handle behavior (job `133134218795`).
+- Cloud API safety tests: PASS (run `43819943459`).
+- Desktop Python safety tests: PASS (run `43819943406`), including the `desktop-python-tests`, `cloud-api-tests` and `windows-pinned-tool-tests` jobs.
+- Web app quality checks: PASS (run `43819943436`), including TypeScript, ESLint and production build.
 
-All required push and pull-request CI checks passed on this integrated code state. The 8 Linux skips are platform-specific Windows tests. This is not a substitute for testing Premiere Pro and Media Encoder on the user's own workstation.
+The three workflow runs associated with this exact commit completed successfully. Detailed test totals were not re-fetched for this run, so this report does not carry forward counts from an earlier commit. GitHub's Windows runner passing pinned-tool tests is not a substitute for testing Premiere Pro and Media Encoder on the user's own workstation.
 
 ## New work in this branch
 
@@ -69,7 +65,7 @@ The adapter integration test uses synthetic media metadata and mocked scene-anal
 
 ## Remaining acceptance gates
 
-- Validate the new GUI-to-AI-Core review/resume/cancellation flow on the real Windows workstation. Review/resume currently requires the same GUI session; add UI recovery from persisted checkpoints after process restart. The 2026-11-14 GUI synthetic E2E still proves only the legacy GUI path and FFmpeg render/QC.
+- Validate the new GUI-to-AI-Core review/resume/cancellation flow on a Windows workstation when one becomes available. Review/resume currently requires the same GUI session; add UI recovery from persisted checkpoints after process restart. The 2026-11-14 GUI synthetic E2E still proves only the legacy GUI path and FFmpeg render/QC.
 - Apply profile shot pacing, transition effects, color looks and music-beat decisions in the actual timeline/export pipeline.
 - Implement semantic event/action/person understanding only behind explicit privacy and cost controls; current scoring is heuristic.
 - Benchmark camera sync and enable automatic timeline alignment only after measured drift/offset acceptance.
@@ -104,3 +100,22 @@ Cloud API and Web checks passed on the Admin branch's validated head. Production
 - Combined candidate is preserved in `feature/studio-ai-integrated-release-candidate` / Draft PR #15.
 - All three PRs remain open and unmerged. No production deployment occurred.
 - Any changes that existed only in the powered-off workstation's unpushed working tree cannot be recovered from GitHub. This report covers remotely available commits and new work created after shutdown.
+
+
+## Offline-workstation execution strategy (2026-11-16)
+
+The primary workstation and Abdulloh's workstation are not available for this phase. Work must continue using repository-backed checks and GitHub-hosted CI only. Do not claim the Admin page is running, do not claim a live browser session or real media export, and do not attempt Premiere/Media Encoder acceptance until a Windows workstation is online.
+
+Available now:
+- Re-run and inspect CI against the exact PR head.
+- Review API authorization, audit logging, support workflows and frontend route/component contracts.
+- Add deterministic synthetic tests for failure paths, source immutability, path containment, review gates and API response handling.
+- Keep the integrated candidate as a Draft PR and record every remaining manual acceptance gate.
+
+Deferred until a workstation is online:
+- Launch the desktop GUI and Admin-connected local stack in a real browser.
+- Test the new GUI AI Core review/resume/cancel path against real local files.
+- Verify FFmpeg/FFprobe pinned binaries on the user's machine.
+- Import into Premiere, validate CEP/Bridge, render with FFmpeg/Media Encoder and inspect output playback/QC.
+
+No source media is to be uploaded or modified. No paid AI calls, production deployment or PR merge is authorized by this test-readiness work.
