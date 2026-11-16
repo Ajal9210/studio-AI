@@ -1,9 +1,9 @@
 from app.models.entities import (
     Base, User, EmailVerification, UserSession, Subscription, AdminAuditEvent,
-    FeatureEntitlement, LicenseEvent, Device, CloudTask, SupportConversation, SupportMessage,
+    FeatureEntitlement, LicenseEvent, Device, CloudTask, SupportConversation, SupportMessage, AuthRateLimit,
 )
 
 __all__ = [
     "Base", "User", "EmailVerification", "UserSession", "Subscription", "AdminAuditEvent",
-    "FeatureEntitlement", "LicenseEvent", "Device", "CloudTask", "SupportConversation", "SupportMessage",
+    "FeatureEntitlement", "LicenseEvent", "Device", "CloudTask", "SupportConversation", "SupportMessage", "AuthRateLimit",
 ]
