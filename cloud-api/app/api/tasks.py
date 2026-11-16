@@ -69,6 +69,16 @@ class TaskCreateRequest(BaseModel):
 class TaskClaimRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     device_id: str = Field(min_length=8, max_length=128)
+    supported_task_types: list[
+        Literal["creative_plan", "media_analysis", "storyboard", "script", "audio_analysis"]
+    ] | None = Field(default=None, min_length=1, max_length=5)
+
+    @field_validator("supported_task_types")
+    @classmethod
+    def reject_duplicate_task_types(cls, value: list[str] | None) -> list[str] | None:
+        if value is not None and len(value) != len(set(value)):
+            raise ValueError("Supported task types must be unique.")
+        return value
 
 
 class TaskCompleteRequest(BaseModel):
@@ -236,8 +246,13 @@ def claim_task(
     ).order_by(CloudTask.created_at.asc())).all()
     task = next((
         item for item in candidates
-        if REQUIRED_CAPABILITY.get(item.task_type) is None
-        or REQUIRED_CAPABILITY[item.task_type] in (device.capabilities or [])
+        if (
+            (payload.supported_task_types is None or item.task_type in payload.supported_task_types)
+            and (
+                REQUIRED_CAPABILITY.get(item.task_type) is None
+                or REQUIRED_CAPABILITY[item.task_type] in (device.capabilities or [])
+            )
+        )
     ), None)
     if task is None:
         db.execute(update(Device).where(Device.id == device.id).values(state="ready"))
