@@ -134,7 +134,7 @@ async def google_callback(request: Request, db: Session = Depends(get_db)):
             if user and user.google_subject and user.google_subject != subject:
                 raise HTTPException(status_code=409, detail="Bu hisob boshqa Google profiliga bog‘langan.")
             if user is None:
-            _require_beta_invite(None)
+                _require_beta_invite(None)
                 user = User(
                     email=email,
                     password_hash=hash_password(new_opaque_token()),
