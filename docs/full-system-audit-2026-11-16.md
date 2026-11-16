@@ -10,7 +10,7 @@ Scope: repository evidence, synthetic acceptance tests and GitHub Actions. The p
 
 Studio AI now has an AI Core runner that can execute the existing local desktop auto-pipeline inside a protected job workspace, pause for user review, and resume only after the source manifest, persisted checkpoint and completed artifacts are revalidated. The desktop adapter is exercised end-to-end with synthetic fixtures and mocked media-analysis functions.
 
-The product is still not a production-complete autonomous AI editing system. Scene scoring is heuristic rather than semantic AI; automatic timeline alignment is explicitly disabled; creative-profile transition, color-look and music-beat settings are still pending; render execution is not started by the pipeline; and Premiere CEP/Media Encoder have not been validated inside the user's actual Windows installation.
+The product is still not a production-complete autonomous AI editing system. Scene scoring is heuristic rather than semantic AI; automatic timeline alignment is explicitly disabled; creative-profile transition, color-look and music-beat settings are still pending; render execution is not started by the AI Core adapter; and Premiere CEP/Media Encoder have not been validated inside the user's actual Windows installation. The existing GUI START button still invokes the legacy `run_auto_pipeline` path directly. The 2026-11-14 synthetic GUI E2E report validates that legacy GUI-to-render path, not GUI-to-AI-Core checkpoint/resume integration.
 
 Provisional engineering-readiness score: **58/100**. This is a structured estimate of implementation and integration maturity, not a claim of production quality or a user-facing product rating.
 
@@ -70,7 +70,7 @@ The adapter integration test uses synthetic media metadata and mocked scene-anal
 
 ## Remaining acceptance gates
 
-- Connect GUI START to the AI Core adapter only after compatibility and recovery tests pass.
+- Connect GUI START to the AI Core adapter only after compatibility and recovery tests pass. Current GUI START still calls `run_auto_pipeline` directly; the recorded 2026-11-14 GUI synthetic E2E proves the legacy GUI path and FFmpeg render/QC, but does not prove AI Core lifecycle integration.
 - Apply profile shot pacing, transition effects, color looks and music-beat decisions in the actual timeline/export pipeline.
 - Implement semantic event/action/person understanding only behind explicit privacy and cost controls; current scoring is heuristic.
 - Benchmark camera sync and enable automatic timeline alignment only after measured drift/offset acceptance.
