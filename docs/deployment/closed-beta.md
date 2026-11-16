@@ -34,8 +34,11 @@ Render generates `SESSION_SECRET_KEY` automatically. Do not commit real secrets 
 2. Copy its PostgreSQL connection string from Project Settings -> Database.
 3. Prefer the Session Pooler connection for a hosted app when a direct connection is not reachable from the host.
 4. Change the URL scheme to `postgresql+psycopg://` and ensure SSL is required.
-5. Apply all SQL migrations in `cloud-api/migrations/` in ascending filename order, including `0004_support_conversations.sql`, before the first API deployment.
-6. Keep database credentials only in Render's secret environment variable store.
+5. For a brand-new empty database, apply the SQL files in `cloud-api/migrations/` exactly in this order: `0001_initial_schema.sql`, `0002_cloud_task_result.sql`, `002_worker_task_leases.sql`, `0003_staff_roles_and_audit.sql`, then `0004_support_conversations.sql`.
+6. Do not run `0001_initial_schema.sql` on an existing database. Back up and inspect an existing database, then apply only migrations not already applied, in the dependency order documented in `cloud-api/migrations/README.md`.
+7. Keep database credentials only in Render's secret environment variable store.
+
+Production startup deliberately does not create or mutate the database schema. All required migrations must be applied before the API is deployed.
 
 ## First test flow
 
