@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from fractions import Fraction
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from xml.etree import ElementTree as ET
 
 from wedding_editor.core.errors import MediaError
@@ -186,16 +186,21 @@ def build_fcp7_xml(
     elif music_duration_frames is not None:
         raise MediaError("Music duration was supplied without a music source path.")
 
-    resolved: dict[str, Path] = {}
+    resolved: dict[str, Path | PureWindowsPath] = {}
     durations: dict[str, int] = {}
     for item in edl.items:
         _validate_item(item)
         raw_path = media_paths.get(item.media_id)
         if raw_path is None:
             raise MediaError(f"Missing source path for media ID: {item.media_id}")
-        path = Path(raw_path)
-        if not path.is_absolute():
-            raise MediaError(f"Source path must be absolute: {raw_path}")
+        windows_path = PureWindowsPath(str(raw_path))
+        if windows_path.is_absolute():
+            path: Path | PureWindowsPath = windows_path
+        else:
+            posix_path = Path(raw_path)
+            if not posix_path.is_absolute():
+                raise MediaError(f"Source path must be absolute: {raw_path}")
+            path = posix_path
 
         duration = media_durations.get(item.media_id)
         if duration is None:
