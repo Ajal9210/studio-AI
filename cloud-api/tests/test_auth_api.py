@@ -243,12 +243,12 @@ class AuthApiTests(unittest.TestCase):
                 limit=2, window_seconds=900,
             )
             enforce_auth_rate_limit(
-                db, request, "unit_test_login", "person@example.com",
+                db, "unit_test_login", "person@example.com",
                 limit=2, window_seconds=900,
             )
             with self.assertRaises(HTTPException) as raised:
                 enforce_auth_rate_limit(
-                    db, request, "unit_test_login", "person@example.com",
+                    db, "unit_test_login", "person@example.com",
                     limit=2, window_seconds=900,
                 )
             self.assertEqual(raised.exception.status_code, 429)
