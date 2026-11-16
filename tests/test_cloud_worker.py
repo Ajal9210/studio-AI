@@ -34,7 +34,12 @@ class FakeConnector:
             raise CloudConnectorError("offline")
         if self.task is None:
             return {"task": None}
-        if supported_task_types and self.task.get("task_type") not in supported_task_types:
+        task_type = self.task.get("task_type")
+        if (
+            supported_task_types
+            and isinstance(task_type, str)
+            and task_type not in supported_task_types
+        ):
             return {"task": None}
         task = dict(self.task)
         self.task["status"] = "running"
