@@ -18,7 +18,7 @@ def require_staff(
     session_cookie: str | None = Cookie(default=None, alias=SESSION_COOKIE),
     db: Session = Depends(get_db),
 ) -> User:
-    """Require an active, email-verified staff or admin account."""
+    """Require verified staff or owner access for read-only operations and support triage."""
     _, user = _current_session(authorization, session_cookie, db)
     if user.role not in {"staff", "admin"}:
         raise HTTPException(status_code=403, detail="Staff access is required.")
