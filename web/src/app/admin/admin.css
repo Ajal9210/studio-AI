@@ -156,3 +156,10 @@
   .admin-nav-item{flex:0 0 auto}
   .admin-nav-group:first-of-type{overflow:visible}
 }
+
+@media(max-width:760px){
+  .admin-nav-group,.admin-nav-group:not(:first-of-type){display:block;flex:initial;margin-bottom:7px;overflow:visible}
+  .admin-nav-group:first-of-type{display:block;overflow:visible}
+  .admin-nav-caption{display:block;padding-bottom:5px}
+  .admin-nav-item{width:100%;height:36px}
+}
