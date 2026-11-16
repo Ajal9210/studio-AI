@@ -11,6 +11,7 @@ from app.core.database import get_db
 from app.core.security import hash_password, verify_password, new_opaque_token, digest_token
 from app.models import User, UserSession, EmailVerification, Subscription
 from app.core.config import get_settings
+from app.core.rate_limit import enforce_auth_rate_limit
 
 router = APIRouter(prefix="/auth", tags=["authentication"])
 SESSION_DAYS = 7
@@ -120,15 +121,17 @@ def google_status():
     return {"enabled": _google_configured(), "provider": "Google", "method": "OpenID Connect"}
 
 @router.get("/google/login")
-async def google_login(request: Request):
+async def google_login(request: Request, db: Session = Depends(get_db)):
     """Sign in an existing Google account; new production accounts need an invite."""
+    enforce_auth_rate_limit(db, request, "google_login", limit=10)
     client = _google_client()
     return await client.authorize_redirect(request, get_settings().google_redirect_uri)
 
 
 @router.post("/google/login")
-async def google_login_with_invite(request: Request, payload: GoogleLoginRequest):
+async def google_login_with_invite(request: Request, payload: GoogleLoginRequest, db: Session = Depends(get_db)):
     """Validate a beta invite without putting the secret in a URL or OAuth query."""
+    enforce_auth_rate_limit(db, request, "google_login", limit=10)
     if payload.invite_code:
         _require_beta_invite(payload.invite_code)
         request.session["google_beta_invite_authorized"] = True
@@ -140,6 +143,7 @@ async def google_login_with_invite(request: Request, payload: GoogleLoginRequest
 
 @router.get("/google/callback")
 async def google_callback(request: Request, db: Session = Depends(get_db)):
+    enforce_auth_rate_limit(db, request, "google_callback", limit=10)
     settings = get_settings()
     try:
         token = await _google_client().authorize_access_token(request)
@@ -188,9 +192,10 @@ async def google_callback(request: Request, db: Session = Depends(get_db)):
         raise HTTPException(status_code=400, detail="Google orqali kirish yakunlanmadi. Qayta urinib ko‘ring.") from exc
 
 @router.post("/register", status_code=status.HTTP_201_CREATED)
-def register(payload: RegisterRequest, db: Session = Depends(get_db)):
-    _require_beta_invite(payload.invite_code)
+def register(payload: RegisterRequest, request: Request, db: Session = Depends(get_db)):
     email = str(payload.email).strip().lower()
+    enforce_auth_rate_limit(db, request, "register", email, limit=5)
+    _require_beta_invite(payload.invite_code)
     if db.scalar(select(User.id).where(User.email == email)):
         raise HTTPException(status_code=409, detail="Bu email allaqachon ro‘yxatdan o‘tgan.")
     try:
@@ -228,7 +233,8 @@ def register(payload: RegisterRequest, db: Session = Depends(get_db)):
         raise HTTPException(status_code=409, detail="Bu email allaqachon ro‘yxatdan o‘tgan.")
 
 @router.post("/verify-email")
-def verify_email(payload: VerifyEmailRequest, db: Session = Depends(get_db)):
+def verify_email(payload: VerifyEmailRequest, request: Request, db: Session = Depends(get_db)):
+    enforce_auth_rate_limit(db, request, "verify_email", limit=10)
     record = db.scalar(select(EmailVerification).where(
         EmailVerification.token_digest == digest_token(payload.token),
         EmailVerification.consumed_at.is_(None),
@@ -245,8 +251,9 @@ def verify_email(payload: VerifyEmailRequest, db: Session = Depends(get_db)):
     return {"verified": True, "user_id": user.id}
 
 @router.post("/login")
-def login(payload: LoginRequest, response: Response, db: Session = Depends(get_db)):
+def login(payload: LoginRequest, response: Response, request: Request, db: Session = Depends(get_db)):
     email = str(payload.email).strip().lower()
+    enforce_auth_rate_limit(db, request, "login", email, limit=10)
     user = db.scalar(select(User).where(User.email == email))
     if not user or not user.is_active or not verify_password(user.password_hash, payload.password):
         raise HTTPException(status_code=401, detail="Email yoki parol noto‘g‘ri.")
@@ -279,9 +286,10 @@ def logout(response: Response,
 
 
 @router.post("/desktop/login")
-def desktop_login(payload: LoginRequest, db: Session = Depends(get_db)):
+def desktop_login(payload: LoginRequest, request: Request, db: Session = Depends(get_db)):
     """Issue a revocable 12-hour bearer session for the installed desktop app."""
     email = str(payload.email).strip().lower()
+    enforce_auth_rate_limit(db, request, "desktop_login", email, limit=10)
     user = db.scalar(select(User).where(User.email == email))
     if not user or not user.is_active or not verify_password(user.password_hash, payload.password):
         raise HTTPException(status_code=401, detail="Email or password is incorrect.")
