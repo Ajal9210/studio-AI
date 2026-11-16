@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta, timezone
+import secrets
 from fastapi import APIRouter, Cookie, Depends, Header, HTTPException, Request, Response, status
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
@@ -38,6 +39,7 @@ class RegisterRequest(BaseModel):
     email: EmailStr
     password: str = Field(min_length=12, max_length=256)
     display_name: str | None = Field(default=None, max_length=120)
+    invite_code: str | None = Field(default=None, min_length=1, max_length=256)
 
 class LoginRequest(BaseModel):
     email: EmailStr
@@ -45,6 +47,16 @@ class LoginRequest(BaseModel):
 
 class VerifyEmailRequest(BaseModel):
     token: str = Field(min_length=20, max_length=256)
+
+def _require_beta_invite(invite_code: str | None) -> None:
+    settings = get_settings()
+    if settings.environment != "production":
+        return
+    expected = settings.beta_invite_code
+    supplied = invite_code or ""
+    if not expected or not secrets.compare_digest(supplied, expected):
+        raise HTTPException(status_code=403, detail="Yopiq test uchun taklif kodi noto‘g‘ri yoki kiritilmagan.")
+
 
 def _now():
     return datetime.now(timezone.utc)
@@ -122,6 +134,7 @@ async def google_callback(request: Request, db: Session = Depends(get_db)):
             if user and user.google_subject and user.google_subject != subject:
                 raise HTTPException(status_code=409, detail="Bu hisob boshqa Google profiliga bog‘langan.")
             if user is None:
+            _require_beta_invite(None)
                 user = User(
                     email=email,
                     password_hash=hash_password(new_opaque_token()),
@@ -150,6 +163,7 @@ async def google_callback(request: Request, db: Session = Depends(get_db)):
 
 @router.post("/register", status_code=status.HTTP_201_CREATED)
 def register(payload: RegisterRequest, db: Session = Depends(get_db)):
+    _require_beta_invite(payload.invite_code)
     email = str(payload.email).strip().lower()
     if db.scalar(select(User.id).where(User.email == email)):
         raise HTTPException(status_code=409, detail="Bu email allaqachon ro‘yxatdan o‘tgan.")
