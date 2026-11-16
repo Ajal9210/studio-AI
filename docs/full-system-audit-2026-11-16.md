@@ -10,7 +10,7 @@ Scope: repository evidence, synthetic acceptance tests and GitHub Actions. The p
 
 Studio AI now has an AI Core runner that can execute the existing local desktop auto-pipeline inside a protected job workspace, pause for user review, and resume only after the source manifest, persisted checkpoint and completed artifacts are revalidated. The desktop adapter is exercised end-to-end with synthetic fixtures and mocked media-analysis functions.
 
-The product is still not a production-complete autonomous AI editing system. Scene scoring is heuristic rather than semantic AI; automatic timeline alignment is explicitly disabled; creative-profile transition, color-look and music-beat settings are still pending; render execution is not started by the AI Core adapter; and Premiere CEP/Media Encoder have not been validated inside the user's actual Windows installation. The existing GUI START button still invokes the legacy `run_auto_pipeline` path directly. The 2026-11-14 synthetic GUI E2E report validates that legacy GUI-to-render path, not GUI-to-AI-Core checkpoint/resume integration.
+The product is still not a production-complete autonomous AI editing system. Scene scoring is heuristic rather than semantic AI; automatic timeline alignment is explicitly disabled; creative-profile transition, color-look and music-beat settings are still pending; render execution is not started by the AI Core adapter; and Premiere CEP/Media Encoder have not been validated inside the user's actual Windows installation. The GUI's AI montage button now routes through `build_desktop_pipeline_plan` / `run_desktop_pipeline_job`, pauses at `WAITING_FOR_USER`, and exposes explicit review/resume and cooperative cancellation controls. The 2026-11-14 synthetic GUI E2E report still validates the older legacy GUI-to-render path; the new AI Core UI handoff has fresh synthetic worker tests and still requires real Windows acceptance.
 
 Provisional engineering-readiness score: **58/100**. This is a structured estimate of implementation and integration maturity, not a claim of production quality or a user-facing product rating.
 
@@ -19,7 +19,7 @@ Provisional engineering-readiness score: **58/100**. This is a structured estima
 | Area | Score | Evidence and remaining gap |
 |---|---:|---|
 | Desktop application and project workflow | 70 | Project creation, media indexing, analysis and GUI workflow exist. Actual workstation behavior remains to be checked. |
-| AI Core orchestration | 60 | Lifecycle runner, source-integrity checks, checkpoint resume and a real desktop-pipeline adapter now exist. GUI START has not yet been switched to this path. |
+| AI Core orchestration | 65 | Lifecycle runner, source-integrity checks, checkpoint resume, desktop adapter and GUI review/resume/cancellation handoff exist. New GUI worker tests are in CI; real Windows acceptance remains open. |
 | Media analysis / scene intelligence | 40 | Scene detection, stream inspection and heuristic visual quality scoring exist. No verified semantic event/action/person understanding or model-backed evidence pipeline. |
 | Camera synchronization | 30 | Audio-envelope correlation and sync reports exist. Automatic timeline alignment remains explicitly disabled; drift and difficult multi-camera cases need benchmark validation. |
 | Eight creative profiles | 75 | Eight profile configurations validate, including Motion Design. Shot-pacing metadata is applied; transition effects, color-look application and beat-sync behavior remain pending. |
@@ -63,23 +63,24 @@ These are successful push checks on the exact integrated head. Pull-request chec
 5. Added synthetic end-to-end coverage for the desktop adapter, review pause, resume, export-preparation metadata and source immutability.
 6. Hardened Windows path validation and Premiere XML serialization across POSIX/Windows environments.
 7. Added Linux and Windows GitHub Actions coverage, Cloud API tests, Web quality checks, Ruff and strict typing.
+8. Wired the GUI AI montage action through AI Core. The UI now pauses at `WAITING_FOR_USER`, exposes a separate review approval action, resumes from the validated checkpoint and supports cooperative cancellation.
 
 The adapter integration test uses synthetic media metadata and mocked scene-analysis/quality functions. It verifies the real pipeline orchestration and workspace contracts, not real footage quality or Premiere behavior.
 
 ## Remaining acceptance gates
 
-- Connect GUI START to the AI Core adapter only after compatibility and recovery tests pass. Current GUI START still calls `run_auto_pipeline` directly; the recorded 2026-11-14 GUI synthetic E2E proves the legacy GUI path and FFmpeg render/QC, but does not prove AI Core lifecycle integration.
+- Validate the new GUI-to-AI-Core review/resume/cancellation flow on the real Windows workstation. The 2026-11-14 GUI synthetic E2E still proves only the legacy GUI path and FFmpeg render/QC.
 - Apply profile shot pacing, transition effects, color looks and music-beat decisions in the actual timeline/export pipeline.
 - Implement semantic event/action/person understanding only behind explicit privacy and cost controls; current scoring is heuristic.
 - Benchmark camera sync and enable automatic timeline alignment only after measured drift/offset acceptance.
 - Complete FFmpeg/Media Encoder execution, cancellation, output validation and recovery on supported Windows hardware.
 - Validate Premiere CEP installation, package preflight, explicit import confirmation, sequence QC and Media Encoder on the real workstation.
 - Add fault injection for process interruption, disk full, missing/corrupt artifacts and duplicate retry.
-- Increase coverage for semantic analysis, multicam sync and release/install paths; address remaining xfails.
+- Increase coverage for semantic analysis, multicam sync, GUI review/resume and release/install paths; address remaining xfails.
 
 ## Staff Admin status
 
-The Admin and customer-support feature set from PR #14 is now integrated into the combined Draft PR #15. It includes:
+The Admin and customer-support feature set from PR #14 is integrated into the combined Draft PR #15. It includes:
 
 - verified `staff` and `admin` accounts can access read-only platform inventories;
 - staff can triage support conversations and update ticket status;
