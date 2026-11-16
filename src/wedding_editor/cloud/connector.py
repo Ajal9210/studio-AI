@@ -42,7 +42,7 @@ class CloudConfig:
     base_url: str
     access_token: str
     timeout_seconds: float = 12.0
-    app_version: str = "0.1.0"
+    app_version: str = "0.0.1"
 
     @classmethod
     def from_environment(cls) -> CloudConfig:
@@ -50,7 +50,7 @@ class CloudConfig:
             base_url=os.environ.get("STUDIO_AI_CLOUD_URL", "").strip(),
             access_token=os.environ.get("STUDIO_AI_ACCESS_TOKEN", "").strip(),
             timeout_seconds=float(os.environ.get("STUDIO_AI_CLOUD_TIMEOUT", "12")),
-            app_version=os.environ.get("STUDIO_AI_APP_VERSION", "0.1.0").strip(),
+            app_version=os.environ.get("STUDIO_AI_APP_VERSION", "0.0.1").strip(),
         )
 
     def validated_base_url(self) -> str:
