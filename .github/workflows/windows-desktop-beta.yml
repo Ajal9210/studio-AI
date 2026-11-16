@@ -63,6 +63,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: StudioAI-Beta-v0.0.1-Windows-x64
-          path: dist/StudioAI-Windows-x64-beta.zip
+          path: dist/StudioAI-Beta-v0.0.1-Windows-x64.zip
           if-no-files-found: error
           retention-days: 14
