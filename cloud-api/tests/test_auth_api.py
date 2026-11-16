@@ -96,6 +96,11 @@ class AuthApiTests(unittest.TestCase):
                 "invite_code": "a-long-private-beta-invite-code-2026",
             })
             self.assertEqual(accepted.status_code, 201, accepted.text)
+            accepted_body = accepted.json()
+            self.assertFalse(accepted_body["email_verification"]["required"])
+            self.assertEqual(accepted_body["email_verification"]["delivery"], "invite_code")
+            self.assertFalse(accepted_body["user"]["email_verified"])
+            self.assertNotIn("development_verification_token", accepted_body)
         finally:
             auth.get_settings = original
 
