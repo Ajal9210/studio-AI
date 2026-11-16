@@ -9,6 +9,7 @@ on:
       - work/phase-2-staff-security
       - work/phase-4-web-cloud-workspace
       - feature/studio-ai-integrated-release-candidate
+      - feature/closed-beta-invite-gate
 
   pull_request:
     branches:
@@ -17,6 +18,7 @@ on:
       - feature/site-workspace-entry-flow
       - work/phase-1-integration-candidate
       - work/phase-4-web-cloud-workspace
+      - feature/studio-ai-integrated-release-candidate
 
   workflow_dispatch:
 
