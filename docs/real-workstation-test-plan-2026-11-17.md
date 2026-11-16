@@ -48,15 +48,17 @@ Acceptance:
 2. Click the AI Core montage button with the small disposable sample set.
 3. Confirm the UI reports `WAITING_FOR_USER`, displays the OUTPUT/jobs workspace and enables Review approval.
 4. Inspect inventory, shots, sync report, quality report, EDL, Premiere XML, render job report and auto report before approving.
-5. Confirm that declining/withholding review approval leaves export preparation unrun. Then explicitly approve and verify safe resume.
-6. Start a second disposable run and test cooperative cancellation at a stage boundary.
-7. Keep Premiere import and final render as separate explicit approvals.
+5. Confirm that declining/withholding review approval leaves export preparation unrun. Then explicitly approve and verify safe resume in the same GUI session.
+6. Do not close the GUI while a review checkpoint is waiting: the core runner persists checkpoints, but GUI restart/reopen recovery is not yet exposed.
+7. Start a second disposable run and test cooperative cancellation at a stage boundary.
+8. Keep Premiere import and final render as separate explicit approvals.
 
 AI Core GUI acceptance:
 - GUI montage button starts an AI Core job and reaches WAITING_FOR_USER before export preparation.
 - Review approval is a separate action; without it, no export preparation runs.
 - Resume succeeds only when source files and completed artifacts are unchanged.
 - Cancellation stops safely at a stage boundary and leaves source files unchanged.
+- Review/resume works in the same GUI session. GUI recovery after closing/restarting at WAITING_FOR_USER remains a known limitation.
 - All generated files remain inside the fresh OUTPUT/jobs workspace.
 - Source hashes before and after match exactly.
 - Record the legacy GUI E2E separately; it does not substitute for this new AI Core UI test.
