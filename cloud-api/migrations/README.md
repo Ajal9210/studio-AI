@@ -11,6 +11,7 @@ For a new Supabase project with an empty database, apply these files exactly onc
 3. `002_worker_task_leases.sql` adds worker lease expiry metadata.
 4. `0003_staff_roles_and_audit.sql` adds the server-controlled user role and staff audit log.
 5. `0004_support_conversations.sql` creates support conversation/message tables and their indexes.
+6. `0005_auth_rate_limits.sql` creates the shared PostgreSQL-backed authentication rate-limit table.
 
 ## Existing database
 
