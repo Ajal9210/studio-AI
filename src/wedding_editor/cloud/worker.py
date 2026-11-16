@@ -59,7 +59,7 @@ class CloudTaskEnvelope:
     options: Mapping[str, Any]
 
 
-class WorkerCancelled(Exception):
+class WorkerCancelledError(Exception):
     """Raised by a cooperative handler after a user cancellation request."""
 
 
@@ -87,7 +87,7 @@ class CancellationToken:
 
     def raise_if_cancelled(self, *, force: bool = False) -> None:
         if self._cancelled:
-            raise WorkerCancelled
+            raise WorkerCancelledError
         now = self._clock()
         if not force and now - self._last_check < self._minimum_poll_interval:
             return
@@ -99,7 +99,7 @@ class CancellationToken:
         status = task.get("status") if isinstance(task, Mapping) else None
         if status in {"cancel_requested", "cancelled"}:
             self._cancelled = True
-            raise WorkerCancelled
+            raise WorkerCancelledError
         if status != "running":
             raise WorkerProtocolError("Cloud task lease is no longer running.")
 
@@ -230,7 +230,7 @@ class DesktopCloudWorker:
             token.raise_if_cancelled(force=True)
             result = _validate_metadata(handler(envelope, token))
             token.raise_if_cancelled(force=True)
-        except WorkerCancelled:
+        except WorkerCancelledError:
             self._safe_fail(task_id, "Task cancelled by user.")
             return WorkerCycleResult("cancelled", task_id)
         except CloudConnectorError:
