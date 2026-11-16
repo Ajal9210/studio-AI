@@ -16,6 +16,7 @@ MIGRATIONS = (
     "0003_staff_roles_and_audit.sql",
     "0004_support_conversations.sql",
     "0005_auth_rate_limits.sql",
+    "0006_restrict_rls_auto_enable_rpc.sql",
 )
 
 EXPECTED_COLUMNS = {
