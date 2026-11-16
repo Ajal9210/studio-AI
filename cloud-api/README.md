@@ -15,7 +15,7 @@ Development API docs: http://127.0.0.1:8001/docs
 ## Device and task endpoints
 
 - POST /api/v1/auth/desktop/login: issue a revocable 12-hour bearer session for the installed desktop app.
-- POST /api/v1/auth/google/login: start Google OAuth; pass `invite_code` only for a new closed-beta account. The API validates it and stores a signed one-use authorization flag in the server session, never in the OAuth URL.
+- POST /api/v1/auth/google/login: start Google OAuth; pass `invite_code` only for a new closed-beta account. The API validates it and stores a signed one-use authorization flag in the signed session cookie, never in the OAuth URL.
 - GET /api/v1/auth/google/login: sign in to an existing Google account. A new production account is rejected at callback unless the POST invite flow was used.
 - POST /api/v1/devices/register: register a device and approved capability identifiers.
 - POST /api/v1/devices/heartbeat: update the device state.
