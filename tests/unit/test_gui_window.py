@@ -10,6 +10,7 @@ from __future__ import annotations
 import contextlib
 import json
 import queue
+import threading
 import tkinter as tk
 from pathlib import Path
 from tkinter import ttk
@@ -428,6 +429,88 @@ def test_poll_render_result_reschedules_when_empty(
 
 
 # --- auto montage ----------------------------------------------------------
+
+
+
+def test_start_ai_core_montage_requires_index(window: WeddingEditorWindow) -> None:
+    window.start_ai_core_montage()
+
+    assert "Avval media indeksini tanlang" in str(window.preview_status.cget("text"))
+    assert window.auto_running is False
+
+
+def test_ai_core_worker_stops_at_review_checkpoint(
+    window: WeddingEditorWindow, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    assert window.policy.output_root is not None
+    plan = SimpleNamespace(
+        request=SimpleNamespace(job_id="synthetic-job"),
+        policy=window.policy,
+    )
+    checkpoint = SimpleNamespace(job_state=SimpleNamespace(value="waiting_for_user"))
+    monkeypatch.setattr(gui, "build_desktop_pipeline_plan", lambda *_a, **_k: plan)
+    monkeypatch.setattr(gui, "run_desktop_pipeline_job", lambda *_a, **_k: checkpoint)
+    results: queue.Queue[tuple[bool, dict[str, object] | Exception]] = queue.Queue()
+
+    WeddingEditorWindow._ai_core_worker(
+        tmp_path / "index.json",
+        window.config,
+        window.policy,
+        "wedding_cinematic",
+        results,
+        threading.Event(),
+    )
+
+    succeeded, report = results.get_nowait()
+    assert succeeded is True
+    assert isinstance(report, dict)
+    assert report["_ai_core_state"] == "waiting_for_user"
+    assert report["_ai_core_plan"] is plan
+    assert report["_ai_core_checkpoint"] is checkpoint
+
+
+def test_ai_core_resume_worker_requires_explicit_approval(
+    window: WeddingEditorWindow, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    plan = SimpleNamespace(
+        request=SimpleNamespace(job_id="synthetic-job"),
+        policy=window.policy,
+    )
+    checkpoint = SimpleNamespace(job_state=SimpleNamespace(value="waiting_for_user"))
+    completed = SimpleNamespace(job_state=SimpleNamespace(value="completed"))
+    captured: dict[str, object] = {}
+
+    def fake_run(_plan: object, **kwargs: object) -> object:
+        captured.update(kwargs)
+        approval = kwargs["approval_granted"]
+        assert callable(approval)
+        assert approval(checkpoint) is True
+        assert kwargs["resume_from"] is checkpoint
+        return completed
+
+    monkeypatch.setattr(gui, "run_desktop_pipeline_job", fake_run)
+    results: queue.Queue[tuple[bool, dict[str, object] | Exception]] = queue.Queue()
+
+    WeddingEditorWindow._ai_core_resume_worker(
+        plan, checkpoint, results, threading.Event()
+    )
+
+    succeeded, report = results.get_nowait()
+    assert succeeded is True
+    assert isinstance(report, dict)
+    assert report["_ai_core_state"] == "completed"
+
+
+def test_cancel_ai_core_montage_requests_safe_cancellation(
+    window: WeddingEditorWindow,
+) -> None:
+    window.auto_running = True
+    window.ai_core_cancel_event = threading.Event()
+
+    window.cancel_ai_core_montage()
+
+    assert window.ai_core_cancel_event.is_set()
+    assert "Bekor qilish so'rovi yuborildi" in str(window.preview_status.cget("text"))
 
 
 def test_start_auto_montage_requires_index(window: WeddingEditorWindow) -> None:
