@@ -11,8 +11,6 @@ from wedding_editor.cloud.worker import (
     SUPPORTED_TASK_TYPES,
     CloudTaskEnvelope,
     DesktopCloudWorker,
-    WorkerCancelled,
-    WorkerProtocolError,
 )
 
 
@@ -232,6 +230,6 @@ def test_worker_rejects_unknown_handler_type_and_invalid_timing():
 
 
 def test_supported_task_types_are_fixed_and_known():
-    assert SUPPORTED_TASK_TYPES == {
+    assert {
         "creative_plan", "media_analysis", "storyboard", "script", "audio_analysis"
-    }
+    } == SUPPORTED_TASK_TYPES
