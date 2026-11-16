@@ -36,9 +36,9 @@ def main() -> None:
         output_root.mkdir(parents=True, exist_ok=True)
         config_path.parent.mkdir(parents=True, exist_ok=True)
         config_path.write_text(
-            "source_roots: []\\noutput_root: "
+            "source_roots: []\noutput_root: "
             + json.dumps(str(output_root), ensure_ascii=False)
-            + "\\n",
+            + "\n",
             encoding="utf-8",
         )
         root.destroy()
@@ -52,7 +52,7 @@ def main() -> None:
         root.withdraw()
         messagebox.showerror(
             "Studio AI ishga tushmadi",
-            f"Dastur ishga tushishda xatoga uchradi:\\n\\n{exc}",
+            f"Dastur ishga tushishda xatoga uchradi:\n\n{exc}",
             parent=root,
         )
         root.destroy()
