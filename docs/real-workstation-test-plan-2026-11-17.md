@@ -42,26 +42,24 @@ Acceptance:
 
 ## 3. Desktop analysis and AI Core adapter
 
-**Known integration blocker before the workstation session:** the current GUI START button still calls the legacy `run_auto_pipeline` directly. The AI Core desktop adapter exists separately, but GUI START has not yet been wired to it. The 2026-11-14 synthetic GUI E2E report validates the legacy GUI-to-render path only. Do not mark GUI-to-AI-Core integration as PASS until a dedicated adapter integration test and UI handoff are implemented.
+**Current implementation:** the GUI's AI montage button now calls `build_desktop_pipeline_plan` and `run_desktop_pipeline_job`. It pauses at `WAITING_FOR_USER`, exposes the job workspace, and requires the separate Review approval button before resuming export preparation. A cooperative cancellation button requests a stop at a safe stage boundary. The old `start_auto_montage` method remains as a compatibility path; the 2026-11-14 synthetic GUI E2E report validates that legacy path, not the new AI Core UI flow. Synthetic GUI worker tests have been added; real Windows GUI acceptance remains pending.
 
 1. Create a new test job using one supported profile, initially Social Reels or Wedding Cinematic.
-2. Run the existing GUI START path with the small disposable sample set. Record it explicitly as **legacy pipeline** behavior.
-3. Confirm the legacy path writes all generated artifacts to a fresh OUTPUT directory and preserves source hashes.
-4. Inspect inventory, shots, sync report, quality report, EDL, Premiere XML, render job report and auto report.
-5. Keep Premiere import and final render as separate explicit approvals.
-6. Separately verify the AI Core runner's synthetic checkpoint/resume/cancellation tests in CI. The GUI-level AI Core acceptance remains BLOCKED until the UI is wired to `build_desktop_pipeline_plan` / `run_desktop_pipeline_job` and a dedicated integration test passes.
+2. Click the AI Core montage button with the small disposable sample set.
+3. Confirm the UI reports `WAITING_FOR_USER`, displays the OUTPUT/jobs workspace and enables Review approval.
+4. Inspect inventory, shots, sync report, quality report, EDL, Premiere XML, render job report and auto report before approving.
+5. Confirm that declining/withholding review approval leaves export preparation unrun. Then explicitly approve and verify safe resume.
+6. Start a second disposable run and test cooperative cancellation at a stage boundary.
+7. Keep Premiere import and final render as separate explicit approvals.
 
-Legacy GUI path acceptance:
-- Analysis completes using the disposable sample set.
-- All generated files remain inside the fresh OUTPUT job folder.
-- Source hashes before and after match exactly.
-
-AI Core GUI acceptance (**BLOCKED until START integration is implemented**):
-- Job reaches WAITING_FOR_USER before export preparation.
-- No approval means no export preparation.
+AI Core GUI acceptance:
+- GUI montage button starts an AI Core job and reaches WAITING_FOR_USER before export preparation.
+- Review approval is a separate action; without it, no export preparation runs.
 - Resume succeeds only when source files and completed artifacts are unchanged.
-- Cancellation stops safely at a stage boundary.
+- Cancellation stops safely at a stage boundary and leaves source files unchanged.
+- All generated files remain inside the fresh OUTPUT/jobs workspace.
 - Source hashes before and after match exactly.
+- Record the legacy GUI E2E separately; it does not substitute for this new AI Core UI test.
 
 ## 4. Creative Studio profile matrix (metadata smoke test)
 
