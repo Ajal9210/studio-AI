@@ -232,5 +232,33 @@ class AuthApiTests(unittest.TestCase):
             auth.get_settings = original_settings
             auth._google_client = original_client
 
+
+    def test_auth_rate_limit_blocks_after_configured_attempts(self):
+        from fastapi import HTTPException, Request
+        from app.core.rate_limit import enforce_auth_rate_limit
+
+        request = Request({
+            "type": "http", "method": "POST", "path": "/auth/login",
+            "headers": [], "client": ("198.51.100.10", 1234),
+            "server": ("testserver", 80), "scheme": "http",
+            "query_string": b"",
+        })
+        with self.Factory() as db:
+            enforce_auth_rate_limit(
+                db, request, "unit_test_login", "person@example.com",
+                limit=2, window_seconds=900,
+            )
+            enforce_auth_rate_limit(
+                db, request, "unit_test_login", "person@example.com",
+                limit=2, window_seconds=900,
+            )
+            with self.assertRaises(HTTPException) as raised:
+                enforce_auth_rate_limit(
+                    db, request, "unit_test_login", "person@example.com",
+                    limit=2, window_seconds=900,
+                )
+            self.assertEqual(raised.exception.status_code, 429)
+            self.assertEqual(raised.exception.headers["Retry-After"], "900")
+
 if __name__ == "__main__":
     unittest.main()
