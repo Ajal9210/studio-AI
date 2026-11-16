@@ -105,6 +105,63 @@ def test_create_and_claim_unassigned_task_once(api):
         assert task.status == "running"
 
 
+def test_claim_filters_to_explicit_supported_task_types(api):
+    client, factory, user_id, _, device_key, _ = api
+    script_id = create_task(client, task_type="script").json()["id"]
+    media_id = create_task(client, task_type="media_analysis").json()["id"]
+
+    response = client.post(
+        "/api/v1/tasks/claim",
+        json={"device_id": device_key, "supported_task_types": ["media_analysis"]},
+    )
+    assert response.status_code == 200
+    assert response.json()["task"] is None
+
+    with factory() as db:
+        script = db.get(CloudTask, script_id)
+        media = db.get(CloudTask, media_id)
+        device = db.query(Device).filter_by(user_id=user_id, device_key=device_key).one()
+        assert script.status == "queued"
+        assert media.status == "queued"
+        assert device.state == "ready"
+
+
+def test_claim_supported_type_is_selected_without_blocking_older_unsupported_task(api):
+    client, factory, _, _, device_key, _ = api
+    unsupported_id = create_task(client, task_type="script").json()["id"]
+    supported_id = create_task(client, task_type="creative_plan").json()["id"]
+
+    response = client.post(
+        "/api/v1/tasks/claim",
+        json={"device_id": device_key, "supported_task_types": ["creative_plan"]},
+    )
+    assert response.status_code == 200
+    assert response.json()["task"]["id"] == supported_id
+    with factory() as db:
+        assert db.get(CloudTask, unsupported_id).status == "queued"
+
+
+@pytest.mark.parametrize(
+    "supported_task_types",
+    [[], ["unknown_task"], ["script", "script"]],
+)
+def test_claim_rejects_empty_unknown_or_duplicate_supported_types(api, supported_task_types):
+    client, *_ = api
+    response = client.post(
+        "/api/v1/tasks/claim",
+        json={"device_id": "device-owner-0001", "supported_task_types": supported_task_types},
+    )
+    assert response.status_code == 422
+
+
+def test_claim_without_supported_types_preserves_legacy_behavior(api):
+    client, *_ = api
+    task_id = create_task(client, task_type="script").json()["id"]
+    response = client.post("/api/v1/tasks/claim", json={"device_id": "device-owner-0001"})
+    assert response.status_code == 200
+    assert response.json()["task"]["id"] == task_id
+
+
 def test_claim_rejects_device_owned_by_another_user(api):
     client, _, _, _, _, other_device_key = api
     response = client.post("/api/v1/tasks/claim", json={"device_id": other_device_key})
