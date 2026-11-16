@@ -126,5 +126,33 @@ class SupportApiTests(unittest.TestCase):
             "admin.support.status.update",
         }.issubset(actions))
 
+
+    def test_unverified_staff_cannot_access_support_inbox(self):
+        self.register_login("unverified-support-staff@example.com", role="staff")
+        with self.Factory() as db:
+            user = db.scalar(select(User).where(User.email == "unverified-support-staff@example.com"))
+            user.email_verified_at = None
+            db.commit()
+        response = self.client.get("/api/v1/support/conversations")
+        self.assertEqual(response.status_code, 403)
+
+    def test_customer_inbox_is_scoped_to_the_authenticated_user(self):
+        self.register_login("support-owner-one@example.com")
+        first = self.client.post("/api/v1/support/conversations", json={
+            "subject": "Birinchi murojaat", "message": "Birinchi xabar"
+        })
+        self.assertEqual(first.status_code, 201, first.text)
+        self.client.post("/api/v1/auth/logout")
+        self.register_login("support-owner-two@example.com")
+        second = self.client.post("/api/v1/support/conversations", json={
+            "subject": "Ikkinchi murojaat", "message": "Ikkinchi xabar"
+        })
+        self.assertEqual(second.status_code, 201, second.text)
+        inbox = self.client.get("/api/v1/support/conversations")
+        self.assertEqual(inbox.status_code, 200, inbox.text)
+        self.assertEqual(inbox.json()["total"], 1)
+        self.assertEqual(inbox.json()["conversations"][0]["id"], second.json()["id"])
+
+
 if __name__ == "__main__":
     unittest.main()
