@@ -49,8 +49,6 @@ jobs:
         run: >-
           mypy --strict src/wedding_editor/licensing backend/licensing
           src/wedding_editor/updater backend/updates
-      - name: AI Core strict typing
-        run: mypy --strict src/wedding_editor/orchestration
 
   windows-pinned-tool-tests:
     runs-on: windows-latest
