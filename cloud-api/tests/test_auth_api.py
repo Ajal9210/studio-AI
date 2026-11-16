@@ -254,5 +254,25 @@ class AuthApiTests(unittest.TestCase):
             self.assertEqual(raised.exception.status_code, 429)
             self.assertEqual(raised.exception.headers["Retry-After"], "900")
 
+    def test_auth_rate_limit_prunes_expired_rows(self):
+        from app.core.rate_limit import _digest, enforce_auth_rate_limit
+        from app.models import AuthRateLimit
+
+        with self.Factory() as db:
+            db.add(AuthRateLimit(
+                key_hash=_digest("expired:subject:old@example.com"),
+                window_started_at=datetime.now(timezone.utc) - timedelta(days=2),
+                request_count=3,
+            ))
+            db.commit()
+            enforce_auth_rate_limit(
+                db, "unit_test_cleanup", "fresh@example.com",
+                limit=2, window_seconds=900,
+            )
+            self.assertIsNone(db.get(
+                AuthRateLimit, _digest("expired:subject:old@example.com")
+            ))
+
+
 if __name__ == "__main__":
     unittest.main()
