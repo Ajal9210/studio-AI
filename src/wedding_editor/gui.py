@@ -829,7 +829,35 @@ class WeddingEditorWindow:
                     profile_id=selected_profile.profile_id,
                 )
             except (ValueError, OSError, WeddingEditorError) as exc:
-                messagebox.showerror("Loyiha yaratilmadi", str(exc), parent=dialog)
+                # Send a fixed privacy-safe code only. Never transmit exception text,
+                # traceback, project title, local paths, or media metadata.
+                try:
+                    saved = self.cloud_session_store.load_settings()
+                    token = self.cloud_session_store.load_token()
+                    base_url = str(saved.get("base_url", "")).strip()
+                    if token and base_url:
+                        import hashlib
+                        fingerprint = hashlib.sha256(
+                            ("PROJECT_CREATE_FAILED:" + type(exc).__name__).encode("utf-8")
+                        ).hexdigest()
+                        connector = CloudConnector(CloudConfig(base_url, token))
+                        threading.Thread(
+                            target=lambda: connector.report_error(
+                                error_code="PROJECT_CREATE_FAILED",
+                                safe_message="Loyiha yaratish jarayonida xatolik yuz berdi.",
+                                action="project_create",
+                                fingerprint=fingerprint,
+                            ),
+                            name="studio-error-report",
+                            daemon=True,
+                        ).start()
+                except Exception:
+                    pass
+                messagebox.showerror(
+                    "Loyiha yaratilmadi",
+                    f"{exc}\n\nCloud hisobiga ulangan bo‘lsangiz, xavfsiz texnik xabar Admin markaziga yuboriladi.",
+                    parent=dialog,
+                )
                 return
             self.active_profile_id = selected_profile.profile_id
             dialog.destroy()
