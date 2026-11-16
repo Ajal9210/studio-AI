@@ -15,6 +15,10 @@ def get_engine():
         if settings.environment == "production":
             raise RuntimeError("Production DATABASE_URL must be configured.")
         url = "sqlite+pysqlite:///./vanta_dev.db"
+    elif url.startswith("postgres://"):
+        url = "postgresql+psycopg://" + url[len("postgres://"):]
+    elif url.startswith("postgresql://"):
+        url = "postgresql+psycopg://" + url[len("postgresql://"):]
     kwargs = {"pool_pre_ping": True}
     if url.startswith("sqlite"):
         kwargs["connect_args"] = {"check_same_thread": False}
