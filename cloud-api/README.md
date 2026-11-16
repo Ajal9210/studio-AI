@@ -8,12 +8,15 @@ From this directory, create/activate a Python environment, install requirements,
 
     uvicorn app.main:app --reload --host 127.0.0.1 --port 8001
 
-Health: http://127.0.0.1:8001/api/v1/health
+Liveness: http://127.0.0.1:8001/api/v1/health
+Readiness (includes `SELECT 1` against the configured database): http://127.0.0.1:8001/api/v1/ready
 Development API docs: http://127.0.0.1:8001/docs
 
 ## Device and task endpoints
 
 - POST /api/v1/auth/desktop/login: issue a revocable 12-hour bearer session for the installed desktop app.
+- POST /api/v1/auth/google/login: start Google OAuth; pass `invite_code` only for a new closed-beta account. The API validates it and stores a signed one-use authorization flag in the server session, never in the OAuth URL.
+- GET /api/v1/auth/google/login: sign in to an existing Google account. A new production account is rejected at callback unless the POST invite flow was used.
 - POST /api/v1/devices/register: register a device and approved capability identifiers.
 - POST /api/v1/devices/heartbeat: update the device state.
 - GET /api/v1/devices: list devices owned by the signed-in account.
@@ -29,7 +32,17 @@ Development API docs: http://127.0.0.1:8001/docs
 - GET /api/v1/support/conversations/{id}/messages and POST to the same path: conversation history and replies.
 - PATCH /api/v1/support/conversations/{id}/status: verified staff/admin triage.
 
-Apply `migrations/0004_support_conversations.sql` after the existing staff-role/audit migration before deploying this support API.
+### Database migrations
+
+For a brand-new empty PostgreSQL database, apply these files in this exact order:
+
+1. `0001_initial_schema.sql`
+2. `0002_cloud_task_result.sql`
+3. `002_worker_task_leases.sql`
+4. `0003_staff_roles_and_audit.sql`
+5. `0004_support_conversations.sql`
+
+Do not rely on lexical filename sorting: `002_worker_task_leases.sql` belongs after `0002_cloud_task_result.sql`. For an existing database, do not run `0001_initial_schema.sql`; inspect the schema, take a backup and apply only migrations that are confirmed missing. Migrations are not applied automatically at production startup.
 
 ## Media protection
 
@@ -41,4 +54,4 @@ No endpoint accepts media bytes, local file paths, thumbnails or project files. 
 
 ## Production boundary
 
-Development uses a local SQLite database. Production requires a configured DATABASE_URL, strong SESSION_SECRET_KEY, HTTPS, migrations, rate limiting, secure secret management and a reviewed deployment. The current task API stores metadata and lifecycle state only; it does not execute AI jobs yet.
+Development uses a local SQLite database. Production requires a configured PostgreSQL DATABASE_URL (the service normalizes Render postgres:// URLs to the installed psycopg 3 driver), strong SESSION_SECRET_KEY, a private BETA_INVITE_CODE, HTTPS, migrations, rate limiting, secure secret management and a reviewed deployment. The /api/v1/ready endpoint verifies database connectivity; Render should use it as the API health check. Set the web service STUDIO_API_BASE_URL to the API service public HTTPS origin. The current task API stores metadata and lifecycle state only; it does not execute AI jobs yet.
