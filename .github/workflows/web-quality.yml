@@ -4,9 +4,11 @@ on:
   push:
     branches:
       - feature/owner-admin-control-center
+      - feature/studio-ai-integrated-release-candidate
       - feature/full-studio-validation
       - work/phase-4-web-cloud-workspace
       - feature/studio-ai-integrated-release-candidate
+      - feature/closed-beta-invite-gate
   pull_request:
     branches:
       - work/phase-4-web-cloud-workspace
