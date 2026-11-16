@@ -1,0 +1,222 @@
+from __future__ import annotations
+
+import threading
+from collections.abc import Mapping
+from typing import Any
+
+import pytest
+
+from wedding_editor.cloud.connector import CloudConnectorError
+from wedding_editor.cloud.worker import (
+    SUPPORTED_TASK_TYPES,
+    CloudTaskEnvelope,
+    DesktopCloudWorker,
+    WorkerCancelled,
+    WorkerProtocolError,
+)
+
+
+class FakeConnector:
+    def __init__(self, task: dict[str, Any] | None = None) -> None:
+        self.task = task
+        self.claimed_types: list[str] | None = None
+        self.completed: list[tuple[str, str, Mapping[str, Any]]] = []
+        self.failed: list[tuple[str, str, str]] = []
+        self.get_task_calls = 0
+        self.claim_error = False
+        self.complete_error = False
+
+    def claim_task(
+        self, device_id: str, supported_task_types: list[str] | None = None
+    ) -> dict[str, Any]:
+        self.claimed_types = supported_task_types
+        if self.claim_error:
+            raise CloudConnectorError("offline")
+        if self.task is None:
+            return {"task": None}
+        if supported_task_types and self.task.get("task_type") not in supported_task_types:
+            return {"task": None}
+        task = dict(self.task)
+        self.task["status"] = "running"
+        task["status"] = "running"
+        return {"task": task}
+
+    def get_task(self, task_id: str) -> dict[str, Any]:
+        self.get_task_calls += 1
+        if self.task is None:
+            raise CloudConnectorError("missing")
+        return {"id": task_id, "status": self.task.get("status", "running")}
+
+    def complete_task(
+        self, task_id: str, device_id: str, result: Mapping[str, Any]
+    ) -> dict[str, Any]:
+        if self.complete_error:
+            raise CloudConnectorError("offline")
+        self.completed.append((task_id, device_id, result))
+        return {"completed": True}
+
+    def fail_task(self, task_id: str, device_id: str, error: str) -> dict[str, Any]:
+        self.failed.append((task_id, device_id, error))
+        if self.task is not None:
+            self.task["status"] = "cancelled" if "cancelled" in error else "failed"
+        return {"failed": True}
+
+
+def task(**updates: Any) -> dict[str, Any]:
+    value = {
+        "id": "task_123",
+        "task_type": "script",
+        "profile": "wedding_v1",
+        "prompt": "Create a short outline",
+        "options": {"language": "uz"},
+        "status": "queued",
+    }
+    value.update(updates)
+    return value
+
+
+def handler(
+    envelope: CloudTaskEnvelope, cancellation: Any
+) -> Mapping[str, Any]:
+    assert envelope.task_id == "task_123"
+    cancellation.raise_if_cancelled()
+    return {"summary": "Outline ready"}
+
+
+def worker(
+    connector: FakeConnector,
+    handlers: Mapping[str, Any] | None = None,
+    **kwargs: Any,
+) -> DesktopCloudWorker:
+    return DesktopCloudWorker(
+        connector,
+        "desktop-worker-0001",
+        handlers if handlers is not None else {"script": handler},
+        **kwargs,
+    )
+
+
+def test_empty_handler_registry_is_dormant_and_never_claims():
+    connector = FakeConnector(task())
+    instance = worker(connector, {})
+    assert instance.enabled is False
+    assert instance.run_once().status == "disabled"
+    assert connector.claimed_types is None
+
+
+def test_worker_claims_only_registered_types_and_completes_metadata():
+    connector = FakeConnector(task())
+    result = worker(connector).run_once()
+    assert result.status == "completed"
+    assert connector.claimed_types == ["script"]
+    assert connector.completed == [
+        ("task_123", "desktop-worker-0001", {"summary": "Outline ready"})
+    ]
+
+
+def test_worker_does_not_claim_unregistered_task_type():
+    connector = FakeConnector(task(task_type="media_analysis"))
+    result = worker(connector).run_once()
+    assert result.status == "idle"
+    assert connector.claimed_types == ["script"]
+    assert connector.completed == []
+
+
+def test_handler_exception_is_reported_without_exception_details():
+    connector = FakeConnector(task())
+
+    def broken(_envelope: CloudTaskEnvelope, _token: Any) -> Mapping[str, Any]:
+        raise RuntimeError("C:\\Users\\private\\secret.mp4")
+
+    result = worker(connector, {"script": broken}).run_once()
+    assert result.status == "failed"
+    assert connector.failed == [
+        ("task_123", "desktop-worker-0001", "Task handler failed.")
+    ]
+
+
+def test_cancel_request_is_cooperative_and_terminal():
+    connector = FakeConnector(task())
+
+    def cancelled(_envelope: CloudTaskEnvelope, _token: Any) -> Mapping[str, Any]:
+        connector.task["status"] = "cancel_requested"
+        _token.raise_if_cancelled(force=True)
+        return {"never": "reached"}
+
+    result = worker(connector, {"script": cancelled}).run_once()
+    assert result.status == "cancelled"
+    assert connector.completed == []
+    assert connector.failed == [
+        ("task_123", "desktop-worker-0001", "Task cancelled by user.")
+    ]
+
+
+@pytest.mark.parametrize(
+    "bad_result",
+    [
+        {"source_path": "C:\\Media\\clip.mp4"},
+        {"nested": {"file_name": "clip.mp4"}},
+        {"value": "/Users/person/video.mp4"},
+        {"bytes": b"media"},
+    ],
+)
+def test_local_paths_and_media_payloads_never_reach_cloud(bad_result):
+    connector = FakeConnector(task())
+
+    def unsafe(_envelope: CloudTaskEnvelope, _token: Any) -> Mapping[str, Any]:
+        return bad_result
+
+    result = worker(connector, {"script": unsafe}).run_once()
+    assert result.status == "failed"
+    assert connector.completed == []
+    assert connector.failed[0][2] == "Task handler failed."
+
+
+def test_malformed_claimed_task_is_failed_without_handler_dispatch():
+    connector = FakeConnector(task(profile="../unsafe"))
+    result = worker(connector).run_once()
+    assert result.status == "rejected"
+    assert connector.completed == []
+    assert connector.failed == [
+        ("task_123", "desktop-worker-0001", "Cloud task metadata is invalid.")
+    ]
+
+
+def test_offline_claim_requests_retry_without_claiming_or_failing_a_task():
+    connector = FakeConnector(task())
+    connector.claim_error = True
+    result = worker(connector).run_once()
+    assert result.status == "retry"
+    assert connector.failed == []
+    assert connector.completed == []
+
+
+def test_lost_connection_during_completion_does_not_report_success():
+    connector = FakeConnector(task())
+    connector.complete_error = True
+    result = worker(connector).run_once()
+    assert result.status == "retry"
+    assert connector.failed == []
+
+
+def test_stop_event_prevents_claim():
+    connector = FakeConnector(task())
+    stop_event = threading.Event()
+    stop_event.set()
+    result = worker(connector, stop_event=stop_event).run_once()
+    assert result.status == "stopped"
+    assert connector.claimed_types is None
+
+
+def test_worker_rejects_unknown_handler_type_and_invalid_timing():
+    connector = FakeConnector()
+    with pytest.raises(ValueError):
+        worker(connector, {"arbitrary_command": handler})
+    with pytest.raises(ValueError):
+        DesktopCloudWorker(connector, "desktop-worker-0001", {"script": handler}, poll_interval=0.1)
+
+
+def test_supported_task_types_are_fixed_and_known():
+    assert SUPPORTED_TASK_TYPES == {
+        "creative_plan", "media_analysis", "storyboard", "script", "audio_analysis"
+    }
