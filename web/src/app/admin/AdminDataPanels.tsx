@@ -6,7 +6,7 @@ type Device = { id:string; user_id:string; device_id:string; app_version:string|
 type Task = { id:string; user_id:string; device_id:string|null; task_type:string; profile:string; status:string; lease_expires_at:string|null; created_at:string; updated_at:string };
 type Subscription = { id:string; user_id:string; status:string; plan_code:string; addon_count:number; current_period_end:string|null; created_at:string };
 type AuditEvent = { id:string; actor_user_id:string; action:string; target_type:string|null; target_id:string|null; details:Record<string,unknown>; created_at:string };
-type Inventory<T> = { total:number; devices?:T[]; tasks?:T[]; subscriptions?:T[]; events?:T[] };
+type Inventory<T> = { total:number; devices?:T[]; tasks?:T[]; subscriptions?:T[]; events?:T[]; reports?:T[] };
 
 async function getData<T>(path:string):Promise<T>{
   const response=await fetch("/api/v1"+path,{credentials:"include",cache:"no-store",headers:{Accept:"application/json"}});
@@ -17,7 +17,7 @@ async function getData<T>(path:string):Promise<T>{
 function date(value:string|null|undefined){if(!value)return "Noma’lum";const d=new Date(value);return Number.isNaN(d.getTime())?"Noma’lum":d.toLocaleString("uz-UZ",{dateStyle:"medium",timeStyle:"short"});}
 function label(value:string){return value.replaceAll("_"," ").replaceAll("-"," ").replace(/\b\w/g,c=>c.toUpperCase());}
 
-function useInventory<T>(path:string,field:"devices"|"tasks"|"subscriptions"|"events"){
+function useInventory<T>(path:string,field:"devices"|"tasks"|"subscriptions"|"events"|"reports"){
  const [items,setItems]=useState<T[]>([]);const [total,setTotal]=useState(0);const [loading,setLoading]=useState(true);const [error,setError]=useState("");const [reload,setReload]=useState(0);const [offset,setOffset]=useState(0);const pageSize=25;
  const refresh=useCallback(()=>{setLoading(true);setError("");const separator=path.includes("?")?"&":"?";void getData<Inventory<T>>(path+separator+"limit="+pageSize+"&offset="+offset).then(data=>{setItems(data[field]??[]);setTotal(data.total??0);}).catch(e=>setError(e instanceof Error?e.message:"Noma’lum xatolik")).finally(()=>setLoading(false));},[path,field,offset]);
  // The effect synchronizes this panel with the remote inventory API.
@@ -49,6 +49,6 @@ export function AuditPanel(){
 
 type ErrorReport = { id:string; user_id:string; app_version:string; platform:string; error_code:string; safe_message:string; action:string; fingerprint:string; created_at:string };
 export function ErrorReportsPanel(){
- const q=useInventory<ErrorReport>("/admin/errors","events");
+ const q=useInventory<ErrorReport>("/admin/errors","reports");
  return <section className="admin-users-wrap"><div className="admin-users-toolbar"><div><span className="admin-eyebrow">DESKTOP DIAGNOSTICS</span><h2>Desktop xatoliklari</h2><p>Faqat filtrlangan texnik ma’lumotlar. Asl media, fayl yo‘llari va stack trace yuborilmaydi.</p></div><span className="admin-panel-tag">{q.total} TA XABAR</span></div><div className="admin-users-search"><button className="admin-secondary" onClick={q.retry} disabled={q.loading}>↻ Yangilash</button></div><div className="admin-users-table-wrap"><table className="admin-users-table"><thead><tr><th>Kod</th><th>Amal</th><th>Versiya</th><th>Platforma</th><th>Xavfsiz izoh</th><th>Foydalanuvchi</th><th>Vaqt</th></tr></thead><tbody>{q.items.length?q.items.map(e=><tr key={e.id}><td><b>{e.error_code}</b></td><td>{e.action}</td><td>{e.app_version}</td><td>{e.platform}</td><td>{e.safe_message}</td><td>{e.user_id}</td><td className="admin-user-date">{date(e.created_at)}</td></tr>):<TableState loading={q.loading} error={q.error} empty="Hozircha diagnostika xabarlari yo‘q."/>}</tbody></table></div><Pager total={q.total} offset={q.offset} pageSize={q.pageSize} loading={q.loading} onOffset={q.setOffset}/></section>;
 }
