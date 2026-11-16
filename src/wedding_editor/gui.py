@@ -1036,7 +1036,6 @@ class WeddingEditorWindow:
             args=(
                 plan,
                 checkpoint,
-                self.policy,
                 self.ai_core_results,
                 self.ai_core_cancel_event,
             ),
@@ -1093,7 +1092,6 @@ class WeddingEditorWindow:
     def _ai_core_resume_worker(
         plan: DesktopPipelinePlan,
         checkpoint: JobCheckpoint,
-        policy: ProtectionPolicy,
         results: queue.Queue[tuple[bool, dict[str, object] | Exception]],
         cancellation: threading.Event,
     ) -> None:
@@ -1134,6 +1132,7 @@ class WeddingEditorWindow:
                 return
             self.ai_core_resume_plan = plan
             self.ai_core_resume_checkpoint = checkpoint
+            self.auto_button.configure(state="disabled")
             self.ai_core_resume_button.configure(state="normal")
             workspace = result.get("_ai_core_workspace", "")
             self.preview_status.configure(
