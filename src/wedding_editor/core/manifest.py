@@ -115,6 +115,33 @@ class ManifestSession:
         self._begin = manifest
         return manifest
 
+    def resume(self) -> SourceManifest:
+        """Restore a persisted baseline only when every selected source is unchanged.
+
+        A failed resume writes a separate diagnostic diff and leaves the original
+        begin manifest and waiting checkpoint intact for inspection.
+        """
+        self._assert_source_paths()
+        baseline = load_manifest(self.writer.path(_BEGIN))
+        current = self._build()
+        diff = baseline.diff(current)
+        if not diff.is_clean:
+            self.writer.write_json(
+                "manifest.resume.diff.json",
+                {
+                    "clean": False,
+                    "added": list(diff.added),
+                    "removed": list(diff.removed),
+                    "modified": list(diff.modified),
+                },
+            )
+            raise SourceIntegrityError(
+                diff.describe(),
+                hint="Checkpoint'dan davom etish rad etildi: manba fayllari o'zgargan.",
+            )
+        self._begin = baseline
+        return baseline
+
     def checkpoint(self) -> ManifestDiff:
         """Oraliq tekshiruv. O'zgarish bo'lsa ``SourceIntegrityError``."""
         before = self._require_begin()

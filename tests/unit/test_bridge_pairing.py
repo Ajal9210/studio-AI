@@ -7,6 +7,8 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from wedding_editor.bridge_pairing import BridgeCredentialError, BridgeCredentialStore
+
+
 def claims(issued_at: int, expires_at: int) -> SimpleNamespace:
     return SimpleNamespace(
         license_id="license-0001", issued_at=issued_at, expires_at=expires_at
@@ -28,8 +30,12 @@ class BridgeCredentialStoreTests(unittest.TestCase):
     def test_pairing_token_survives_bridge_restart(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "credential.bin"
-            first = BridgeCredentialStore(path, protect=protect, unprotect=unprotect).load_or_create()
-            second = BridgeCredentialStore(path, protect=protect, unprotect=unprotect).load_or_create()
+            first = BridgeCredentialStore(
+                path, protect=protect, unprotect=unprotect
+            ).load_or_create()
+            second = BridgeCredentialStore(
+                path, protect=protect, unprotect=unprotect
+            ).load_or_create()
             self.assertEqual(first, second)
             self.assertGreaterEqual(len(first.token), 32)
             self.assertNotIn(first.token.encode(), path.read_bytes())

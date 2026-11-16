@@ -1,0 +1,96 @@
+name: Desktop Python safety tests
+
+on:
+  pull_request:
+    branches:
+      - feature/owner-admin-control-center
+      - work/phase-4-web-cloud-workspace
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-python-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  desktop-python-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install FFmpeg for synthetic integration tests
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes ffmpeg xvfb
+      - name: Install application and test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e .
+          pip install pytest pytest-cov hypothesis ruff mypy types-PyYAML
+      - name: Run complete synthetic desktop test suite
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+          COVERAGE_FILE: ${{ runner.temp }}/studio-ai.coverage
+          PYTHONPATH: ${{ github.workspace }}
+        run: xvfb-run -a pytest -q --disable-warnings --maxfail=1
+      - name: Ruff lint
+        run: ruff check src tests backend
+      - name: Strict typing
+        run: >-
+          mypy --strict src/wedding_editor/licensing backend/licensing
+          src/wedding_editor/updater backend/updates
+      - name: AI Core strict typing
+        run: mypy --strict src/wedding_editor/orchestration
+
+
+  windows-pinned-tool-tests:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install application and test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e .
+          pip install pytest
+      - name: Verify exclusive pinned executable handles
+        run: |
+          pytest -q tests/unit/test_runtime_guard.py::test_run_tool_with_pinned_holds_verified_handle tests/unit/test_v4_pinned_hash.py::TestOpenVerified::test_open_verified_yields_metadata tests/unit/test_v4_pinned_hash.py::TestOpenVerified::test_open_verified_denies_write_while_held tests/unit/test_v5_version_pinning.py::test_version_probe_with_pinned_runs
+
+  cloud-api-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: cloud-api
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: cloud-api/requirements*.txt
+      - name: Install Cloud API and test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt -r requirements-dev.txt
+      - name: Run Cloud API safety tests
+        env:
+          ENVIRONMENT: test
+        run: pytest -q --disable-warnings --maxfail=1

@@ -10,8 +10,10 @@ import os
 import re
 import tempfile
 import time
+from collections.abc import Callable
+from contextlib import suppress
 from pathlib import Path
-from typing import Callable
+from typing import Any, cast
 
 from ..bridge_pairing import (
     BridgeCredential,
@@ -26,8 +28,8 @@ from .bridge_activation import (
     activate_bridge_from_signed_token,
 )
 from .models import LicenseDecision
-from .verifier import LicenseVerificationError, LicenseVerifier
 from .trusted_keys import TRUSTED_LICENSE_PUBLIC_KEYS
+from .verifier import LicenseVerificationError, LicenseVerifier
 
 
 class LicenseRuntimeError(RuntimeError):
@@ -72,10 +74,11 @@ def get_installation_device_id() -> str:
     try:
         import winreg
 
-        with winreg.OpenKey(
-            winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Cryptography"
+        registry = cast(Any, winreg)
+        with registry.OpenKey(
+            registry.HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Cryptography"
         ) as key:
-            machine_guid, _ = winreg.QueryValueEx(key, "MachineGuid")
+            machine_guid, _ = registry.QueryValueEx(key, "MachineGuid")
     except (OSError, ImportError) as exc:
         raise LicenseRuntimeError("Could not read this Windows installation identity.") from exc
     if not isinstance(machine_guid, str) or not machine_guid.strip():
@@ -124,10 +127,8 @@ class LicenseTokenStore:
                 os.replace(temporary, self.path)
             except OSError:
                 if temporary:
-                    try:
+                    with suppress(OSError):
                         os.unlink(temporary)
-                    except OSError:
-                        pass
                 raise
         except Exception as exc:
             raise LicenseRuntimeError("Could not securely save the signed license token.") from exc
@@ -223,7 +224,11 @@ def create_license_runtime() -> LicenseRuntime:
     if os.environ.get("STUDIO_AI_ALLOW_DEV_LICENSE_KEYS") == "1":
         raw_keys = os.environ.get("STUDIO_AI_LICENSE_PUBLIC_KEYS", "")
         if raw_keys:
-            keys.update(parse_trusted_public_keys(raw_keys))
+            parsed_keys = parse_trusted_public_keys(raw_keys)
+            keys.update({
+                key_id: base64.urlsafe_b64encode(public_key).decode("ascii").rstrip("=")
+                for key_id, public_key in parsed_keys.items()
+            })
     if not keys:
         raise LicenseRuntimeError(
             "Publisher trusted public keys are not provisioned in this build. "

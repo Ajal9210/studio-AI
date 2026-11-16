@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import copy
 import unittest
 
 from wedding_editor.premiere_qc import PremiereQcError, bind_sequence_snapshot

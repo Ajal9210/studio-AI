@@ -563,7 +563,10 @@ def auto_edit(
     console.print(f"Timeline elementlari: {report['timeline_items']}")
     console.print(f"Davomiyligi: {report['duration_seconds']:.2f} soniya")
     console.print(f"Premiere XML: [bold]{report['premiere_xml']}[/bold]", soft_wrap=True)
-    console.print(f"Hisobot: {Path(report['premiere_xml']).parent / 'auto_report.json'}", soft_wrap=True)
+    console.print(
+        f"Hisobot: {Path(report['premiere_xml']).parent / 'auto_report.json'}",
+        soft_wrap=True,
+    )
     console.print("Asl media o'zgartirilmadi. Premiere loyihasi ochilmadi yoki tahrirlanmadi.")
 
 

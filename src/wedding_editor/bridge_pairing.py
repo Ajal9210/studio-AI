@@ -10,9 +10,11 @@ import json
 import os
 import secrets
 import tempfile
+from collections.abc import Callable
+from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable, Protocol
+from typing import Protocol
 
 _SCHEMA = "studio-ai-bridge-credential/1"
 
@@ -146,10 +148,8 @@ class BridgeCredentialStore:
             os.replace(temp_name, self.path)
         except OSError as exc:
             if temp_name:
-                try:
+                with suppress(OSError):
                     os.unlink(temp_name)
-                except OSError:
-                    pass
             raise BridgeCredentialError("Could not save the protected Bridge credential.") from exc
 
     def load_or_create(self) -> BridgeCredential:

@@ -33,7 +33,9 @@ def _relative_parts(raw: Any) -> tuple[str, ...]:
     if not isinstance(raw, str) or not raw.strip():
         raise MediaError("Inventar faylida source_relative_path bo'sh yoki noto'g'ri.")
     try:
-        return validate_relative(raw)
+        # FFprobe inventories are commonly produced on Windows; normalize both
+        # separator styles before Path parses the relative components.
+        return validate_relative(raw.replace("\\", "/"))
     except (OSError, ValueError) as exc:
         raise AccessDeniedError(f"Xavfli nisbiy media yo'li rad etildi: {raw!r}") from exc
 
