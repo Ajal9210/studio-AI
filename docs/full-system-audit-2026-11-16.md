@@ -119,3 +119,38 @@ Deferred until a workstation is online:
 - Import into Premiere, validate CEP/Bridge, render with FFmpeg/Media Encoder and inspect output playback/QC.
 
 No source media is to be uploaded or modified. No paid AI calls, production deployment or PR merge is authorized by this test-readiness work.
+
+
+## Follow-up repository audit (2026-11-16, exact head `fed05866af08c9dd274613599334e7fa9e17e94a`)
+
+### Exact-head CI refresh
+
+All workflows associated with this exact head completed successfully:
+- Cloud API safety tests: PASS (run `43827718947`).
+- Web app quality checks: PASS (run `43827718976`).
+- Desktop Python safety tests, including Windows pinned-tool tests: PASS (run `43827718981`).
+
+The Support customer UI fix in this commit recognizes both `staff` and `admin` as Studio AI Support senders. This was a source-level correction and the exact commit's Web, Cloud and Desktop workflows all passed.
+
+### Newly confirmed integration gap: Cloud task execution
+
+A focused source review compared `src/wedding_editor/cloud/connector.py`, `src/wedding_editor/gui.py`, `src/wedding_editor/gui_workers.py` and `cloud-api/app/api/tasks.py`.
+
+Confirmed:
+- The Desktop connector exposes task API methods (`list_tasks`, `claim_task`, `complete_task`, `fail_task`, `get_task`, `cancel_task`).
+- The GUI currently starts periodic device heartbeat and capability synchronization.
+- The inspected GUI worker module contains local preview, local auto-pipeline and render workers, but no Cloud task polling/claim/execute/complete loop was found.
+- The Cloud API implements task creation, device-scoped claim, lease expiry/recovery, completion, failure and cancellation.
+
+Therefore, Cloud task records and the API are present, but this review did not find an end-to-end Desktop Cloud Worker that claims queued work, dispatches it to approved local handlers, renews/handles leases and reports completion. The next implementation should add a separately testable worker service with an explicit task-type allowlist, bounded polling/backoff, cancellation handling, lease safety, metadata-only result validation and no implicit media upload. Do not advertise Cloud tasks as automatically executed until this exists and has synthetic end-to-end tests.
+
+### Additional web testability gap
+
+`web/package.json` currently exposes `dev`, `build`, `start` and `lint`, but no dedicated component or browser-test script/dependency. Web CI verifies TypeScript, ESLint and production build; it does not prove interactive browser behavior. Add focused automated UI/API contract tests before treating the Admin and customer workspace as browser-accepted.
+
+### Next work order
+
+1. Implement and test the Desktop Cloud Worker service without connecting paid providers or transmitting media.
+2. Add task lifecycle tests for queued -> claimed -> completed/failed/cancelled, lease expiry, duplicate claim, offline device and cancellation races.
+3. Add Web UI/API contract tests for Support and the Admin route.
+4. Keep Premiere UXP/CEP migration and real Windows acceptance as separate gates; neither is validated by these CI results.
