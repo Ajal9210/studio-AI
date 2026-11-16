@@ -44,6 +44,8 @@ app.include_router(support_router, prefix=settings.api_prefix)
 @app.on_event("startup")
 def startup():
     if settings.environment == "production":
+        if not settings.database_url:
+            raise RuntimeError("Production DATABASE_URL must be configured.")
         if (
             settings.session_secret_key == "local-development-only-change-before-deploy"
             or len(settings.session_secret_key) < 32
