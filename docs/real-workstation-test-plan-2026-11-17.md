@@ -42,13 +42,14 @@ Acceptance:
 
 ## 3. Desktop analysis and AI Core adapter
 
+**Known integration blocker before the workstation session:** the current GUI START button still calls the legacy `run_auto_pipeline` directly. The AI Core desktop adapter exists separately, but GUI START has not yet been wired to it. The 2026-11-14 synthetic GUI E2E report validates the legacy GUI-to-render path only. Do not mark GUI-to-AI-Core integration as PASS until a dedicated adapter integration test and UI handoff are implemented.
+
 1. Create a new test job using one supported profile, initially Social Reels or Wedding Cinematic.
-2. Run the desktop pipeline through AI Core.
-3. Confirm the job creates its own workspace under OUTPUT/jobs.
-4. Inspect inventory preflight, shots, sync report, quality report, EDL, Premiere XML and auto report.
-5. Stop at the review gate. Confirm export preparation has not run.
-6. Resume only after explicitly approving the review checkpoint.
-7. Confirm the resumed job does not rerun completed stages and validates source hashes and existing artifacts first.
+2. Run the existing GUI START path with the small disposable sample set. Record it explicitly as **legacy pipeline** behavior.
+3. Confirm the legacy path writes all generated artifacts to a fresh OUTPUT directory and preserves source hashes.
+4. Inspect inventory, shots, sync report, quality report, EDL, Premiere XML, render job report and auto report.
+5. Keep Premiere import and final render as separate explicit approvals.
+6. Separately verify the AI Core runner's synthetic checkpoint/resume/cancellation tests in CI. The GUI-level AI Core acceptance remains BLOCKED until the UI is wired to `build_desktop_pipeline_plan` / `run_desktop_pipeline_job` and a dedicated integration test passes.
 
 Acceptance:
 - Job reaches WAITING_FOR_USER before export preparation.
