@@ -6,6 +6,7 @@ Sintetik paket (``tmp_path``) ishlatiladi; real ``tools\\ffmpeg`` ochilmaydi.
 from __future__ import annotations
 
 import hashlib
+import os
 import subprocess
 from pathlib import Path
 
@@ -73,6 +74,7 @@ def test_version_probe_without_pinned_raises(layout) -> None:
         runtime_guard.run_tool(bin_dir / "ffmpeg.exe", ["-version"], tools_dir=bin_dir)
 
 
+@pytest.mark.skipif(os.name != "nt", reason="Pinned execution holds an exclusive Win32 handle")
 def test_version_probe_with_pinned_runs(layout, monkeypatch) -> None:
     _source, _output, bin_dir = layout
     pinned = load_pinned_tools(bin_dir)

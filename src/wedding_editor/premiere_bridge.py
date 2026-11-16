@@ -14,12 +14,12 @@ from typing import Any
 from urllib.parse import urlparse
 from xml.etree import ElementTree as ET
 
-from wedding_editor.premiere_qc import PremiereQcError, bind_sequence_snapshot
-from wedding_editor.premiere_qc_compare import compare_snapshot_to_handoff_xml
 from wedding_editor.premiere_handoff import (
     PremiereHandoffPreflightError,
     preflight_handoff_package,
 )
+from wedding_editor.premiere_qc import PremiereQcError, bind_sequence_snapshot
+from wedding_editor.premiere_qc_compare import compare_snapshot_to_handoff_xml
 
 
 class PremiereBridgeError(ValueError):

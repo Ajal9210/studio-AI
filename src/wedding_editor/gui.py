@@ -8,13 +8,14 @@ va eski public API qayta eksport qilinadi. Loyiha, media va worker logikasi
 from __future__ import annotations
 
 import contextlib
+import json
 import os
 import queue
 import threading
 import tkinter as tk
-from typing import TYPE_CHECKING
 from pathlib import Path
 from tkinter import filedialog, messagebox, simpledialog, ttk
+from typing import TYPE_CHECKING
 
 from . import gui_media
 from .automation import run_auto_pipeline
@@ -54,6 +55,13 @@ from .gui_project import (
 )
 from .gui_render import load_render_job_manifest
 from .gui_workers import RenderJobEvent, run_auto_worker, run_render_job_worker, run_render_worker
+from .orchestration import (
+    DesktopPipelinePlan,
+    JobCheckpoint,
+    JobState,
+    build_desktop_pipeline_plan,
+    run_desktop_pipeline_job,
+)
 from .premiere_bridge import PremiereBridge
 from .render.executor import RenderExecutionResult
 from .render.plan import RenderJob
@@ -133,6 +141,12 @@ class WeddingEditorWindow:
         self.render_progress_var = tk.DoubleVar(master=root, value=0.0)
         self.auto_running = False
         self.auto_results: queue.Queue[tuple[bool, dict[str, object] | Exception]] = queue.Queue()
+        self.ai_core_results: queue.Queue[
+            tuple[bool, dict[str, object] | Exception]
+        ] = queue.Queue()
+        self.ai_core_cancel_event = threading.Event()
+        self.ai_core_resume_plan: DesktopPipelinePlan | None = None
+        self.ai_core_resume_checkpoint: JobCheckpoint | None = None
         self.auto_xml_path: Path | None = None
         self.auto_thread: threading.Thread | None = None
         self.premiere_bridge: PremiereBridge | None = None
@@ -434,11 +448,25 @@ class WeddingEditorWindow:
         self.open_button.pack(fill="x", padx=14)
         self.auto_button = ttk.Button(
             inspector,
-            text="AI Auto Montajni yaratish",
+            text="AI Core montajini yaratish",
             style="Accent.TButton",
-            command=self.start_auto_montage,
+            command=self.start_ai_core_montage,
         )
         self.auto_button.pack(fill="x", padx=14, pady=(12, 5))
+        self.ai_core_resume_button = ttk.Button(
+            inspector,
+            text="Reviewni tasdiqlash",
+            command=self.resume_ai_core_montage,
+            state="disabled",
+        )
+        self.ai_core_resume_button.pack_forget()
+        self.ai_core_cancel_button = ttk.Button(
+            inspector,
+            text="Jarayonni bekor qilish",
+            command=self.cancel_ai_core_montage,
+            state="disabled",
+        )
+        self.ai_core_cancel_button.pack_forget()
         self.render_job_button = ttk.Button(
             inspector,
             text="Yakuniy videoni render qilish",
@@ -914,6 +942,252 @@ class WeddingEditorWindow:
             "Hozircha media fayllari ochilmadi.",
             parent=self.root,
         )
+
+    def start_ai_core_montage(self) -> None:
+        """Run the local desktop pipeline through AI Core and stop at its review gate."""
+        if self.auto_running or self.rendering:
+            return
+        if self.media_index_path is None:
+            self.preview_status.configure(text="Avval media indeksini tanlang.")
+            return
+        try:
+            payload = _read_media_index(self.media_index_path, self.policy)
+            files = payload["files"]
+            assert isinstance(files, list)
+            video_count = count_video_records(files)
+        except (OSError, ValueError, WeddingEditorError) as exc:
+            self.preview_status.configure(text=f"Indeks xatosi: {exc}")
+            return
+        if video_count < 1:
+            self.preview_status.configure(text="Indeksda video topilmadi.")
+            return
+        approved = messagebox.askyesno(
+            "AI Core: lokal tahlil",
+            f"{video_count} ta videoni lokal tahlil qilishga ruxsat berasizmi?\n\n"
+            "Asl fayllar faqat o'qiladi. Barcha natijalar OUTPUT/jobs ichidagi "
+            "alohida ish papkasiga yoziladi. Tahlil yakunida eksportdan oldin "
+            "alohida ko'rib chiqish tasdig'i so'raladi.",
+            parent=self.root,
+        )
+        if not approved:
+            return
+        self.render_job_manifest_path = None
+        self.render_job_button.configure(state="disabled")
+        self.auto_xml_path = None
+        self.send_premiere_button.configure(state="disabled")
+        self.ai_core_resume_plan = None
+        self.ai_core_resume_checkpoint = None
+        self.ai_core_resume_button.configure(state="disabled")
+        self.ai_core_cancel_event = threading.Event()
+        self.auto_running = True
+        self.auto_button.configure(state="disabled")
+        self.ai_core_cancel_button.configure(state="normal")
+        self.ai_core_cancel_button.pack(
+            fill="x", padx=14, pady=(0, 5), before=self.render_job_button
+        )
+        self.preview_status.configure(
+            text=(
+                f"AI Core tahlili boshlandi: {video_count} ta video. "
+                "Jarayon fon rejimida ishlaydi..."
+            )
+        )
+        self.auto_thread = threading.Thread(
+            target=self._ai_core_worker,
+            args=(
+                self.media_index_path,
+                self.config,
+                self.policy,
+                self.active_profile_id,
+                self.ai_core_results,
+                self.ai_core_cancel_event,
+            ),
+            name="studio-ai-core-desktop",
+            daemon=False,
+        )
+        self.auto_thread.start()
+        self.root.after(200, self._poll_ai_core_result)
+
+    def cancel_ai_core_montage(self) -> None:
+        """Request cooperative cancellation at the next safe AI Core stage boundary."""
+        if not self.auto_running:
+            return
+        self.ai_core_cancel_event.set()
+        self.ai_core_cancel_button.configure(state="disabled")
+        self.preview_status.configure(
+            text=(
+                "Bekor qilish so'rovi yuborildi. AI Core joriy xavfsiz bosqich "
+                "tugagach to'xtaydi..."
+            )
+        )
+
+    def resume_ai_core_montage(self) -> None:
+        """Require an explicit user decision before resuming export preparation."""
+        plan = self.ai_core_resume_plan
+        checkpoint = self.ai_core_resume_checkpoint
+        if self.auto_running or plan is None or checkpoint is None:
+            return
+        approved = messagebox.askyesno(
+            "AI Core: ko'rib chiqish",
+            "Tahlil natijalari va Premiere paketini ko'rib chiqdingizmi?\n\n"
+            "Tasdiqlasangiz AI Core checkpoint'dan davom etadi va faqat eksportga "
+            "tayyorlash metama'lumotlarini yaratadi. Render va Premiere import "
+            "alohida tasdiq talab qiladi.",
+            parent=self.root,
+        )
+        if not approved:
+            return
+        self.ai_core_cancel_event = threading.Event()
+        self.auto_running = True
+        self.auto_button.configure(state="disabled")
+        self.ai_core_resume_button.configure(state="disabled")
+        self.ai_core_resume_button.pack_forget()
+        self.ai_core_cancel_button.configure(state="normal")
+        self.ai_core_cancel_button.pack(
+            fill="x", padx=14, pady=(0, 5), before=self.render_job_button
+        )
+        self.preview_status.configure(text="AI Core tekshirilgan checkpoint'dan davom etmoqda...")
+        self.auto_thread = threading.Thread(
+            target=self._ai_core_resume_worker,
+            args=(
+                plan,
+                checkpoint,
+                self.ai_core_results,
+                self.ai_core_cancel_event,
+            ),
+            name="studio-ai-core-resume",
+            daemon=False,
+        )
+        self.auto_thread.start()
+        self.root.after(200, self._poll_ai_core_result)
+
+    @staticmethod
+    def _read_ai_core_report(
+        plan: DesktopPipelinePlan,
+        checkpoint: JobCheckpoint,
+    ) -> dict[str, object]:
+        workspace = plan.policy.output_root / "jobs" / str(plan.request.job_id)
+        report_path = workspace / "auto_report.json"
+        report: dict[str, object] = {}
+        if report_path.is_file() and not report_path.is_symlink():
+            loaded = json.loads(report_path.read_text(encoding="utf-8"))
+            if not isinstance(loaded, dict):
+                raise ValueError("AI Core auto_report.json must contain an object.")
+            report = loaded
+        report["_ai_core_state"] = checkpoint.job_state.value
+        report["_ai_core_checkpoint"] = checkpoint
+        report["_ai_core_plan"] = plan
+        report["_ai_core_workspace"] = str(workspace)
+        return report
+
+    @staticmethod
+    def _ai_core_worker(
+        index_path: Path,
+        config: AppConfig,
+        policy: ProtectionPolicy,
+        profile_id: str,
+        results: queue.Queue[tuple[bool, dict[str, object] | Exception]],
+        cancellation: threading.Event,
+    ) -> None:
+        try:
+            plan = build_desktop_pipeline_plan(
+                index_path,
+                config=config,
+                policy=policy,
+                profile_id=profile_id,
+            )
+            checkpoint = run_desktop_pipeline_job(
+                plan,
+                cancellation_requested=cancellation.is_set,
+            )
+            results.put((True, WeddingEditorWindow._read_ai_core_report(plan, checkpoint)))
+        except Exception as exc:
+            results.put((False, exc))
+
+    @staticmethod
+    def _ai_core_resume_worker(
+        plan: DesktopPipelinePlan,
+        checkpoint: JobCheckpoint,
+        results: queue.Queue[tuple[bool, dict[str, object] | Exception]],
+        cancellation: threading.Event,
+    ) -> None:
+        try:
+            resumed = run_desktop_pipeline_job(
+                plan,
+                approval_granted=lambda _checkpoint: True,
+                cancellation_requested=cancellation.is_set,
+                resume_from=checkpoint,
+            )
+            results.put((True, WeddingEditorWindow._read_ai_core_report(plan, resumed)))
+        except Exception as exc:
+            results.put((False, exc))
+
+    def _poll_ai_core_result(self) -> None:
+        try:
+            succeeded, result = self.ai_core_results.get_nowait()
+        except queue.Empty:
+            if self.auto_running:
+                self.root.after(250, self._poll_ai_core_result)
+            return
+        self.auto_running = False
+        self.auto_thread = None
+        self.auto_button.configure(state="normal")
+        self.ai_core_cancel_button.configure(state="disabled")
+        self.ai_core_cancel_button.pack_forget()
+        if not succeeded:
+            self.preview_status.configure(text=f"AI Core bajarilmadi: {result}")
+            return
+        assert isinstance(result, dict)
+        state = result.get("_ai_core_state")
+        if state == JobState.WAITING_FOR_USER.value:
+            plan = result.get("_ai_core_plan")
+            checkpoint = result.get("_ai_core_checkpoint")
+            if not isinstance(plan, DesktopPipelinePlan) or not isinstance(
+                checkpoint, JobCheckpoint
+            ):
+                self.preview_status.configure(
+                    text="AI Core review checkpoint ma'lumotlari yaroqsiz."
+                )
+                return
+            self.ai_core_resume_plan = plan
+            self.ai_core_resume_checkpoint = checkpoint
+            self.auto_button.configure(state="disabled")
+            self.ai_core_resume_button.configure(state="normal")
+            self.ai_core_resume_button.pack(
+                fill="x", padx=14, pady=(0, 5), before=self.render_job_button
+            )
+            workspace = result.get("_ai_core_workspace", "")
+            self.preview_status.configure(
+                text=(
+                    "AI CORE: WAITING_FOR_USER | Tahlil yakunlandi. Eksport tayyorlash hali "
+                    "boshlanmadi. Natijalarni tekshiring, so'ng ko'rib chiqishni tasdiqlang.\n"
+                    f"Job workspace: {workspace}"
+                )
+            )
+            return
+        if state == JobState.CANCELLED.value:
+            self.ai_core_resume_plan = None
+            self.ai_core_resume_checkpoint = None
+            self.ai_core_resume_button.configure(state="disabled")
+            self.ai_core_resume_button.pack_forget()
+            self.preview_status.configure(
+                text="AI Core xavfsiz bosqich chegarasida bekor qilindi. Asl media o'zgartirilmadi."
+            )
+            return
+        if state != JobState.COMPLETED.value:
+            self.ai_core_resume_button.pack_forget()
+            self.preview_status.configure(
+                text=f"AI Core kutilmagan yakuniy holat qaytardi: {state}"
+            )
+            return
+        self.ai_core_resume_plan = None
+        self.ai_core_resume_checkpoint = None
+        self.ai_core_resume_button.configure(state="disabled")
+        self.ai_core_resume_button.pack_forget()
+        clean_result = {
+            key: value for key, value in result.items() if not key.startswith("_ai_core_")
+        }
+        self.auto_results.put((True, clean_result))
+        self._poll_auto_result()
 
     def start_auto_montage(self) -> None:
         if self.auto_running or self.rendering:

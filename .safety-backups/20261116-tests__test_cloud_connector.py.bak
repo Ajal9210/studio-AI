@@ -1,0 +1,159 @@
+from __future__ import annotations
+
+import json
+from unittest.mock import patch
+
+import pytest
+
+from wedding_editor.cloud.connector import (
+    CloudConfig,
+    CloudConnector,
+    CloudConnectorError,
+    desktop_capabilities,
+)
+
+
+class FakeResponse:
+    def __init__(self, payload: dict):
+        self.payload = json.dumps(payload).encode("utf-8")
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_args):
+        return False
+
+    def read(self, _limit: int):
+        return self.payload
+
+
+def test_register_sends_metadata_only_and_bearer_token():
+    connector = CloudConnector(CloudConfig("https://cloud.example", "test-token"))
+    captured = {}
+
+    def fake_open(request, timeout):
+        captured["url"] = request.full_url
+        captured["headers"] = dict(request.header_items())
+        captured["body"] = json.loads(request.data.decode("utf-8"))
+        captured["timeout"] = timeout
+        return FakeResponse({"registered": True})
+
+    with patch("urllib.request.urlopen", side_effect=fake_open):
+        result = connector.register_device("device-12345678", ["media-analysis", "premiere-bridge"])
+
+    assert result == {"registered": True}
+    assert captured["url"] == "https://cloud.example/api/v1/devices/register"
+    assert captured["headers"]["Authorization"] == "Bearer test-token"
+    assert captured["body"]["device_id"] == "device-12345678"
+    assert "media_path" not in captured["body"]
+    assert "file" not in captured["body"]
+
+
+def test_rejects_plain_http_for_non_local_cloud():
+    with pytest.raises(CloudConnectorError):
+        CloudConnector(CloudConfig("http://cloud.example", "token"))
+
+
+def test_allows_local_development_http():
+    connector = CloudConnector(CloudConfig("http://127.0.0.1:8000", "token"))
+    assert connector._base_url == "http://127.0.0.1:8000"
+
+
+def test_rejects_invalid_device_id_before_network_call():
+    connector = CloudConnector(CloudConfig("https://cloud.example", "token"))
+    with pytest.raises(CloudConnectorError):
+        connector.register_device("C:\\Users\\someone\\Videos")
+
+
+def test_desktop_login_sends_credentials_only_to_auth_endpoint():
+    captured = {}
+
+    def fake_open(request, timeout):
+        captured["url"] = request.full_url
+        captured["body"] = json.loads(request.data.decode("utf-8"))
+        captured["headers"] = dict(request.header_items())
+        captured["timeout"] = timeout
+        return FakeResponse(
+            {"authenticated": True, "access_token": "issued-token", "token_type": "Bearer"}
+        )
+
+    with patch("urllib.request.urlopen", side_effect=fake_open):
+        result = CloudConnector.login(
+            "https://cloud.example", " USER@example.com ", "not-persisted-password"
+        )
+
+    assert result["access_token"] == "issued-token"
+    assert captured["url"] == "https://cloud.example/api/v1/auth/desktop/login"
+    assert captured["body"] == {
+        "email": "user@example.com",
+        "password": "not-persisted-password",
+    }
+    assert "Authorization" not in captured["headers"]
+
+
+def test_desktop_login_rejects_insecure_remote_http():
+    with pytest.raises(CloudConnectorError):
+        CloudConnector.login("http://cloud.example", "user@example.com", "password")
+
+
+def test_rejects_api_path_in_base_url_to_prevent_double_prefix():
+    with pytest.raises(CloudConnectorError):
+        CloudConnector(CloudConfig("https://cloud.example/api/v1", "test-token"))
+
+
+def test_claim_task_uses_device_scoped_metadata_request():
+    connector = CloudConnector(CloudConfig("https://cloud.example", "token"))
+    captured = {}
+
+    def fake_open(request, timeout):
+        captured["url"] = request.full_url
+        captured["body"] = json.loads(request.data.decode("utf-8"))
+        return FakeResponse({"task": {"id": "task_123", "status": "running"}})
+
+    with patch("urllib.request.urlopen", side_effect=fake_open):
+        result = connector.claim_task("desktop-worker-0001")
+
+    assert result["task"]["status"] == "running"
+    assert captured["url"] == "https://cloud.example/api/v1/tasks/claim"
+    assert captured["body"] == {"device_id": "desktop-worker-0001"}
+
+
+def test_complete_task_rejects_local_paths_before_network_call():
+    connector = CloudConnector(CloudConfig("https://cloud.example", "token"))
+    with pytest.raises(CloudConnectorError):
+        connector.complete_task(
+            "task_123",
+            "desktop-worker-0001",
+            {"result": {"source_path": "C:\\\\Media\\\\clip.mp4"}},
+        )
+
+
+def test_complete_task_posts_only_small_metadata():
+    connector = CloudConnector(CloudConfig("https://cloud.example", "token"))
+    captured = {}
+
+    def fake_open(request, timeout):
+        captured["url"] = request.full_url
+        captured["body"] = json.loads(request.data.decode("utf-8"))
+        return FakeResponse({"completed": True})
+
+    with patch("urllib.request.urlopen", side_effect=fake_open):
+        result = connector.complete_task(
+            "task_123", "desktop-worker-0001", {"summary": "Plan ready", "duration_seconds": 30}
+        )
+
+    assert result["completed"] is True
+    assert captured["url"] == "https://cloud.example/api/v1/tasks/task_123/complete"
+    assert captured["body"]["device_id"] == "desktop-worker-0001"
+    assert captured["body"]["result"]["summary"] == "Plan ready"
+
+
+
+def test_desktop_capabilities_only_advertise_active_premiere_bridge():
+    inactive = desktop_capabilities(premiere_bridge_active=False)
+    active = desktop_capabilities(premiere_bridge_active=True)
+
+    assert "premiere-bridge" not in inactive
+    assert "premiere-bridge" in active
+    assert set(inactive) <= set(active)
+    assert len(active) == len(set(active))

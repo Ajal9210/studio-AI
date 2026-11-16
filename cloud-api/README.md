@@ -22,6 +22,15 @@ Development API docs: http://127.0.0.1:8001/docs
 - GET /api/v1/tasks/{task_id}: read a task owned by the current account.
 - POST /api/v1/tasks/{task_id}/cancel: request task cancellation.
 
+## Staff Admin and customer support
+
+- GET /api/v1/admin/overview, /users, /devices, /tasks, /subscriptions and /audit: verified staff/admin inventory and audit views.
+- POST /api/v1/support/conversations and GET /api/v1/support/conversations: customer support requests and owner-scoped inbox.
+- GET /api/v1/support/conversations/{id}/messages and POST to the same path: conversation history and replies.
+- PATCH /api/v1/support/conversations/{id}/status: verified staff/admin triage.
+
+Apply `migrations/0004_support_conversations.sql` after the existing staff-role/audit migration before deploying this support API.
+
 ## Media protection
 
 No endpoint accepts media bytes, local file paths, thumbnails or project files. Task options reject known media/path fields and local filesystem paths. Desktop media analysis and Premiere import remain local and require explicit user confirmation.

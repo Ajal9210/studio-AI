@@ -174,9 +174,23 @@ class CloudConnector:
             raise CloudConnectorError("Vazifalar soni 1 dan 100 gacha bo'''lishi kerak.")
         return self._request("GET", f"/tasks?limit={limit}")
 
-    def claim_task(self, device_id: str) -> dict[str, Any]:
+    def claim_task(
+        self, device_id: str, supported_task_types: list[str] | None = None
+    ) -> dict[str, Any]:
         self._validate_device_id(device_id)
-        return self._request("POST", "/tasks/claim", {"device_id": device_id})
+        payload: dict[str, Any] = {"device_id": device_id}
+        if supported_task_types is not None:
+            allowed = {
+                "creative_plan", "media_analysis", "storyboard", "script", "audio_analysis"
+            }
+            if (
+                not supported_task_types
+                or len(supported_task_types) != len(set(supported_task_types))
+                or any(item not in allowed for item in supported_task_types)
+            ):
+                raise CloudConnectorError("Qo'llab-quvvatlanadigan vazifa turlari noto'g'ri.")
+            payload["supported_task_types"] = list(supported_task_types)
+        return self._request("POST", "/tasks/claim", payload)
 
     def complete_task(
         self, task_id: str, device_id: str, result: Mapping[str, Any]

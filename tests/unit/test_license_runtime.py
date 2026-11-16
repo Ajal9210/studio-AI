@@ -8,13 +8,13 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
-from wedding_editor.licensing.verifier import LicenseVerificationError
 from wedding_editor.licensing.runtime import (
     LicenseRuntime,
     LicenseRuntimeError,
     LicenseTokenStore,
     parse_trusted_public_keys,
 )
+from wedding_editor.licensing.verifier import LicenseVerificationError
 
 
 def protect(value: bytes) -> bytes:
