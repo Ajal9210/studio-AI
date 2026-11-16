@@ -131,7 +131,6 @@ async def google_login(request: Request, db: Session = Depends(get_db)):
 @router.post("/google/login")
 async def google_login_with_invite(request: Request, payload: GoogleLoginRequest, db: Session = Depends(get_db)):
     """Validate a beta invite without putting the secret in a URL or OAuth query."""
-    enforce_auth_rate_limit(db, request, "google_login", limit=10)
     if payload.invite_code:
         _require_beta_invite(payload.invite_code)
         request.session["google_beta_invite_authorized"] = True
