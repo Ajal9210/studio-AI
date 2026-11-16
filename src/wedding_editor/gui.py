@@ -459,14 +459,14 @@ class WeddingEditorWindow:
             command=self.resume_ai_core_montage,
             state="disabled",
         )
-        self.ai_core_resume_button.pack(fill="x", padx=14, pady=(0, 5))
+        self.ai_core_resume_button.pack_forget()
         self.ai_core_cancel_button = ttk.Button(
             inspector,
             text="Jarayonni bekor qilish",
             command=self.cancel_ai_core_montage,
             state="disabled",
         )
-        self.ai_core_cancel_button.pack(fill="x", padx=14, pady=(0, 5))
+        self.ai_core_cancel_button.pack_forget()
         self.render_job_button = ttk.Button(
             inspector,
             text="Yakuniy videoni render qilish",
@@ -982,6 +982,9 @@ class WeddingEditorWindow:
         self.auto_running = True
         self.auto_button.configure(state="disabled")
         self.ai_core_cancel_button.configure(state="normal")
+        self.ai_core_cancel_button.pack(
+            fill="x", padx=14, pady=(0, 5), before=self.render_job_button
+        )
         self.preview_status.configure(
             text=(
                 f"AI Core tahlili boshlandi: {video_count} ta video. "
@@ -1037,7 +1040,11 @@ class WeddingEditorWindow:
         self.auto_running = True
         self.auto_button.configure(state="disabled")
         self.ai_core_resume_button.configure(state="disabled")
+        self.ai_core_resume_button.pack_forget()
         self.ai_core_cancel_button.configure(state="normal")
+        self.ai_core_cancel_button.pack(
+            fill="x", padx=14, pady=(0, 5), before=self.render_job_button
+        )
         self.preview_status.configure(text="AI Core tekshirilgan checkpoint'dan davom etmoqda...")
         self.auto_thread = threading.Thread(
             target=self._ai_core_resume_worker,
@@ -1125,6 +1132,7 @@ class WeddingEditorWindow:
         self.auto_thread = None
         self.auto_button.configure(state="normal")
         self.ai_core_cancel_button.configure(state="disabled")
+        self.ai_core_cancel_button.pack_forget()
         if not succeeded:
             self.preview_status.configure(text=f"AI Core bajarilmadi: {result}")
             return
@@ -1144,6 +1152,9 @@ class WeddingEditorWindow:
             self.ai_core_resume_checkpoint = checkpoint
             self.auto_button.configure(state="disabled")
             self.ai_core_resume_button.configure(state="normal")
+            self.ai_core_resume_button.pack(
+                fill="x", padx=14, pady=(0, 5), before=self.render_job_button
+            )
             workspace = result.get("_ai_core_workspace", "")
             self.preview_status.configure(
                 text=(
@@ -1157,11 +1168,13 @@ class WeddingEditorWindow:
             self.ai_core_resume_plan = None
             self.ai_core_resume_checkpoint = None
             self.ai_core_resume_button.configure(state="disabled")
+            self.ai_core_resume_button.pack_forget()
             self.preview_status.configure(
                 text="AI Core xavfsiz bosqich chegarasida bekor qilindi. Asl media o'zgartirilmadi."
             )
             return
         if state != JobState.COMPLETED.value:
+            self.ai_core_resume_button.pack_forget()
             self.preview_status.configure(
                 text=f"AI Core kutilmagan yakuniy holat qaytardi: {state}"
             )
@@ -1169,6 +1182,7 @@ class WeddingEditorWindow:
         self.ai_core_resume_plan = None
         self.ai_core_resume_checkpoint = None
         self.ai_core_resume_button.configure(state="disabled")
+        self.ai_core_resume_button.pack_forget()
         clean_result = {
             key: value for key, value in result.items() if not key.startswith("_ai_core_")
         }
