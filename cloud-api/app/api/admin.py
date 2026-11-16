@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.api.auth import SESSION_COOKIE, _current_session
 from app.core.database import get_db
-from app.models import AdminAuditEvent, CloudTask, Device, Subscription, User
+from app.models import AdminAuditEvent, CloudTask, Device, Subscription, User, ErrorReport
 
 router = APIRouter(prefix="/admin", tags=["staff administration"])
 
@@ -259,3 +259,24 @@ def list_audit_events(
             for item in events
         ],
     }
+
+
+@router.get("/errors")
+def list_error_reports(
+    limit: int = Query(default=50, ge=1, le=100),
+    offset: int = Query(default=0, ge=0, le=10000),
+    actor: User = Depends(require_staff),
+    db: Session = Depends(get_db),
+):
+    total = _count(db, ErrorReport)
+    items = db.scalars(
+        select(ErrorReport).order_by(ErrorReport.created_at.desc()).offset(offset).limit(limit)
+    ).all()
+    _record_access(db, actor, "admin.errors.list", target_type="error_report",
+                   details={"limit": limit, "offset": offset})
+    return {"total": total, "reports": [{
+        "id": item.id, "user_id": item.user_id, "app_version": item.app_version,
+        "platform": item.platform, "error_code": item.error_code,
+        "safe_message": item.safe_message, "action": item.action,
+        "fingerprint": item.fingerprint, "created_at": item.created_at,
+    } for item in items]}
