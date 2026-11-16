@@ -33,15 +33,17 @@ Provisional engineering-readiness score: **58/100**. This is a structured estima
 
 ## Latest verified CI evidence
 
-Latest full-system workflow run on PR #13 head `314f537`:
+Latest full-system workflow run on PR #13 head `230f2c9` (2026-11-16):
 
-- Desktop Python synthetic suite: **1,018 passed, 8 skipped, 3 subtests passed**.
+- Desktop Python synthetic suite: **1,023 passed, 8 skipped, 3 subtests passed** (run `43813654633`, job `133120677405`).
 - Ruff lint: PASS.
 - Strict Mypy for licensing/updater: PASS.
 - Strict Mypy for AI Core orchestration: PASS.
 - Cloud API safety tests: PASS.
 - Web quality checks: PASS.
 - Windows pinned-tool tests: PASS on `windows-latest`, including exclusive executable-handle behavior.
+
+Web quality run `43813654591` also passed TypeScript, ESLint and production build. Cloud API tests passed in run `43813654633`; Windows pinned-tool tests passed in job `133120677303`.
 
 The 8 Linux skips are platform-specific Windows tests. The Windows workflow separately executes the four critical pinned-tool tests on a Windows runner. This is not a substitute for testing Premiere Pro and Media Encoder on the user's own workstation.
 
