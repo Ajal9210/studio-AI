@@ -74,6 +74,31 @@ class AuthApiTests(unittest.TestCase):
         self.assertEqual(self.register().status_code, 201)
         self.assertEqual(self.register().status_code, 409)
 
+    def test_production_registration_requires_correct_beta_invite_code(self):
+        from app.core.config import Settings
+        from app.api import auth
+
+        production_settings = Settings(
+            environment="production",
+            beta_invite_code="a-long-private-beta-invite-code-2026",
+        )
+        original = auth.get_settings
+        auth.get_settings = lambda: production_settings
+        try:
+            denied = self.client.post("/api/v1/auth/register", json={
+                "email": "blocked@example.com",
+                "password": "Long-unique-password-2026!",
+            })
+            self.assertEqual(denied.status_code, 403)
+            accepted = self.client.post("/api/v1/auth/register", json={
+                "email": "invited@example.com",
+                "password": "Long-unique-password-2026!",
+                "invite_code": "a-long-private-beta-invite-code-2026",
+            })
+            self.assertEqual(accepted.status_code, 201, accepted.text)
+        finally:
+            auth.get_settings = original
+
     def test_wrong_password_rejected(self):
         self.register()
         result = self.client.post("/api/v1/auth/login", json={
