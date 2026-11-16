@@ -1,0 +1,68 @@
+name: Windows desktop beta package
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - beta/windows-desktop-distribution
+    paths:
+      - "src/**"
+      - "configs/**"
+      - "tools/ffmpeg/VERSION.lock"
+      - "distribution/**"
+      - "pyproject.toml"
+      - ".github/workflows/windows-desktop-beta.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install application and build tools
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e . pytest pyinstaller
+      - name: Run automated tests
+        run: python -m pytest -q
+      - name: Download and verify pinned FFmpeg
+        shell: pwsh
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP "ffmpeg.zip"
+          Invoke-WebRequest -Uri "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip" -OutFile $archive
+          $extract = Join-Path $env:RUNNER_TEMP "ffmpeg"
+          Expand-Archive -Path $archive -DestinationPath $extract -Force
+          $bin = Get-ChildItem -Path $extract -Directory -Recurse | Where-Object { (Test-Path (Join-Path $_.FullName "ffmpeg.exe")) -and (Test-Path (Join-Path $_.FullName "ffprobe.exe")) } | Select-Object -First 1
+          if (-not $bin) { throw "FFmpeg/FFprobe binarlari arxivdan topilmadi." }
+          New-Item -ItemType Directory -Force -Path "tools/ffmpeg/bin" | Out-Null
+          Copy-Item (Join-Path $bin.FullName "ffmpeg.exe") "tools/ffmpeg/bin/ffmpeg.exe"
+          Copy-Item (Join-Path $bin.FullName "ffprobe.exe") "tools/ffmpeg/bin/ffprobe.exe"
+          $expected = @{
+            "ffmpeg.exe" = @{ size = 105423872; sha256 = "3256173f3f8bffd7df12227c68adf68025edb1832273a9530688a7bb1ed8edec" }
+            "ffprobe.exe" = @{ size = 105221120; sha256 = "f0d36ecbbdd3bcfac3efa078c96c7271c2e68b3810595552ac3b7f17e9a65c52" }
+          }
+          foreach ($name in $expected.Keys) {
+            $file = Get-Item (Join-Path "tools/ffmpeg/bin" $name)
+            $hash = (Get-FileHash $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($file.Length -ne $expected[$name].size -or $hash -ne $expected[$name].sha256) {
+              throw "$name pinned hajm yoki SHA-256 tekshiruvidan o'tmadi."
+            }
+          }
+      - name: Build portable desktop application
+        run: pyinstaller --noconfirm --clean distribution/StudioAI.spec
+      - name: Create portable ZIP
+        shell: pwsh
+        run: Compress-Archive -Path "dist/StudioAI/*" -DestinationPath "dist/StudioAI-Windows-x64-beta.zip" -CompressionLevel Optimal
+      - uses: actions/upload-artifact@v4
+        with:
+          name: StudioAI-Windows-x64-beta
+          path: dist/StudioAI-Windows-x64-beta.zip
+          if-no-files-found: error
+          retention-days: 14
