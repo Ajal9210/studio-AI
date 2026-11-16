@@ -182,6 +182,16 @@ def test_malformed_claimed_task_is_failed_without_handler_dispatch():
     ]
 
 
+def test_unhashable_task_type_is_rejected_without_dispatch():
+    connector = FakeConnector(task(task_type=["script"]))
+    result = worker(connector).run_once()
+    assert result.status == "rejected"
+    assert connector.completed == []
+    assert connector.failed == [
+        ("task_123", "desktop-worker-0001", "Cloud task metadata is invalid.")
+    ]
+
+
 def test_offline_claim_requests_retry_without_claiming_or_failing_a_task():
     connector = FakeConnector(task())
     connector.claim_error = True
