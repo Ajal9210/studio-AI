@@ -33,17 +33,17 @@ Provisional engineering-readiness score: **58/100**. This is a structured estima
 
 ## Latest verified CI evidence
 
-Latest verified push CI on integrated PR #15 head `029dc13` (2026-11-16):
+Latest verified CI on integrated PR #15 head `65f6d59` (2026-11-16):
 
-- Desktop Python synthetic suite: **1,027 passed, 8 skipped, 3 subtests passed** (run `43817683175`, job `133133423860`).
+- Desktop Python synthetic suite: **1,027 passed, 8 skipped, 3 subtests passed** (PR run `43817958429`, job `133134218670`).
 - Ruff lint: PASS.
 - Strict Mypy for licensing/updater: PASS (16 source files).
 - Strict Mypy for AI Core orchestration: PASS (6 source files).
-- Cloud API: **68 passed** (run `43817683192`, job `133133423909`).
-- Web TypeScript, ESLint and production build: PASS (run `43817683178`, job `133133364432`).
-- Windows pinned-tool tests: PASS on `windows-latest`, including exclusive executable-handle behavior (job `133133423496`).
+- Cloud API: **68 passed** (PR run `43817958523`, job `133134218455`).
+- Web TypeScript, ESLint and production build: PASS (PR run `43817958435`, job `133134218535`).
+- Windows pinned-tool tests: PASS on `windows-latest`, including exclusive executable-handle behavior (job `133134218795`).
 
-These are successful push checks on the exact integrated head. Pull-request Cloud API and Web checks also passed; the matching pull-request Desktop job was still completing at the time of this audit refresh. The 8 Linux skips are platform-specific Windows tests. This is not a substitute for testing Premiere Pro and Media Encoder on the user's own workstation.
+All required push and pull-request CI checks passed on this integrated code state. The 8 Linux skips are platform-specific Windows tests. This is not a substitute for testing Premiere Pro and Media Encoder on the user's own workstation.
 
 ## New work in this branch
 
