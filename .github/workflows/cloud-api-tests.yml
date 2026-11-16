@@ -33,7 +33,21 @@ concurrency:
 jobs:
   cloud-api-tests:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: studio_ai_migrations
+          POSTGRES_USER: studio_ai_test
+          POSTGRES_PASSWORD: studio_ai_test_only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U studio_ai_test -d studio_ai_migrations"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     defaults:
       run:
         working-directory: cloud-api
@@ -54,3 +68,7 @@ jobs:
         env:
           ENVIRONMENT: test
         run: pytest -q --disable-warnings --maxfail=1
+      - name: Verify all migrations on PostgreSQL 17
+        env:
+          MIGRATION_TEST_DATABASE_URL: postgresql://studio_ai_test:studio_ai_test_only@localhost:5432/studio_ai_migrations
+        run: python tests/verify_postgres_migrations.py
