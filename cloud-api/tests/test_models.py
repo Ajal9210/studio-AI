@@ -7,7 +7,9 @@ class ModelTests(unittest.TestCase):
     def test_support_conversation_constraint_and_indexes_match_migration(self):
         table = SupportConversation.__table__
         constraints = {constraint.name for constraint in table.constraints}
+        user_constraints = {constraint.name for constraint in User.__table__.constraints}
         indexes = {index.name for index in table.indexes}
+        self.assertIn("ck_users_role", user_constraints)
         self.assertIn("ck_support_conversations_status", constraints)
         self.assertIn("ix_support_conversations_user_id", indexes)
         self.assertIn("ix_support_conversations_status", indexes)
