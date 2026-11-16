@@ -73,11 +73,16 @@ export default function AccountPage() {
     event.preventDefault(); setBusy(true); setError(""); setMessage("");
     try {
       if (mode === "register") {
-        const result = await api<{email_verification:{message:string};development_verification_token?:string}>("/auth/register", {
+        const result = await api<{email_verification:{required:boolean;message:string};development_verification_token?:string}>("/auth/register", {
           method:"POST", body:JSON.stringify({email,password,display_name:displayName,invite_code:inviteCode})
         });
-        setVerificationToken(result.development_verification_token || "");
-        setPendingVerification(true); setMessage(result.email_verification.message);
+        if (result.email_verification.required) {
+          setVerificationToken(result.development_verification_token || "");
+          setPendingVerification(true); setMessage(result.email_verification.message);
+        } else {
+          await api("/auth/login",{method:"POST",body:JSON.stringify({email,password})});
+          await loadAccount(); setPassword(""); setMessage(result.email_verification.message);
+        }
       } else {
         await api("/auth/login",{method:"POST",body:JSON.stringify({email,password})});
         await loadAccount(); setPassword(""); setMessage("Hisobingizga muvaffaqiyatli kirdingiz.");
