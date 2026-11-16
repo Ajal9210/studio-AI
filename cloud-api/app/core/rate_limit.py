@@ -1,14 +1,14 @@
 """Database-backed, multi-instance rate limiting for authentication endpoints.
 
-Only request.client.host is used for the network bucket. Forwarded headers are
-intentionally ignored until a trusted-proxy boundary is explicitly configured.
+Client IP headers are deliberately not used: the deployment proxy chain must be
+explicitly trusted before forwarded addresses can safely key security controls.
 """
 from datetime import datetime, timedelta, timezone
 import hashlib
 import hmac
 
 from fastapi import HTTPException, Request
-from sqlalchemy import case, select
+from sqlalchemy import case
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
@@ -29,15 +29,16 @@ def enforce_auth_rate_limit(
     subject: str | None = None,
     *,
     limit: int = 10,
+    global_limit: int = 1000,
     window_seconds: int = 900,
 ) -> None:
-    """Consume IP and optional account buckets atomically; reject over-limit calls."""
+    """Consume a global safety bucket and, when supplied, a subject bucket."""
+    del request  # Forwarded client IPs are not trusted in this deployment.
     now = datetime.now(timezone.utc)
     cutoff = now - timedelta(seconds=window_seconds)
-    client_host = request.client.host if request.client else "unknown"
-    raw_keys = [f"{action}:ip:{client_host}"]
+    buckets = [(f"{action}:global", global_limit)]
     if subject:
-        raw_keys.append(f"{action}:subject:{subject.strip().lower()}")
+        buckets.append((f"{action}:subject:{subject.strip().lower()}", limit))
 
     table = AuthRateLimit.__table__
     dialect = db.get_bind().dialect.name
@@ -45,14 +46,12 @@ def enforce_auth_rate_limit(
     if insert is None:
         raise HTTPException(status_code=503, detail="Autentifikatsiya himoyasi vaqtincha ishlamayapti.")
 
-    for raw_key in raw_keys:
-        key_hash = _digest(raw_key)
+    for raw_key, bucket_limit in buckets:
         statement = insert(table).values(
-            key_hash=key_hash,
+            key_hash=_digest(raw_key),
             window_started_at=now,
             request_count=1,
         )
-        excluded = statement.excluded
         statement = statement.on_conflict_do_update(
             index_elements=[table.c.key_hash],
             set_={
@@ -75,10 +74,9 @@ def enforce_auth_rate_limit(
                 status_code=503,
                 detail="Autentifikatsiya himoyasi vaqtincha ishlamayapti.",
             )
-        if count > limit:
-            retry_after = max(1, window_seconds)
+        if count > bucket_limit:
             raise HTTPException(
                 status_code=429,
                 detail="Juda ko‘p urinish. Biroz kutib qayta urinib ko‘ring.",
-                headers={"Retry-After": str(retry_after)},
+                headers={"Retry-After": str(window_seconds)},
             )
