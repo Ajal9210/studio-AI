@@ -1,7 +1,7 @@
 from datetime import datetime, timedelta, timezone
 import secrets
 from fastapi import APIRouter, Cookie, Depends, Header, HTTPException, Request, Response, status
-from fastapi.responses import RedirectResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -129,10 +129,14 @@ async def google_login(request: Request):
 @router.post("/google/login")
 async def google_login_with_invite(request: Request, payload: GoogleLoginRequest):
     """Validate a beta invite without putting the secret in a URL or OAuth query."""
-    _require_beta_invite(payload.invite_code)
-    request.session["google_beta_invite_authorized"] = True
+    if payload.invite_code:
+        _require_beta_invite(payload.invite_code)
+        request.session["google_beta_invite_authorized"] = True
+    else:
+        request.session.pop("google_beta_invite_authorized", None)
     client = _google_client()
-    return await client.authorize_redirect(request, get_settings().google_redirect_uri)
+    redirect = await client.authorize_redirect(request, get_settings().google_redirect_uri)
+    return JSONResponse({"authorization_url": redirect.headers["location"]})
 
 @router.get("/google/callback")
 async def google_callback(request: Request, db: Session = Depends(get_db)):
