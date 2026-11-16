@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -183,6 +184,7 @@ print('OUTPUT_ALLOWED')
     assert (output / "safe.txt").read_text() == "allowed"
 
 
+@pytest.mark.skipif(os.name != "nt", reason="Exclusive Win32 file handles require Windows")
 def test_run_tool_with_pinned_holds_verified_handle(pinned_layout, monkeypatch):
     source, output, bin_dir, media = pinned_layout
     policy = build_policy(sources=[source], output_root=output, tools_dir=bin_dir)
