@@ -27,6 +27,7 @@ def test_session_cookie_is_secure_in_production(monkeypatch):
     "overrides",
     [
         {"session_secret_key": "short"},
+        {"beta_invite_code": "too-short"},
         {"frontend_base_url": "http://studio.example.test"},
         {"cors_origins": ["http://studio.example.test"]},
         {"google_client_id": "client-id-only"},
@@ -43,6 +44,7 @@ def test_production_startup_rejects_unsafe_configuration(monkeypatch, overrides)
     values = {
         "environment": "production",
         "session_secret_key": "a" * 48,
+        "beta_invite_code": "b" * 40,
         "frontend_base_url": "https://studio.example.test",
         "cors_origins": ["https://studio.example.test"],
         "google_redirect_uri": "https://api.example.test/api/v1/auth/google/callback",
@@ -63,6 +65,7 @@ def test_production_startup_accepts_secure_configuration(monkeypatch):
         Settings(
             environment="production",
             session_secret_key="s" * 48,
+            beta_invite_code="b" * 40,
             frontend_base_url="https://studio.example.test",
             cors_origins=["https://studio.example.test"],
             google_client_id="client-id",
