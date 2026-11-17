@@ -495,3 +495,19 @@ def _run_independent_receipt_validator(receipt: dict[str, Any], tmp_path: Path, 
         check=False,
     )
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+
+def test_bridge_server_enforces_license_before_import_confirmation(tmp_path: Path) -> None:
+    source, output, manifest = _synthetic_handoff(tmp_path)
+    bridge = PremiereBridge(
+        output,
+        source_root=source,
+        entitlement_check=lambda: False,
+    )
+    receipt = bridge.preflight_package(str(manifest))
+
+    with pytest.raises(PremiereBridgeError, match="Faol litsenziya talab qilinadi"):
+        bridge.confirm_package_import(receipt["receipt_id"], confirmed=True)
+
+    assert bridge._take_next_command() is None
