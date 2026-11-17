@@ -13,7 +13,7 @@ Abdulloh test kompyuterida va keyinchalik foydalanuvchi qurilmalarida Studio AI,
 5. **Cloud Sync (keyingi bosqich)**: faqat aniq opt-in, allowlist metadata va autentifikatsiyalangan aloqa bilan.
 6. **Admin/Personal Account**: kelajakda diagnostika holati, test tarixi va tasdiqlangan xatolarni ko'rsatadi.
 
-## 1-bosqichda mavjud
+## Diagnostika markazi va qaror darvozasi\n\n`studio-ai diagnostics --output <yangi-json-fayl>` buyrug‘i lokal snapshot va qaror hisobotini yaratadi. Hisobot har bir tekshiruvni `PASS`, `WARN`, `FAIL` yoki `NOT_RUN` sifatida belgilaydi. Qaror qoidasi: majburiy lokal shart yetishmasa `BLOCKED`; majburiy integratsiya tekshiruvi bajarilmagan bo‘lsa `HOLD`; barcha majburiy tekshiruvlar dalil bilan o‘tsa `GO`. `NOT_RUN` hech qachon `PASS` hisoblanmaydi. Dastlab Bridge, Desktop Agent pairing, Cloud auth, Premiere panel, synthetic loyiha round-trip va Media Encoder export tekshiruvlari `NOT_RUN` turadi.\n\n## 1-bosqichda mavjud
 
 `wedding_editor.diagnostics.agent` read-only snapshot yaratadi: OS/Python versiyasi, arxitektura, Premiere Pro va Media Encoder o'rnatilgan versiyalari (Windows uninstall registry'dan faqat DisplayName/DisplayVersion), jarayonlarning faqat ishlayapti/ishlamayapti holati, FFmpeg/FFprobe mavjudligi. Hisobotda install path, host/user nomi, jarayon argumentlari, fayl nomlari yoki media kontenti bo'lmaydi. Tarmoq orqali hech narsa yuborilmaydi.
 
@@ -29,7 +29,7 @@ Abdulloh test kompyuterida va keyinchalik foydalanuvchi qurilmalarida Studio AI,
 
 ## Keyingi bosqichlar
 
-1. CLI `diagnostics collect` buyrug'i va JSON schema contract testlari.
+1. Diagnostika markazining qaror hisobotini va `PASS/WARN/FAIL/NOT_RUN` contract testlarini yakunlash.
 2. Abdulloh kompyuterida mahalliy diagnostika va hisobotni tekshirish.
 3. Bridge localhost health check, CEP extension mavjudligi va Desktop Agent holatini secretsiz aniqlash.
 4. Synthetic Premiere project bilan read-only preflight va foydalanuvchi tasdiqli E2E sinovlari.
