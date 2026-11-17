@@ -1570,6 +1570,7 @@ class WeddingEditorWindow:
             job = load_render_job_manifest(self.render_job_manifest_path, self.policy)
         except (OSError, ValueError, PermissionError, FileExistsError, WeddingEditorError) as exc:
             self.render_job_button.configure(state="disabled")
+            self._report_safe_diagnostic("RENDER_PREFLIGHT_FAILED", "render_preflight", exc)
             self.preview_status.configure(text=f"RenderJob tekshiruvi muvaffaqiyatsiz: {exc}")
             return
         duration = job.plan.total_frames * job.plan.sequence_fps_den / job.plan.sequence_fps_num
@@ -1803,6 +1804,7 @@ class WeddingEditorWindow:
         try:
             receipt = self.premiere_bridge.preflight_package(manifest_path)
         except (OSError, ValueError) as exc:
+            self._report_safe_diagnostic("PREMIERE_PREFLIGHT_FAILED", "premiere_preflight", exc)
             self.preview_status.configure(text=f"Handoff preflight rad etildi: {exc}")
             return
 
@@ -1900,6 +1902,8 @@ class WeddingEditorWindow:
         self.open_button.configure(state="normal")
         self.video_combo.configure(state="readonly")
         if not succeeded:
+            if isinstance(result, BaseException):
+                self._report_safe_diagnostic("PREVIEW_RENDER_FAILED", "preview_render", result)
             self.preview_status.configure(text=f"Eksport bajarilmadi: {result}")
             return
         assert isinstance(result, Path)
