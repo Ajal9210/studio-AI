@@ -9,16 +9,16 @@ const API = "/api/v1";
 type User = { id: string; email: string; display_name: string | null; email_verified: boolean };
 type License = { plan_code: string; subscription_status: string; addon_count: number; slot_limit: number; selected_features: string[]; remaining_slots: number };
 const FEATURES = [
-  ["media_analyzer","AI Media Analyzer","Video, foto va audio fayllarni tahlil qiladi."],
-  ["scene_intelligence","AI Scene Intelligence","Sahnalar va muhim kadrlarni aniqlaydi."],
-  ["synchronization","AI Synchronization","Kamera, audio va vaqt chiziqlarini sinxronlaydi."],
-  ["quality_control","AI Quality Control","Texnik xatolar va sifat muammolarini topadi."],
-  ["creative_director","AI Creative Director","Montaj g‘oyasi va vizual yo‘nalishni taklif qiladi."],
-  ["editing_engine","AI Editing Engine","Montaj ketma-ketligini tayyorlashga yordam beradi."],
-  ["motion_engine","AI Motion Engine","Motion design va animatsiya jarayonlarini boshqaradi."],
-  ["audio_engine","AI Audio Engine","Musiqa, ovoz va audio balansni tahlil qiladi."],
-  ["text_engine","AI Text Engine","Subtitr, sarlavha va matnlarni tayyorlaydi."],
-  ["quality_inspector","AI Quality Inspector","Yakuniy eksportdan oldin tekshiruv o‘tkazadi."],
+  ["media_analyzer","AI Media Analyzer","Video, foto va audio fayllarni tahlil qiladi.","working"],
+  ["scene_intelligence","AI Scene Intelligence","Sahnalar va muhim kadrlarni aniqlaydi.","partial"],
+  ["synchronization","AI Synchronization","Kamera, audio va vaqt chiziqlarini sinxronlaydi.","in_progress"],
+  ["quality_control","AI Quality Control","Texnik xatolar va sifat muammolarini topadi.","partial"],
+  ["creative_director","AI Creative Director","Montaj g‘oyasi va vizual yo‘nalishni taklif qiladi.","in_progress"],
+  ["editing_engine","AI Editing Engine","Montaj ketma-ketligini tayyorlashga yordam beradi.","partial"],
+  ["motion_engine","AI Motion Engine","Motion design va animatsiya jarayonlarini boshqaradi.","in_progress"],
+  ["audio_engine","AI Audio Engine","Musiqa, ovoz va audio balansni tahlil qiladi.","partial"],
+  ["text_engine","AI Text Engine","Subtitr, sarlavha va matnlarni tayyorlaydi.","in_progress"],
+  ["quality_inspector","AI Quality Inspector","Yakuniy eksportdan oldin tekshiruv o‘tkazadi.","partial"],
 ] as const;
 
 async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -190,8 +190,9 @@ export default function AccountPage() {
           <div className="slot-track"><span style={{width:Math.min(100,(selected.length/(license?.slot_limit??3))*100)+"%"}}/></div>
           <div className="feature-picker">{FEATURES.map((feature,index)=>{
             const checked=selected.includes(feature[0]); const locked=!checked&&selected.length>=(license?.slot_limit??3);
+            const stateLabel=feature[3]==="working"?tr("Ishlaydi","Работает","Working"):feature[3]==="partial"?tr("Qisman ishlaydi","Частично работает","Partially working"):tr("Jarayonda","В разработке","In development");
             return <button type="button" key={feature[0]} className={"feature-option "+(checked?"chosen ":"")+(locked?"locked":"")} onClick={()=>toggleFeature(feature[0])} disabled={locked||busy}>
-              <span className="feature-index">{String(index+1).padStart(2,"0")}</span><span className="feature-option-copy"><b>{feature[1]}</b><small>{feature[2]}</small></span><span className="feature-check">{checked?"✓":"+"}</span>
+              <span className="feature-index">{String(index+1).padStart(2,"0")}</span><span className="feature-option-copy"><b>{feature[1]}</b><small>{feature[2]}</small><span className={"feature-state "+feature[3]}>{stateLabel}</span></span><span className="feature-check">{checked?"✓":"+"}</span>
             </button>;
           })}</div>
           <div className="license-bottom"><p>{Math.max(0,(license?.slot_limit??3)-selected.length)} ta bo‘sh modul joyi qoldi. Har bir qo‘shimcha litsenziya +3 joy ochadi.</p><button className="account-primary" onClick={saveFeatures} disabled={busy}>{busy?"Saqlanmoqda...":"Tanlovni saqlash"} <span>↗</span></button></div>
