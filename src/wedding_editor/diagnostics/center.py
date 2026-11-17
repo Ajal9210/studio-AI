@@ -33,9 +33,15 @@ def build_diagnostic_center_report() -> dict[str, Any]:
         present = bool(installed.get(app))
         checks.append({
             "id": f"{app}_installed",
-            "name": "Premiere Pro installed" if app == "premiere_pro" else "Media Encoder installed",
+            "name": (
+                "Premiere Pro installed" if app == "premiere_pro" else "Media Encoder installed"
+            ),
             "status": "PASS" if present else "FAIL",
-            "evidence": ", ".join(installed.get(app, [])) if present else "Installed application version not detected",
+            "evidence": (
+                ", ".join(installed.get(app, []))
+                if present
+                else "Installed application version not detected"
+            ),
             "required_for_next_stage": "true",
         })
 
@@ -43,7 +49,11 @@ def build_diagnostic_center_report() -> dict[str, Any]:
         "id": "ffmpeg_available",
         "name": "FFmpeg available",
         "status": "PASS" if environment["tools"]["ffmpeg_available"] else "WARN",
-        "evidence": "Executable detected" if environment["tools"]["ffmpeg_available"] else "Not found on PATH; optional for initial Adobe connection checks",
+        "evidence": (
+            "Executable detected"
+            if environment["tools"]["ffmpeg_available"]
+            else "Not found on PATH; optional for initial Adobe connection checks"
+        ),
         "required_for_next_stage": "false",
     })
 
@@ -52,7 +62,9 @@ def build_diagnostic_center_report() -> dict[str, Any]:
             "id": check_id,
             "name": name,
             "status": "NOT_RUN",
-            "evidence": "Requires a separate, authorized integration test on the target Windows workstation",
+            "evidence": (
+                "Requires a separate, authorized integration test on the target Windows workstation"
+            ),
             "required_for_next_stage": "true",
         })
 
