@@ -59,6 +59,14 @@ from .gui_project import (
 )
 from .gui_render import load_render_job_manifest
 from .gui_workers import RenderJobEvent, run_auto_worker, run_render_job_worker, run_render_worker
+from .localization import (
+    available_languages,
+    language_code_for_label,
+    language_label,
+    load_language,
+    save_language,
+    translate,
+)
 from .orchestration import (
     DesktopPipelinePlan,
     JobCheckpoint,
@@ -391,14 +399,14 @@ class WeddingEditorWindow:
         )
         tk.Label(
             brand,
-            text="Professional editing workspace",
+            text=translate("brand_title", self.language),
             bg=bg,
             fg=text,
             font=("Segoe UI", 22, "bold"),
         ).pack(anchor="w", pady=(3, 0))
         tk.Label(
             brand,
-            text="Loyihalaringiz, media va eksport bir joyda.",
+            text=translate("brand_subtitle", self.language),
             bg=bg,
             fg=muted,
             font=("Segoe UI", 9),
@@ -407,7 +415,7 @@ class WeddingEditorWindow:
         status.pack(side="right", anchor="center", padx=(12, 0), pady=8)
         tk.Label(
             status,
-            text="●  LOCAL-FIRST",
+            text=translate("header_status", self.language),
             bg="#12352f",
             fg=good,
             font=("Segoe UI", 9, "bold"),
@@ -425,13 +433,13 @@ class WeddingEditorWindow:
         sidebar = tk.Frame(content, bg=surface, highlightthickness=1, highlightbackground=border)
         sidebar.grid(row=0, column=0, sticky="nsew", padx=(0, 10))
         tk.Label(
-            sidebar, text="ISH MAYDONI", bg=surface, fg=muted, font=("Segoe UI", 8, "bold")
+            sidebar, text=translate("work_area", self.language), bg=surface, fg=muted, font=("Segoe UI", 8, "bold")
         ).pack(anchor="w", padx=16, pady=(18, 10))
         for label, active in (
-            ("⌂   Loyihalar", True),
-            ("▤   Media kutubxonasi", False),
-            ("✦   AI montaj", False),
-            ("⇧   Eksportlar", False),
+            (f"⌂   {translate('projects', self.language)}", True),
+            (f"▤   {translate('media_library', self.language)}", False),
+            (f"✦   {translate('ai_montage', self.language)}", False),
+            (f"⇧   {translate('exports', self.language)}", False),
         ):
             row_bg = "#26385b" if active else surface
             tk.Label(
@@ -446,11 +454,11 @@ class WeddingEditorWindow:
             ).pack(fill="x", padx=9, pady=2)
         tk.Frame(sidebar, bg=border, height=1).pack(fill="x", padx=14, pady=14)
         tk.Label(
-            sidebar, text="XAVFSIZLIK", bg=surface, fg=muted, font=("Segoe UI", 8, "bold")
+            sidebar, text=translate("security", self.language), bg=surface, fg=muted, font=("Segoe UI", 8, "bold")
         ).pack(anchor="w", padx=16, pady=(0, 8))
         tk.Label(
             sidebar,
-            text="Asl media faqat o‘qiladi | Cloud’ga media yuborilmaydi",
+            text=translate("security_note", self.language),
             bg=surface,
             fg=good,
             justify="left",
@@ -463,7 +471,7 @@ class WeddingEditorWindow:
         tk.Frame(sidebar, bg=surface).pack(fill="both", expand=True)
         tk.Label(
             sidebar,
-            text="STUDIO AI  |  LOCAL EDITION",
+            text=translate("local_edition", self.language),
             bg=surface,
             fg="#657692",
             font=("Segoe UI", 8, "bold"),
@@ -475,17 +483,17 @@ class WeddingEditorWindow:
         workspace.grid_columnconfigure(0, weight=1)
         top = tk.Frame(workspace, bg=surface)
         top.grid(row=0, column=0, sticky="ew", padx=18, pady=(17, 8))
-        tk.Label(top, text="Loyihalar", bg=surface, fg=text, font=("Segoe UI", 15, "bold")).pack(
+        tk.Label(top, text=translate("workspace_title", self.language), bg=surface, fg=text, font=("Segoe UI", 15, "bold")).pack(
             side="left"
         )
-        ttk.Button(top, text="Birinchi qadamlar", command=self.show_guide).pack(side="right", padx=(0, 8))
-        ttk.Button(top, text="↻ Yangilash", command=self.refresh_projects).pack(side="right")
-        ttk.Button(top, text="Studio AI Cloud", command=self.open_cloud_dialog).pack(
+        ttk.Button(top, text=translate("first_steps", self.language), command=self.show_guide).pack(side="right", padx=(0, 8))
+        ttk.Button(top, text=translate("refresh", self.language), command=self.refresh_projects).pack(side="right")
+        ttk.Button(top, text=translate("cloud", self.language), command=self.open_cloud_dialog).pack(
             side="right", padx=(0, 8)
         )
         tk.Label(
             workspace,
-            text="Har bir ijodiy ish uchun alohida, tartibli loyiha.",
+            text=translate("workspace_subtitle", self.language),
             bg=surface,
             fg=muted,
             font=("Segoe UI", 9),
@@ -497,9 +505,9 @@ class WeddingEditorWindow:
         self.tree = ttk.Treeview(
             table_wrap, columns=("created", "status"), show="tree headings", selectmode="browse"
         )
-        self.tree.heading("#0", text="LOYIHA")
-        self.tree.heading("created", text="YARATILGAN")
-        self.tree.heading("status", text="HOLAT")
+        self.tree.heading("#0", text=translate("project", self.language))
+        self.tree.heading("created", text=translate("created", self.language))
+        self.tree.heading("status", text=translate("status", self.language))
         self.tree.column("#0", width=220, minwidth=140)
         self.tree.column("created", width=118, minwidth=95)
         self.tree.column("status", width=76, minwidth=65)
@@ -507,9 +515,9 @@ class WeddingEditorWindow:
         buttons = tk.Frame(workspace, bg=surface)
         buttons.grid(row=3, column=0, sticky="ew", padx=18, pady=16)
         ttk.Button(
-            buttons, text="+  Yangi loyiha", style="Accent.TButton", command=self.create_dialog
+            buttons, text=translate("new_project", self.language), style="Accent.TButton", command=self.create_dialog
         ).pack(side="left")
-        ttk.Button(buttons, text="Loyihani ochish", command=self.open_project).pack(
+        ttk.Button(buttons, text=translate("open_project", self.language), command=self.open_project).pack(
             side="left", padx=(8, 0)
         )
 
@@ -517,14 +525,14 @@ class WeddingEditorWindow:
         inspector.grid(row=0, column=2, sticky="nsew", padx=(10, 0))
         inspector.pack_propagate(False)
         tk.Label(
-            inspector, text="ISH JARAYONI", bg=surface, fg=muted, font=("Segoe UI", 8, "bold")
+            inspector, text=translate("process", self.language), bg=surface, fg=muted, font=("Segoe UI", 8, "bold")
         ).pack(anchor="w", padx=16, pady=(17, 5))
         tk.Label(
-            inspector, text="Media va preview", bg=surface, fg=text, font=("Segoe UI", 13, "bold")
+            inspector, text=translate("media_preview", self.language), bg=surface, fg=text, font=("Segoe UI", 13, "bold")
         ).pack(anchor="w", padx=16)
         self.active = tk.Label(
             inspector,
-            text="Faol loyiha: hali tanlanmagan",
+            text=translate("active_project_none", self.language),
             bg=surface_2,
             fg="#c4d2e8",
             font=("Segoe UI", 9),
@@ -535,12 +543,12 @@ class WeddingEditorWindow:
             pady=11,
         )
         self.active.pack(fill="x", padx=14, pady=(13, 12))
-        ttk.Button(inspector, text="Media papkasini tanlash", command=self.select_media_index).pack(
+        ttk.Button(inspector, text=translate("select_media_folder", self.language), command=self.select_media_index).pack(
             fill="x", padx=14, pady=(0, 8)
         )
         self.media_status = tk.Label(
             inspector,
-            text="Original media papkasini tanlang. Fayllar o‘zgartirilmaydi.",
+            text=translate("media_folder_hint", self.language),
             bg=surface,
             fg=muted,
             font=("Segoe UI", 8),
@@ -550,40 +558,40 @@ class WeddingEditorWindow:
         self.media_status.pack(anchor="w", padx=16, pady=(0, 10))
         self.video_combo = ttk.Combobox(inspector, state="readonly")
         self.video_combo.pack(fill="x", padx=14, pady=(0, 10))
-        self.video_combo.set("Avval media papkasini tanlang")
+        self.video_combo.set(translate("select_media_folder_first", self.language))
         self.render_button = ttk.Button(
             inspector,
-            text="▶  Sinov videosini yaratish",
+            text=translate("create_preview", self.language),
             style="Accent.TButton",
             command=self.render_preview,
         )
         self.render_button.pack(fill="x", padx=14, pady=(2, 7))
-        self.open_button = ttk.Button(inspector, text="▶  Videoni ko‘rish", command=self.open_preview)
+        self.open_button = ttk.Button(inspector, text=translate("watch_video", self.language), command=self.open_preview)
         self.open_button.pack(fill="x", padx=14)
         self.auto_button = ttk.Button(
             inspector,
-            text="AI Core montajini yaratish",
+            text=translate("auto_montage", self.language),
             style="Accent.TButton",
             command=self.start_ai_core_montage,
         )
         self.auto_button.pack(fill="x", padx=14, pady=(12, 5))
         self.ai_core_resume_button = ttk.Button(
             inspector,
-            text="Reviewni tasdiqlash",
+            text=translate("review_approve", self.language),
             command=self.resume_ai_core_montage,
             state="disabled",
         )
         self.ai_core_resume_button.pack_forget()
         self.ai_core_cancel_button = ttk.Button(
             inspector,
-            text="Jarayonni bekor qilish",
+            text=translate("cancel_process", self.language),
             command=self.cancel_ai_core_montage,
             state="disabled",
         )
         self.ai_core_cancel_button.pack_forget()
         self.render_job_button = ttk.Button(
             inspector,
-            text="Yakuniy videoni render qilish",
+            text=translate("render_final", self.language),
             command=self.start_render_job,
             state="disabled",
         )
@@ -596,12 +604,12 @@ class WeddingEditorWindow:
         )
         self.render_progress.pack(fill="x", padx=14, pady=(0, 8))
         self.bridge_button = ttk.Button(
-            inspector, text="Premiere Bridge'ni yoqish", command=self.start_premiere_bridge
+            inspector, text=translate("bridge_start", self.language), command=self.start_premiere_bridge
         )
         self.bridge_button.pack(fill="x", padx=14, pady=(0, 5))
         self.send_premiere_button = ttk.Button(
             inspector,
-            text="XML'ni Premiere'ga uzatish",
+            text=translate("bridge_send", self.language),
             command=self.send_to_premiere,
             state="disabled",
         )
