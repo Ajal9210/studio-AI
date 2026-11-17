@@ -227,7 +227,7 @@ class WeddingEditorWindow:
         messagebox.showerror(
             "Studio AI xatoligi",
             "Bu amalni bajarishda xatolik yuz berdi. Ma’lumotlaringiz o‘zgartirilmadi. "
-            "Cloud hisobiga ulangan bo‘lsangiz, xavfsiz diagnostika yuboriladi.",
+            "Cloud API ishlayotgan va hisobingiz ulangan bo‘lsa, xavfsiz diagnostika yuboriladi.",
             parent=self.root,
         )
 
