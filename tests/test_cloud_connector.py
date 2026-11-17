@@ -9,6 +9,7 @@ from wedding_editor.cloud.connector import (
     CloudConfig,
     CloudConnector,
     CloudConnectorError,
+    DEFAULT_CLOUD_API_URL,
     desktop_capabilities,
 )
 
@@ -228,3 +229,16 @@ def test_report_error_rejects_unfiltered_fingerprint():
             action="project_create",
             fingerprint="C:\\Users\\private",
         )
+
+
+
+def test_cloud_api_endpoint_is_discovered_without_user_input(monkeypatch):
+    monkeypatch.delenv("STUDIO_AI_CLOUD_URL", raising=False)
+    config = CloudConfig.from_environment()
+    assert config.base_url == DEFAULT_CLOUD_API_URL
+
+
+def test_cloud_api_endpoint_can_be_overridden_by_release_configuration(monkeypatch):
+    monkeypatch.setenv("STUDIO_AI_CLOUD_URL", "https://cloud.example")
+    config = CloudConfig.from_environment()
+    assert config.base_url == "https://cloud.example"
