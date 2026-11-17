@@ -27,7 +27,7 @@ def build_diagnostic_center_report() -> dict[str, Any]:
     """Build a decision report without running destructive or interactive tests."""
     environment = collect_diagnostic_report()
     installed = environment["adobe"]["installed_versions"]
-    checks: list[dict[str, str]] = []
+    checks: list[dict[str, Any]] = []
 
     for app in _REQUIRED_LOCAL:
         present = bool(installed.get(app))
