@@ -927,8 +927,6 @@ class WeddingEditorWindow:
             threading.Thread(target=worker, name="studio-cloud-login", daemon=True).start()
 
         def disconnect() -> None:
-            saved_url = base_url_var.get().strip()
-
             def worker() -> None:
                 try:
                     access_token = self.cloud_session_store.load_token()
