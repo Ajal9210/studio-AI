@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import queue
+import re
 import secrets
 import threading
 import uuid
@@ -111,7 +112,7 @@ class PremiereBridge:
                 body = (
                     b""
                     if status == 204
-                    else json.dumps(payload, ensure_ascii=False).encode("utf-8")
+                    else json.dumps(payload, ensure_ascii=False, allow_nan=False).encode("utf-8")
                 )
                 self.send_response(status)
                 if status != 204:
@@ -212,11 +213,21 @@ class PremiereBridge:
                     return
                 route = urlparse(self.path).path
                 try:
-                    raw_length = self.headers.get("Content-Length", "0")
+                    raw_length = self.headers.get("Content-Length", "")
+                    if not re.fullmatch(r"[0-9]{1,6}", raw_length):
+                        raise PremiereBridgeError("Invalid Content-Length.")
                     length = int(raw_length)
                     if length < 1 or length > bridge.MAX_REQUEST_BYTES:
                         raise PremiereBridgeError("Invalid request size.")
-                    payload = json.loads(self.rfile.read(length).decode("utf-8"))
+                    raw_body = self.rfile.read(length)
+                    if len(raw_body) != length:
+                        raise PremiereBridgeError("Incomplete request body.")
+                    payload = json.loads(
+                        raw_body.decode("utf-8"),
+                        parse_constant=lambda value: (_ for _ in ()).throw(
+                            ValueError(f"Invalid JSON number: {value}")
+                        ),
+                    )
                     if not isinstance(payload, dict):
                         raise PremiereBridgeError("JSON object required.")
                     if route == "/preflight":
@@ -295,7 +306,17 @@ class PremiereBridge:
             self._preflight_receipts[receipt_id] = receipt
             self._receipts_by_manifest[manifest_digest] = receipt_id
             while len(self._preflight_receipts) > self.MAX_STORED_RECEIPTS:
-                oldest_id = next(iter(self._preflight_receipts))
+                oldest_id = next(
+                    (
+                        candidate_id
+                        for candidate_id in self._preflight_receipts
+                        if candidate_id not in self._confirming_receipts
+                    ),
+                    None,
+                )
+                # Keep in-flight receipts until command and receipt state commit together.
+                if oldest_id is None:
+                    break
                 oldest = self._preflight_receipts.pop(oldest_id)
                 self._receipts_by_manifest.pop(str(oldest["manifest_sha256"]), None)
             return dict(receipt)
