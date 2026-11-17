@@ -188,3 +188,40 @@ No production deploy, branch merge, database migration, RLS policy change, secre
 ### Current decision
 
 `HOLD`. The repair branch contains source-level fixes and regression coverage, but tests, Windows packaging, Adobe round-trip, Cloud worker execution, and Wedding AI end-to-end flow remain unverified or unimplemented.
+
+
+## 2026-11-17: beta distribution cancelled; real validation is now the only track
+
+Per user direction, beta distribution is paused in favor of real end-to-end testing.
+
+### Distribution actions
+
+- PR #22 (beta fixes and validation) closed without merge. Its code remains preserved in `beta/fix-and-test`.
+- PR #23 (beta package version 0.0.1.1) closed without merge.
+- PR #16 (closed-beta invite gate) closed without merge; no invite-only beta rollout is authorized.
+- Created `work/real-workstation-validation` from the preserved repair branch.
+- Windows package workflow was changed on the real-validation branch to manual-only (`workflow_dispatch`). Push and pull-request triggers were removed, so beta branches no longer auto-build installers.
+- The manual package workflow is named "Windows desktop real-test candidate build"; artifact names no longer say Beta.
+- No branch was deleted, no tag/release was deleted, and no production or existing installed version was changed. Source history remains recoverable.
+
+### Real testing is now the release gate
+
+Do not create, publish, or distribute any installer until the real workstation acceptance matrix is completed. Required test areas include:
+1. Windows environment, FFmpeg/FFprobe integrity and SOURCE/OUTPUT isolation.
+2. Desktop startup, diagnostics, GUI AI Core review checkpoint and cancellation.
+3. Premiere Pro 23.6 CEP pairing, Bridge health, XML import and timeline parity in a disposable project.
+4. Media Encoder 23.6 synthetic export and output QC.
+5. Cloud authentication, device pairing, task lease/heartbeat, worker handlers, completion/failure, cancellation and privacy boundaries.
+6. Wedding AI Desktop workflow and semantic scene-classification evidence.
+7. Signed updater verification, interrupted update recovery and rollback.
+8. Full regression suite and a signed/hash-verified Windows installer.
+
+Each test must record exact app/build commit, environment, steps, expected result, actual result, logs/evidence, and PASS/FAIL/BLOCKED. Real media remains opt-in; start with generated/synthetic media. Original media is read-only and must never be uploaded.
+
+### Current real-test blocker
+
+Desktop Commander reports all registered devices offline (last seen several hours ago). Therefore the user's Windows workstation cannot currently be controlled or inspected remotely. No Windows test, Premiere launch, Media Encoder export, installer build, or real E2E acceptance is claimed. Bring the intended workstation online before executing the real test plan.
+
+### Current release decision
+
+`HOLD`. Beta distribution is cancelled. Production release is not authorized. Continue only on `work/real-workstation-validation` with real-test evidence as the acceptance criterion.
