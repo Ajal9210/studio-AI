@@ -220,8 +220,26 @@ Each test must record exact app/build commit, environment, steps, expected resul
 
 ### Current real-test blocker
 
-Desktop Commander reports all registered devices offline (last seen several hours ago). Therefore the user's Windows workstation cannot currently be controlled or inspected remotely. No Windows test, Premiere launch, Media Encoder export, installer build, or real E2E acceptance is claimed. Bring the intended workstation online before executing the real test plan.
+Desktop Commander reports all registered devices offline, so remote inspection is unavailable. Remote access is not a release prerequisite: the user will run the delivered installer locally and report observed results. No Windows test, Premiere launch, Media Encoder export, installer build, or real E2E acceptance is claimed until corresponding evidence exists.
 
 ### Current release decision
 
 `HOLD`. Beta distribution is cancelled. Production release is not authorized. Continue only on `work/real-workstation-validation` with real-test evidence as the acceptance criterion.
+
+
+## Follow-up source audit: 2026-11-17
+
+Additional source-level findings and repairs on `work/real-workstation-validation`:
+
+- Admin inventory requests now ignore stale responses after filter/page changes, preventing older network responses from overwriting newer table data.
+- Admin inventory tables now show loading/error states instead of silently retaining stale rows, and empty/error rows use the correct table column span.
+- Inno Setup now stores the language actually selected in its language dialog. Previously the installer always wrote Uzbek, even if English or Russian had been selected.
+- Two desktop-diagnostics API tests in `cloud-api/tests/test_support_api.py` were located below the `unittest.main()` guard and were therefore not discovered during normal test imports. The guard was moved to the end of the file so those tests are discoverable.
+
+## Remaining build and verification blockers
+
+- The Windows package workflow is intentionally manual-only. No workflow run or downloadable artifact is currently available for the latest validation commit.
+- The connected GitHub actions interface does not expose a workflow-dispatch operation. The latest workflow-run lookup for the packaging commit returned no PR-triggered runs; this does not prove a build.
+- Source changes above are committed, but TypeScript/ESLint/Next production build, Python regression suite, Inno Setup compilation, PyInstaller packaging, installer launch, Premiere Pro/Media Encoder E2E and cloud production health checks remain unexecuted.
+- Website AI tools, AI cost ledger/provider configuration and several system-health signals remain explicitly unconnected or informational. Do not label them production-ready.
+- Keep release decision at `HOLD` until the build artifact is produced and verified, automated checks pass, and user-led Windows acceptance evidence is recorded.
