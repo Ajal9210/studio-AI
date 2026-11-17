@@ -1,8 +1,9 @@
 # Studio AI real workstation test plan
 
 Planned start: 2026-11-17
-Target: the user's Windows workstation with the supported Premiere Pro and Media Encoder installation.
-Purpose: validate real media, Windows paths, GUI, Premiere handoff and local render behavior after synthetic CI passed.
+Target: the user's Windows workstation with supported Premiere Pro and Media Encoder installation.
+Execution model: user-operated local testing. No remote desktop connection, remote control, or device-online prerequisite is required.
+Purpose: provide a repeatable local acceptance procedure for real media, Windows paths, GUI, Premiere handoff and local render behavior. Synthetic/CI checks must be reported separately and must not be assumed to have passed.
 
 ## Safety rules
 
@@ -21,7 +22,7 @@ Purpose: validate real media, Windows paths, GUI, Premiere handoff and local ren
 3. Run the desktop diagnostic and protection-policy status commands.
 4. Confirm the selected SOURCE and OUTPUT roots do not overlap.
 5. Record SHA-256 hashes for the sample source files before testing.
-6. Confirm the Staff Admin branch and full-system branch are still Draft and not deployed.
+6. Record the exact Studio AI build/commit being tested. Do not assume any branch is installed or deployed.
 
 Acceptance:
 - Diagnostics complete without missing required tools.
@@ -158,3 +159,32 @@ Record:
 - Screenshots/logs for every failed or ambiguous step.
 
 Do not mark Phase 1 complete until every required acceptance item is either PASS or explicitly recorded as a known limitation with an owner and follow-up action.
+
+
+## 10. Local test handoff and reporting
+
+This plan is designed for the user to execute locally. Remote Desktop Commander is optional and is not a prerequisite.
+
+1. Install only a package explicitly supplied for this test round. If no verified installer artifact has been supplied, stop and report "package not provided"; do not install an older build and call it current.
+2. Open Studio AI normally. Do not run as Administrator unless a specific test requires it.
+3. Run the built-in Diagnostics first and export the JSON report to a fresh folder outside SOURCE.
+4. Run the synthetic test sequence before selecting any personal media. Use a newly created disposable SOURCE and OUTPUT pair.
+5. For each failed step, capture the exact error text and the exported diagnostic/log files. Redact tokens, passwords, connection strings and personal media paths before sharing.
+6. Send the diagnostic JSON and relevant logs back for analysis. Do not send API keys, license secrets, database URLs or original footage.
+7. The development team will map each report to a defect, make a source fix, run the available local/CI checks, and issue a new candidate only when a reproducible package can be produced.
+8. The user then repeats only the affected acceptance steps plus the required regression checks.
+
+### User report format
+
+- Studio AI version/build:
+- Windows version:
+- Test ID (for example RT-03):
+- Result: PASS / FAIL / BLOCKED
+- Exact steps performed:
+- Expected result:
+- Actual result:
+- Error text:
+- Diagnostic/log file names:
+- Did any original SOURCE file change? YES / NO
+
+Never include credentials or secrets in the report. A screenshot is optional; text and diagnostic files are preferred.
