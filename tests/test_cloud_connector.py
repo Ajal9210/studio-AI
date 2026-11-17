@@ -184,10 +184,10 @@ def test_desktop_capabilities_only_advertise_active_premiere_bridge():
     inactive = desktop_capabilities(premiere_bridge_active=False)
     active = desktop_capabilities(premiere_bridge_active=True)
 
-    assert "premiere-bridge" not in inactive
-    assert "premiere-bridge" in active
-    assert set(inactive) <= set(active)
-    assert len(active) == len(set(active))
+    assert inactive == []
+    assert active == ["premiere-bridge"]
+    # The GUI has no active Cloud task worker, so it must not advertise
+    # local-only media/render features as Cloud-executable capabilities.
 
 
 def test_report_error_sends_only_privacy_filtered_fields():
