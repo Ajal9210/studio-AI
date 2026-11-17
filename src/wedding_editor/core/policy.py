@@ -63,6 +63,19 @@ class ProtectionPolicy:
 
         _validate_layout(output, sources, tools)
 
+    def with_source_root(self, source_root: Path | str) -> ProtectionPolicy:
+        """Return a policy that also protects one explicitly selected source folder.
+
+        This lets first-run users choose their media folder without editing YAML.
+        The normal layout validation still rejects output/source overlap.
+        """
+        selected = normalize_path(source_root)
+        return ProtectionPolicy(
+            sources=(*self.sources, selected),
+            output_root=self.output_root,
+            tools_dir=self.tools_dir,
+        )
+
     @property
     def policy_id(self) -> str:
         """Siyosatning qisqa, barqaror identifikatori (audit log uchun)."""
