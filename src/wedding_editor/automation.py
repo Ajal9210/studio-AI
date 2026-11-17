@@ -36,6 +36,10 @@ from wedding_editor.core.timeline_models import TimelineProject
 from wedding_editor.render.edl_adapter import build_render_job_from_edl
 from wedding_editor.render.plan import ResolvedAudioAsset, ResolvedAudioStream, ResolvedMediaAsset
 from wedding_editor.render.presets import get_render_preset
+from wedding_editor.wedding_scenario import (
+    build_wedding_scene_review_plan,
+    load_wedding_scenario,
+)
 
 
 def _claim_output(policy: ProtectionPolicy) -> SafeWriter:
@@ -239,6 +243,18 @@ def run_auto_pipeline(
         raise MediaError(
             "Tahlil natijasidagi shots.json validatsiyadan o'tmadi.", hint=str(exc)
         ) from exc
+
+    wedding_review_path: str | None = None
+    if profile is not None and profile.project_type == "wedding":
+        wedding_scenario = load_wedding_scenario()
+        detected_shot_ids = [
+            shot.id for document in documents for shot in document.shots
+        ]
+        wedding_review_plan = build_wedding_scene_review_plan(
+            wedding_scenario, detected_shot_ids
+        )
+        writer.write_json("wedding_scene_review.json", wedding_review_plan)
+        wedding_review_path = str(writer.root / "wedding_scene_review.json")
 
     sequence = EDLSchema(
         sequence_fps_num=profile.fps_num if profile else config.export.sequence_fps_num,
@@ -573,6 +589,12 @@ def run_auto_pipeline(
         in {"mixed_original_audio_and_music", "music_only"},
         "edl_json": str(writer.root / "edl.json"),
         "sync_report": str(writer.root / "sync_report.json"),
+        "wedding_scene_review": wedding_review_path,
+        "wedding_scene_classification_status": (
+            "pending_semantic_scene_classifier"
+            if wedding_review_path is not None
+            else "not_applicable"
+        ),
         "sync_status": sync_report["status"],
         "automatic_timeline_alignment": False,
         "source_policy": "read_only",
