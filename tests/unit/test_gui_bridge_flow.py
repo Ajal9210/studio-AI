@@ -81,9 +81,13 @@ def test_gui_bridge_starts_with_the_single_configured_source(monkeypatch, tmp_pa
     monkeypatch.setattr(gui, "BridgeCredentialStore", FakeStore)
     monkeypatch.setattr(gui, "PremiereBridge", FakeBridge)
     window = _window(SimpleNamespace(sources=(source,), output_root=output))
+    window.root = SimpleNamespace(
+        clipboard_clear=lambda: None,
+        clipboard_append=lambda _token: None,
+    )
     window.start_premiere_bridge()
     assert created == {"output": output, "source": source, "token": "test-token"}
-    assert "test-token" in window.preview_status.text
+    assert "clipboard" in window.preview_status.text.lower()
     assert window.bridge_button.state == "disabled"
 
 
