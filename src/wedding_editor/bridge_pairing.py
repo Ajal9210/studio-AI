@@ -8,6 +8,7 @@ from __future__ import annotations
 import ctypes
 import json
 import os
+import re
 import secrets
 import tempfile
 from collections.abc import Callable
@@ -17,6 +18,9 @@ from pathlib import Path
 from typing import Protocol
 
 _SCHEMA = "studio-ai-bridge-credential/1"
+_TOKEN_PATTERN = re.compile(r"^[A-Za-z0-9_-]{32,128}$")
+_LICENSE_ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
+_PERIOD_PATTERN = re.compile(r"^[1-9][0-9]*:[1-9][0-9]*$")
 
 
 class BridgeCredentialError(RuntimeError):
@@ -116,14 +120,32 @@ class BridgeCredentialStore:
         license_id = payload.get("license_id")
         period_id = payload.get("billing_period_id")
         expires_at = payload.get("license_expires_at")
-        if not isinstance(token, str) or len(token) < 32:
+        if not isinstance(token, str) or not _TOKEN_PATTERN.fullmatch(token):
             raise BridgeCredentialError("Saved Bridge credential is invalid.")
-        if license_id is not None and not isinstance(license_id, str):
+        if license_id is not None and (
+            not isinstance(license_id, str)
+            or not _LICENSE_ID_PATTERN.fullmatch(license_id)
+        ):
             raise BridgeCredentialError("Saved license identity is invalid.")
-        if period_id is not None and not isinstance(period_id, str):
+        if period_id is not None and (
+            not isinstance(period_id, str) or not _PERIOD_PATTERN.fullmatch(period_id)
+        ):
             raise BridgeCredentialError("Saved billing period identity is invalid.")
-        if expires_at is not None and (not isinstance(expires_at, int) or expires_at <= 0):
+        if expires_at is not None and (
+            isinstance(expires_at, bool)
+            or not isinstance(expires_at, int)
+            or expires_at <= 0
+        ):
             raise BridgeCredentialError("Saved license expiry is invalid.")
+        license_fields = (license_id, period_id, expires_at)
+        if any(value is None for value in license_fields) and not all(
+            value is None for value in license_fields
+        ):
+            raise BridgeCredentialError("Saved license state is incomplete.")
+        if period_id is not None:
+            issued_at, period_expiry = (int(value) for value in period_id.split(":"))
+            if period_expiry != expires_at or issued_at >= period_expiry:
+                raise BridgeCredentialError("Saved billing period does not match license expiry.")
         return BridgeCredential(token, license_id, period_id, expires_at)
 
     def _write(self, credential: BridgeCredential) -> None:
@@ -165,26 +187,32 @@ class BridgeCredentialStore:
         The caller must obtain claims from LicenseVerifier.verify/evaluate first.
         Never pass unverified JSON or user-entered license identifiers here.
         """
+        license_id = getattr(claims, "license_id", None)
+        issued_at = getattr(claims, "issued_at", None)
+        expires_at = getattr(claims, "expires_at", None)
         if (
-            not isinstance(getattr(claims, "license_id", None), str)
-            or not isinstance(getattr(claims, "issued_at", None), int)
-            or not isinstance(getattr(claims, "expires_at", None), int)
-            or claims.issued_at <= 0
-            or claims.expires_at <= claims.issued_at
+            not isinstance(license_id, str)
+            or not _LICENSE_ID_PATTERN.fullmatch(license_id)
+            or isinstance(issued_at, bool)
+            or not isinstance(issued_at, int)
+            or isinstance(expires_at, bool)
+            or not isinstance(expires_at, int)
+            or issued_at <= 0
+            or expires_at <= issued_at
         ):
             raise BridgeCredentialError("A valid verified license claims object is required.")
-        period_id = f"{claims.issued_at}:{claims.expires_at}"
+        period_id = f"{issued_at}:{expires_at}"
         if self.path.exists():
             current = self._read()
             if (current.license_id, current.billing_period_id) == (
-                claims.license_id, period_id
+                license_id, period_id
             ):
                 return current
         credential = BridgeCredential(
             secrets.token_urlsafe(32),
-            claims.license_id,
+            license_id,
             period_id,
-            claims.expires_at,
+            expires_at,
         )
         self._write(credential)
         return credential
