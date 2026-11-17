@@ -8,6 +8,7 @@ continues to be processed by the local desktop application.
 from __future__ import annotations
 
 import json
+import math
 import os
 import platform
 import re
@@ -60,16 +61,23 @@ class CloudConfig:
     def validated_base_url(self) -> str:
         if not self.base_url:
             raise CloudConnectorError("Studio AI Cloud manzili sozlanmagan.")
-        parsed = urllib.parse.urlsplit(self.base_url)
-        local_http = parsed.scheme == "http" and parsed.hostname in {
-            "127.0.0.1",
-            "localhost",
-            "::1",
+        if not isinstance(self.base_url, str):
+            raise CloudConnectorError("Studio AI Cloud manzili noto'g'ri.")
+        try:
+            parsed = urllib.parse.urlsplit(self.base_url)
+            hostname = parsed.hostname
+            port = parsed.port
+        except ValueError as exc:
+            raise CloudConnectorError("Studio AI Cloud manzili noto'g'ri.") from exc
+        local_http = parsed.scheme == "http" and hostname in {
+            "127.0.0.1", "localhost", "::1",
         }
         if parsed.scheme != "https" and not local_http:
             raise CloudConnectorError("Cloud ulanishi HTTPS orqali bo'''lishi kerak.")
         if (
             not parsed.netloc
+            or not hostname
+            or (port is not None and not 1 <= port <= 65535)
             or parsed.path not in {"", "/"}
             or parsed.username
             or parsed.password
@@ -77,9 +85,17 @@ class CloudConfig:
             or parsed.fragment
         ):
             raise CloudConnectorError("Studio AI Cloud manzili noto'''g'''ri.")
-        if not self.access_token:
-            raise CloudConnectorError("Cloud hisobiga kirish tokeni mavjud emas.")
-        if not 1 <= self.timeout_seconds <= 60:
+        if (
+            not isinstance(self.access_token, str) or not self.access_token
+            or len(self.access_token) > 4096
+            or any(ord(char) < 33 or ord(char) > 126 for char in self.access_token)
+        ):
+            raise CloudConnectorError("Cloud hisobiga kirish tokeni yaroqsiz.")
+        if not isinstance(self.app_version, str) or not re.fullmatch(
+            r"[A-Za-z0-9][A-Za-z0-9.+_-]{0,63}", self.app_version
+        ):
+            raise CloudConnectorError("Studio AI versiya belgisi yaroqsiz.")
+        if not math.isfinite(self.timeout_seconds) or not 1 <= self.timeout_seconds <= 60:
             raise CloudConnectorError("Cloud timeout 1 va 60 soniya oralig'''ida bo'''lishi kerak.")
         return self.base_url.rstrip("/")
 
@@ -245,7 +261,7 @@ class CloudConnector:
         self._validate_task_id(task_id)
         self._validate_device_id(device_id)
         safe_result = self._metadata_only(result)
-        encoded = json.dumps(safe_result, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        encoded = json.dumps(safe_result, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode("utf-8")
         if len(encoded) > 64 * 1024:
             raise CloudConnectorError("Vazifa natijasi 64 KB metama'lumot chegarasidan oshdi.")
         return self._request(
@@ -260,6 +276,8 @@ class CloudConnector:
         safe_error = str(error).strip()[:1000]
         if not safe_error:
             raise CloudConnectorError("Vazifa xatosi bo'sh bo'lishi mumkin emas.")
+        if self._contains_local_path(safe_error):
+            raise CloudConnectorError("Cloud vazifa xabariga lokal fayl yo'li yuborilmaydi.")
         return self._request(
             "POST",
             f"/tasks/{task_id}/fail",
@@ -283,6 +301,10 @@ class CloudConnector:
     def _validate_task_id(task_id: str) -> None:
         if not CloudConnector._SAFE_TASK_ID.fullmatch(task_id):
             raise CloudConnectorError("Vazifa identifikatori noto'''g'''ri.")
+
+    @staticmethod
+    def _contains_local_path(value: str) -> bool:
+        return bool(re.search(r"(?:[A-Za-z]:[\\/]|\\\\|file://|/(?:Users|home|mnt|Volumes)/)", value, re.I))
 
     @staticmethod
     def _safe_label(value: str) -> str:
@@ -324,18 +346,18 @@ class CloudConnector:
                     raise CloudConnectorError("Cloud natijasidagi ro'yxat juda katta.")
                 return [validate(child, depth + 1) for child in item]
             if isinstance(item, str):
-                if re.match(
-                    r"^(?:[A-Za-z]:[\\\\/]|\\\\\\\\|/(?:Users|home|mnt|Volumes)/)",
-                    item.strip(),
-                    re.I,
-                ):
+                if CloudConnector._contains_local_path(item):
                     raise CloudConnectorError(
                         "Cloud natijasida lokal fayl yo'li bo'lishi mumkin emas."
                     )
                 if len(item) > 16_384:
                     raise CloudConnectorError("Cloud natijasidagi matn juda uzun.")
                 return item
-            if item is None or isinstance(item, (bool, int, float)):
+            if item is None or isinstance(item, (bool, int)):
+                return item
+            if isinstance(item, float):
+                if not math.isfinite(item):
+                    raise CloudConnectorError("Cloud natijasida NaN yoki cheksiz son bo'lishi mumkin emas.")
                 return item
             raise CloudConnectorError("Cloud natijasida faqat JSON metama'lumot bo'lishi mumkin.")
 
