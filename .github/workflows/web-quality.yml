@@ -10,6 +10,7 @@ on:
       - feature/closed-beta-invite-gate
       - fix/closed-beta-deployment-readiness
       - beta/windows-desktop-distribution
+      - work/real-workstation-validation
   pull_request:
     branches:
       - main
