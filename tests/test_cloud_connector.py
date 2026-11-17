@@ -187,3 +187,44 @@ def test_desktop_capabilities_only_advertise_active_premiere_bridge():
     assert "premiere-bridge" in active
     assert set(inactive) <= set(active)
     assert len(active) == len(set(active))
+
+
+def test_report_error_sends_only_privacy_filtered_fields():
+    connector = CloudConnector(
+        CloudConfig("https://cloud.example", "test-token", app_version="0.0.2")
+    )
+    captured = {}
+
+    def fake_request(method, path, payload=None):
+        captured["method"] = method
+        captured["path"] = path
+        captured["payload"] = payload
+        return {"accepted": True}
+
+    connector._request = fake_request
+    fingerprint = "a" * 64
+    result = connector.report_error(
+        error_code="PROJECT_CREATE_FAILED",
+        safe_message="Loyiha yaratish jarayonida xatolik yuz berdi.",
+        action="project_create",
+        fingerprint=fingerprint,
+    )
+
+    assert result == {"accepted": True}
+    assert captured["method"] == "POST"
+    assert captured["path"] == "/diagnostics/report"
+    assert captured["payload"]["app_version"] == "0.0.2"
+    assert captured["payload"]["error_code"] == "PROJECT_CREATE_FAILED"
+    assert captured["payload"]["fingerprint"] == fingerprint
+    assert not {"path", "traceback", "media", "project_name", "exception"} & set(captured["payload"])
+
+
+def test_report_error_rejects_unfiltered_fingerprint():
+    connector = CloudConnector(CloudConfig("https://cloud.example", "test-token"))
+    with pytest.raises(CloudConnectorError):
+        connector.report_error(
+            error_code="PROJECT_CREATE_FAILED",
+            safe_message="Safe",
+            action="project_create",
+            fingerprint="C:\\Users\\private",
+        )
