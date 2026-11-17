@@ -68,5 +68,47 @@ class BridgeCredentialStoreTests(unittest.TestCase):
             self.assertEqual(path.read_bytes(), b"corrupt")
 
 
+
+    def test_rejects_pairing_tokens_with_whitespace_or_invalid_characters(self):
+        import json
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "credential.bin"
+            payload = {"schema": "studio-ai-bridge-credential/1", "token": "x" * 31 + " ",
+                       "license_id": None, "billing_period_id": None,
+                       "license_expires_at": None}
+            path.write_bytes(protect(json.dumps(payload).encode("utf-8")))
+            with self.assertRaises(BridgeCredentialError):
+                BridgeCredentialStore(path, protect=protect, unprotect=unprotect).load_or_create()
+            self.assertTrue(path.exists())
+
+    def test_rejects_inconsistent_license_expiry(self):
+        import json
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "credential.bin"
+            payload = {"schema": "studio-ai-bridge-credential/1", "token": "x" * 43,
+                       "license_id": "license-0001",
+                       "billing_period_id": "1800000000:1802678400",
+                       "license_expires_at": 1802678401}
+            path.write_bytes(protect(json.dumps(payload).encode("utf-8")))
+            with self.assertRaises(BridgeCredentialError):
+                BridgeCredentialStore(path, protect=protect, unprotect=unprotect).load_or_create()
+
+    def test_rejects_boolean_license_timestamps(self):
+        with tempfile.TemporaryDirectory() as folder:
+            store = BridgeCredentialStore(Path(folder) / "credential.bin",
+                                          protect=protect, unprotect=unprotect)
+            with self.assertRaises(BridgeCredentialError):
+                store.activate_verified_license(claims(True, 1_802_678_400))
+
+    def test_rejects_empty_license_identity(self):
+        with tempfile.TemporaryDirectory() as folder:
+            store = BridgeCredentialStore(Path(folder) / "credential.bin",
+                                          protect=protect, unprotect=unprotect)
+            with self.assertRaises(BridgeCredentialError):
+                store.activate_verified_license(
+                    SimpleNamespace(license_id="", issued_at=1_800_000_000,
+                                    expires_at=1_802_678_400)
+                )
+
 if __name__ == "__main__":
     unittest.main()
