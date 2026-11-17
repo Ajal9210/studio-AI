@@ -839,8 +839,6 @@ class WeddingEditorWindow:
             initial_error = str(exc)
         else:
             initial_error = ""
-        # API origin is discovered from the Studio AI website, never entered by users.
-        base_url_var = tk.StringVar(master=dialog, value="")
         email_var = tk.StringVar(master=dialog)
         password_var = tk.StringVar(master=dialog)
         status_var = tk.StringVar(
