@@ -21,14 +21,6 @@ const FEATURES = [
   ["quality_inspector","AI Quality Inspector","Yakuniy eksportdan oldin tekshiruv o‘tkazadi.","partial"],
 ] as const;
 
-function getRequestedPlanFromUrl(): keyof typeof LICENSE_TIERS | null {
-  if (typeof window === "undefined") return null;
-  const planParam = new URLSearchParams(window.location.search).get("plan");
-  return planParam && Object.prototype.hasOwnProperty.call(LICENSE_TIERS, planParam)
-    ? planParam as keyof typeof LICENSE_TIERS
-    : null;
-}
-
 const LICENSE_TIERS = {
   "automatic-montage": {
     name: ["Avtomatik montaj", "Автоматический монтаж", "Automatic montage"],
@@ -47,6 +39,14 @@ const LICENSE_TIERS = {
     description: ["Kerakli modullarni tanlang. Narx tanlov asosida alohida hisoblanadi.", "Выберите нужные модули. Стоимость рассчитывается индивидуально.", "Choose the modules you need. Pricing is calculated from your selection."],
   },
 } as const;
+
+function getRequestedPlanFromUrl(): keyof typeof LICENSE_TIERS | null {
+  if (typeof window === "undefined") return null;
+  const planParam = new URLSearchParams(window.location.search).get("plan");
+  return planParam && Object.prototype.hasOwnProperty.call(LICENSE_TIERS, planParam)
+    ? planParam as keyof typeof LICENSE_TIERS
+    : null;
+}
 
 async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   const response = await fetch(API + path, { ...init, credentials: "include", headers: { "Content-Type": "application/json", ...init.headers } });
