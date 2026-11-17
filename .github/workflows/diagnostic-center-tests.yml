@@ -3,7 +3,6 @@ name: Studio AI diagnostic center tests
 on:
   push:
     branches:
-      - work/real-workstation-validation
       - beta/fix-and-test
       - beta/windows-desktop-distribution
   pull_request:
