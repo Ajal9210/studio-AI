@@ -1056,4 +1056,4 @@ def test_license_feature_status_distinguishes_selected_and_unselected_modules(
     assert "✓ Ishlaydi" in messages["message"]
     assert "◐ Qisman ishlaydi" in messages["message"]
     assert "◷ Jarayonda" in messages["message"]
-    assert "✕ Ishlamaydi: litsenziyada tanlanmagan" in messages["message"]
+    assert "✕ Tanlanmagan: litsenziyada yo‘q" in messages["message"]
