@@ -62,9 +62,9 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Inno Setup compilation failed." }
       - uses: actions/upload-artifact@v4
         with:
-          name: StudioAI-Beta-v0.0.1-Windows-x64
+          name: StudioAI-RealTestCandidate-Windows-x64
           path: |
-            dist/StudioAI-Beta-v0.0.1-Windows-x64.zip
+            dist/StudioAI-RealTestCandidate-Windows-x64.zip
             dist/StudioAI-RealTestCandidate-Windows-x64-Setup.exe
           if-no-files-found: error
           retention-days: 14
