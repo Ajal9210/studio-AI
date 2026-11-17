@@ -707,7 +707,7 @@ def test_start_premiere_bridge_success(
     assert str(window.bridge_button.cget("state")) == "disabled"
     status = str(window.preview_status.cget("text"))
     assert "127.0.0.1:8123" in status
-    assert "test-token" in status
+    assert "clipboard" in status.lower()
 
 
 def test_start_premiere_bridge_is_idempotent(window: WeddingEditorWindow) -> None:
@@ -740,7 +740,10 @@ def test_send_to_premiere_requires_bridge(window: WeddingEditorWindow) -> None:
     assert "Avval Premiere Bridge'ni yoqing" in str(window.preview_status.cget("text"))
 
 
-def test_send_to_premiere_requires_xml(window: WeddingEditorWindow) -> None:
+def test_send_to_premiere_requires_xml(
+    window: WeddingEditorWindow, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _allow_test_license(monkeypatch)
     window.premiere_bridge = FakeBridge()  # type: ignore[assignment]
 
     window.send_to_premiere()
@@ -749,8 +752,9 @@ def test_send_to_premiere_requires_xml(window: WeddingEditorWindow) -> None:
 
 
 def test_send_to_premiere_reports_enqueue_error(
-    window: WeddingEditorWindow, config: AppConfig
+    window: WeddingEditorWindow, config: AppConfig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    _allow_test_license(monkeypatch)
     assert config.output_root is not None
     manifest = config.output_root / "handoff.json"
     manifest.write_text("{}", encoding="utf-8")
@@ -768,7 +772,10 @@ def test_send_to_premiere_reports_enqueue_error(
     assert "Import navbatga qo'shilmadi: navbat to'la" in str(window.preview_status.cget("text"))
 
 
-def test_send_to_premiere_queues_command(window: WeddingEditorWindow, config: AppConfig) -> None:
+def test_send_to_premiere_queues_command(
+    window: WeddingEditorWindow, config: AppConfig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _allow_test_license(monkeypatch)
     assert config.output_root is not None
     manifest = config.output_root / "handoff.json"
     manifest.write_text("{}", encoding="utf-8")
