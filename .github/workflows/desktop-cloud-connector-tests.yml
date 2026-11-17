@@ -3,6 +3,7 @@ name: Desktop Cloud Connector tests
 on:
   push:
     branches:
+      - beta/windows-desktop-distribution
       - feature/device-worker-lease-recovery
       - work/phase-1-integration-candidate
       - work/phase-2-staff-security
@@ -10,6 +11,7 @@ on:
 
   pull_request:
     branches:
+      - beta/windows-desktop-distribution
       - feature/site-workspace-entry-flow
       - work/phase-2-staff-security
       - main
@@ -25,10 +27,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - name: Install test runner
