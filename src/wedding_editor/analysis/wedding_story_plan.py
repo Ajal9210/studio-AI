@@ -29,11 +29,6 @@ SCENE_BY_LABEL: dict[WeddingEventLabel, str] = {
     WeddingEventLabel.COUPLE_PORTRAITS: "couple_portraits",
     WeddingEventLabel.COUPLE_MOMENT: "couple_portraits",
     WeddingEventLabel.WEDDING_VENUE: "venue_exterior",
-    WeddingEventLabel.CEREMONY: "bride_departure",
-    WeddingEventLabel.VOWS: "bride_departure",
-    WeddingEventLabel.RINGS: "bride_departure",
-    WeddingEventLabel.BLESSING: "brides_family",
-    WeddingEventLabel.REACTION: "guests_at_tables",
     WeddingEventLabel.ENTRANCE: "couple_entrance",
     WeddingEventLabel.FIRST_DANCE: "games_and_dancing",
     WeddingEventLabel.GUEST_ARRIVAL: "guest_arrivals",
@@ -45,11 +40,9 @@ SCENE_BY_LABEL: dict[WeddingEventLabel, str] = {
     WeddingEventLabel.GAMES_AND_DANCING: "games_and_dancing",
     WeddingEventLabel.RECEPTION: "games_and_dancing",
     WeddingEventLabel.CELEBRATION: "games_and_dancing",
-    WeddingEventLabel.PREPARATION_GROOM: "groomsmen_preparation",
     WeddingEventLabel.WEDDING_ENDING: "wedding_ending",
     WeddingEventLabel.FUNNY_MOMENT: "funny_moments",
     WeddingEventLabel.CLOSING: "wedding_ending",
-    WeddingEventLabel.OTHER: "end_credits",
 }
 
 AUTO_ASSIGN_CONFIDENCE = 0.85
