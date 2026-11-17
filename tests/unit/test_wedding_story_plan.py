@@ -105,3 +105,31 @@ def test_duplicate_event_ids_across_documents_are_rejected() -> None:
         build_wedding_story_plan(
             load_wedding_scenario(), [first, second], known_shot_ids={"shot-1", "shot-2"}
         )
+
+
+
+def test_shot_index_rejects_event_outside_evidence_shot_range() -> None:
+    with pytest.raises(MediaError, match="does not overlap evidence shot"):
+        build_wedding_story_plan(
+            load_wedding_scenario(),
+            [_document()],
+            shot_index={"shot-1": ("media-1", 300, 400)},
+        )
+
+
+def test_shot_index_rejects_evidence_from_another_media_asset() -> None:
+    with pytest.raises(MediaError, match="belongs to another media"):
+        build_wedding_story_plan(
+            load_wedding_scenario(),
+            [_document()],
+            shot_index={"shot-1": ("media-2", 50, 250)},
+        )
+
+
+def test_shot_index_accepts_matching_media_and_overlapping_frame_range() -> None:
+    plan = build_wedding_story_plan(
+        load_wedding_scenario(),
+        [_document()],
+        shot_index={"shot-1": ("media-1", 150, 250)},
+    )
+    assert plan["assignments"][0]["assignment"] == "automatic_candidate"
