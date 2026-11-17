@@ -3,6 +3,7 @@ name: Desktop Python safety tests
 on:
   push:
     branches:
+      - beta/fix-and-test
       - beta/windows-desktop-distribution
       - feature/studio-ai-integrated-release-candidate
       - feature/closed-beta-invite-gate
