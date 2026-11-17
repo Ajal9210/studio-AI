@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import socket
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -205,5 +206,81 @@ def test_bridge_pending_endpoint_requires_bearer_token(tmp_path: Path) -> None:
         with pytest.raises(urllib.error.HTTPError) as denied:
             urllib.request.urlopen(f"http://{host}:{port}/pending", timeout=2)
         assert denied.value.code == 401
+    finally:
+        bridge.stop()
+
+
+
+def test_bridge_http_rejects_non_finite_json_numbers(tmp_path: Path) -> None:
+    bridge = PremiereBridge(tmp_path, token="unit-test-token")
+    host, port = bridge.start(port=0)
+    try:
+        body = b'{"ok":NaN,"message":"bad"}'
+        request = urllib.request.Request(
+            f"http://{host}:{port}/result/{'c' * 32}",
+            data=body,
+            headers={
+                "Authorization": "Bearer unit-test-token",
+                "Content-Type": "application/json",
+            },
+            method="POST",
+        )
+        with pytest.raises(urllib.error.HTTPError) as rejected:
+            urllib.request.urlopen(request, timeout=2)
+        assert rejected.value.code == 400
+        assert json.loads(rejected.value.read().decode("utf-8"))["error"] == (
+            "Invalid JSON number: NaN"
+        )
+    finally:
+        bridge.stop()
+
+
+@pytest.mark.parametrize("content_length", ["+2", " 2", "2x", "9999999"])
+def test_bridge_http_rejects_malformed_content_length(
+    tmp_path: Path, content_length: str
+) -> None:
+    bridge = PremiereBridge(tmp_path, token="unit-test-token")
+    host, port = bridge.start(port=0)
+    try:
+        with socket.create_connection((host, port), timeout=2) as client:
+            request = (
+                "POST /result/" + "d" * 32 + " HTTP/1.1\\r\\n"
+                "Host: localhost\\r\\n"
+                "Authorization: Bearer unit-test-token\\r\\n"
+                "Content-Type: application/json\\r\\n"
+                f"Content-Length: {content_length}\\r\\n"
+                "Connection: close\\r\\n\\r\\n{}"
+            )
+            client.sendall(request.encode("ascii"))
+            response = client.recv(4096)
+        assert b"400" in response.split(b"\\r\\n", 1)[0]
+    finally:
+        bridge.stop()
+
+
+def test_bridge_http_rejects_truncated_request_body(tmp_path: Path) -> None:
+    bridge = PremiereBridge(tmp_path, token="unit-test-token")
+    host, port = bridge.start(port=0)
+    try:
+        with socket.create_connection((host, port), timeout=2) as client:
+            client.sendall(
+                (
+                    "POST /result/" + "e" * 32 + " HTTP/1.1\\r\\n"
+                    "Host: localhost\\r\\n"
+                    "Authorization: Bearer unit-test-token\\r\\n"
+                    "Content-Type: application/json\\r\\n"
+                    "Content-Length: 20\\r\\n"
+                    "Connection: close\\r\\n\\r\\n{}"
+                ).encode("ascii")
+            )
+            client.shutdown(socket.SHUT_WR)
+            response = b""
+            while True:
+                chunk = client.recv(4096)
+                if not chunk:
+                    break
+                response += chunk
+        assert b"400" in response.split(b"\\r\\n", 1)[0]
+        assert b"Incomplete request body." in response
     finally:
         bridge.stop()
