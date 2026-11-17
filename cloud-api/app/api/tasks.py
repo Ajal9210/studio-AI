@@ -121,7 +121,9 @@ class TaskCompleteRequest(BaseModel):
     def validate_result_metadata(cls, value: dict[str, Any]) -> dict[str, Any]:
         _validate_metadata(value)
         try:
-            encoded = json.dumps(value, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode("utf-8")
+            encoded = json.dumps(
+                value, ensure_ascii=False, separators=(",", ":"), allow_nan=False
+            ).encode("utf-8")
         except (TypeError, ValueError) as exc:
             raise ValueError("Result must contain JSON metadata only.") from exc
         if len(encoded) > MAX_RESULT_BYTES:
