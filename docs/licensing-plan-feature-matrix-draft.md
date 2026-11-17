@@ -45,26 +45,47 @@ These are capability dimensions to decide, not a promise that every capability i
 | `storage.cloud` | Store project assets or results in cloud | Not assumed to exist |
 | `support.priority` | Priority support entitlement | Define an actual support process first |
 
-## 4. Plan matrix (all undecided cells require approval)
+## 4. Product-owner-approved four-tier structure
 
-| Capability / policy | Free local | 5-day trial candidate | Monthly | Yearly |
-|---|---|---|---|---|
-| Open existing projects | Preserve | Preserve | Preserve | Preserve |
-| Read-only inspection | Preserve | Preserve | Preserve | Preserve |
-| Start AI jobs | TBD | TBD | TBD | TBD |
-| Eight creative profiles | TBD | TBD | TBD | TBD |
-| Premium hosted models | TBD | TBD | TBD | TBD |
-| Multicam sync | TBD | TBD | TBD | TBD |
-| Local render/export | TBD | TBD | TBD | TBD |
-| Premiere Bridge | TBD | TBD | TBD | TBD |
-| Batch jobs | TBD | TBD | TBD | TBD |
-| Cloud task dispatch | TBD | TBD | TBD | TBD |
-| Cloud storage | TBD | TBD | TBD | TBD |
-| Priority support | TBD | TBD | TBD | TBD |
-| Concurrent devices | TBD | TBD | TBD | TBD |
-| Offline grace | TBD | Current code: 5-day trial has its own expiry; paid grace is currently 3 days | TBD | TBD |
+The product owner has approved the following four customer-facing creative packages. These package choices are separate from billing duration (monthly/yearly) and do not themselves activate a signed entitlement.
 
-No feature should be treated as included or excluded until the TBD cells are approved. In particular, do not infer that yearly must have more features than monthly; a discount, longer term, or different quota is a product decision.
+| Package code | Customer offer | Scope | Product status |
+|---|---|---|---|
+| `automatic_montage` | Automatic Montage | Project setup, original media folder selection, local metadata analysis, automatic montage planning and available timeline preparation | Core workflow partially available; final render/review remains explicit |
+| `advertising_montage` | Advertising Montage | Advertising, product and brand creative direction, commercial edit templates and relevant output workflows | In development; only modules marked available may be advertised as working |
+| `studio_full` | Studio Full | All Studio AI creative modules, once each module is released and verified | Future/full package; must not imply unfinished modules are currently usable |
+| `custom_selection` | Custom Selection | Customer chooses individual modules; Studio AI calculates a custom quote from that selection | Selection UI exists; quote approval and billing activation are not connected |
+
+### Feature availability display
+
+Each feature must expose two independent states:
+
+1. **License selection:** selected or not selected for the account.
+2. **Implementation status:** working, partially working, or in development.
+
+Desktop and website must show both states. A selected feature that is still in development must display **Jarayonda**, not **Ishlaydi**. An unselected feature must display **Litsenziyada tanlanmagan**. Project opening and read-only project inspection remain available independently of paid creative features.
+
+| Feature key | Current implementation assessment | UI status |
+|---|---|---|
+| `media_analyzer` | Automatic media folder indexing and pinned FFprobe metadata collection | Working |
+| `scene_intelligence` | Scene-detection foundation; semantic creative selection is incomplete | Partially working |
+| `synchronization` | Multicam synchronization not yet verified end-to-end | In development |
+| `quality_control` | Technical quality checks exist; full automated creative QC is incomplete | Partially working |
+| `creative_director` | Automated creative direction is not complete | In development |
+| `editing_engine` | Timeline/sequence preparation exists; full automatic finished-video editing is incomplete | Partially working |
+| `motion_engine` | Motion design automation not complete | In development |
+| `audio_engine` | Audio analysis exists; full automated mixing/mastering is incomplete | Partially working |
+| `text_engine` | Automated titles/subtitle generation not complete | In development |
+| `quality_inspector` | Some export/preview checks exist; complete final quality inspection is incomplete | Partially working |
+
+### Commercial and activation rules
+
+- No numeric price has been approved for packages 1–3. Do not invent or publish amounts.
+- Package 4 is quoted from the selected feature set and requires an administrator-approved price.
+- The website may display the four package choices and carry the selected package into account registration, but must label the request as pending until a quote and signed license are issued.
+- Billing duration (trial/monthly/yearly), currency, taxes, quotas and device limits remain separate commercial settings.
+- The desktop may display selected modules from the authenticated Cloud license catalog, but feature enforcement must ultimately use signed, server-issued capability claims. A client-side selection alone is not an entitlement.
+- No payment provider or production signing key is currently connected. Do not treat a saved feature selection as paid activation.
 
 ## 5. Quotas and commercial policy to decide
 
@@ -111,6 +132,8 @@ The server must be authoritative for subscription state and limits. The desktop 
 
 - [ ] Confirm whether a Free local tier exists.
 - [ ] Approve the exact five-day trial policy or change it.
+- [x] Approve the four customer-facing creative package structure: automatic montage, advertising montage, Studio Full, and custom selection.
+- [ ] Set numeric prices for packages 1–3 and define the quote approval process for package 4.
 - [ ] Approve the monthly and yearly capability rows.
 - [ ] Define AI credits, job limits, render limits, and concurrency.
 - [ ] Define concurrent devices and transfer/recovery rules.
