@@ -13,6 +13,7 @@ import os
 import queue
 import threading
 import tkinter as tk
+from datetime import datetime
 from pathlib import Path
 from tkinter import filedialog, messagebox, simpledialog, ttk
 from typing import TYPE_CHECKING
@@ -703,7 +704,7 @@ class WeddingEditorWindow:
             initial_error = ""
         base_url_var = tk.StringVar(
             master=dialog,
-            value=str(saved.get("base_url") or os.environ.get("STUDIO_AI_CLOUD_URL", DEFAULT_CLOUD_API_URL) or DEFAULT_CLOUD_API_URL),
+            value=os.environ.get("STUDIO_AI_CLOUD_URL", DEFAULT_CLOUD_API_URL) or DEFAULT_CLOUD_API_URL,
         )
         email_var = tk.StringVar(master=dialog)
         password_var = tk.StringVar(master=dialog)
@@ -779,7 +780,7 @@ class WeddingEditorWindow:
                     )
                     connector.heartbeat(device_id, "ready")
                     self.cloud_session_store.save_settings(
-                        {"base_url": base_url, "device_id": device_id}
+                        {"base_url": DEFAULT_CLOUD_API_URL, "device_id": device_id}
                     )
                     message = "Ulandi. Qurilma hisobingizga ro'yxatdan o'tdi."
                     success = True
@@ -995,7 +996,6 @@ class WeddingEditorWindow:
             stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
             index_path = index_dir / f"media-index-{stamp}.json"
             counts = create_media_index(source_root, index_path, self.policy)
-            summary = summarize_media_index(index_path, self.policy)
             payload = _read_media_index(index_path, self.policy)
         except (OSError, ValueError, WeddingEditorError) as exc:
             messagebox.showerror("Media papkasi tahlil qilinmadi", str(exc), parent=self.root)
@@ -1018,9 +1018,6 @@ class WeddingEditorWindow:
             self.video_combo.set("Video fayl topilmadi")
         self.preview_path = None
         self.preview_status.configure(text="Eksport hali bajarilmagan.")
-        duration = int(summary["video_duration_seconds"])
-        hours, remainder = divmod(duration, 3600)
-        minutes, seconds = divmod(remainder, 60)
         self.media_status.configure(
             text=(
                 f"Avtomatik indeks tayyor: {counts['total']} fayl | "
