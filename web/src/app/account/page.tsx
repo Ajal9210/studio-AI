@@ -1,5 +1,6 @@
 "use client";
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { FormEvent, Suspense, useCallback, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { useLanguage } from "../language-provider";
 import "./account.css";
@@ -40,9 +41,7 @@ const LICENSE_TIERS = {
   },
 } as const;
 
-function getRequestedPlanFromUrl(): keyof typeof LICENSE_TIERS | null {
-  if (typeof window === "undefined") return null;
-  const planParam = new URLSearchParams(window.location.search).get("plan");
+function getRequestedPlan(planParam: string | null): keyof typeof LICENSE_TIERS | null {
   return planParam && Object.prototype.hasOwnProperty.call(LICENSE_TIERS, planParam)
     ? planParam as keyof typeof LICENSE_TIERS
     : null;
@@ -55,9 +54,11 @@ async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   return data as T;
 }
 
-export default function AccountPage() {
+function AccountPageContent() {
+  const searchParams = useSearchParams();
+  const requestedPlan = getRequestedPlan(searchParams.get("plan"));
   const {language}=useLanguage(); const tr=(uz:string,ru:string,en:string)=>language==="uz"?uz:language==="ru"?ru:en;
-  const [mode,setMode] = useState<"login"|"register">(() => getRequestedPlanFromUrl() ? "register" : "login");
+  const [mode,setMode] = useState<"login"|"register">(requestedPlan ? "register" : "login");
   const [email,setEmail] = useState("");
   const [password,setPassword] = useState("");
   const [displayName,setDisplayName] = useState("");
@@ -71,7 +72,6 @@ export default function AccountPage() {
   const [message,setMessage] = useState("");
   const [error,setError] = useState("");
   const [googleEnabled,setGoogleEnabled] = useState(false);
-  const [requestedPlan] = useState<keyof typeof LICENSE_TIERS|null>(() => getRequestedPlanFromUrl());
 
   const loadAccount = useCallback(async () => {
     const current = await api<User>("/auth/me");
@@ -237,4 +237,13 @@ export default function AccountPage() {
     </section>
     <footer className="account-footer"><span>STUDIO AI CREATIVE INTELLIGENCE</span><span>PRIVATE BY DESIGN · ORIGINAL MEDIA STAYS LOCAL</span></footer>
   </main>;
+}
+
+
+export default function AccountPage() {
+  return (
+    <Suspense fallback={<main className="account-page" aria-busy="true" />}>
+      <AccountPageContent />
+    </Suspense>
+  );
 }
