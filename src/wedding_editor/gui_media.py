@@ -65,9 +65,12 @@ def create_media_index(
     index_path: Path,
     policy: ProtectionPolicy,
     *,
+    config: AppConfig | None = None,
+    runner: ToolRunner | None = None,
+    pinned_loader: PinnedLoader | None = None,
     max_files: int = 100_000,
 ) -> dict[str, int]:
-    """Build a user-readable metadata index without modifying or copying source media."""
+    """Build a metadata-only media index; probe streams with the pinned FFprobe when supplied."""
     source = source_root.resolve(strict=True)
     if not source.is_dir() or policy.role_of(source) is not PathRole.SOURCE:
         raise ValueError("Tanlangan media papkasi ruxsat etilgan SOURCE ichida bo'lishi kerak.")
@@ -75,6 +78,16 @@ def create_media_index(
     policy.assert_writable(target)
     if target.exists():
         raise FileExistsError("Media indeksi mavjud. Asl fayl ustiga yozilmadi.")
+
+    pinned = None
+    tools_dir: Path | None = None
+    if config is not None:
+        if runner is None or pinned_loader is None:
+            raise ValueError("FFprobe metadata indexing requires the pinned tool runner.")
+        tools_dir = config.ffmpeg_dir.resolve(strict=True)
+        if policy.tools_dir != tools_dir:
+            raise ValueError("FFprobe tools papkasi himoya siyosatidagi pinned papkaga mos emas.")
+        pinned = pinned_loader(tools_dir)
 
     records: list[dict[str, object]] = []
     counts = {"videos": 0, "photos": 0, "audio": 0}
@@ -97,15 +110,54 @@ def create_media_index(
                 relative = candidate.relative_to(source).as_posix()
             except OSError:
                 continue
-            identity = hashlib.sha256(
-                f"{relative}\\0{stat.st_size}".encode("utf-8")
-            ).hexdigest()[:24]
+
+            format_data: dict[str, object] = {}
+            streams: list[dict[str, object]] = []
+            if config is not None and runner is not None and tools_dir is not None:
+                probe_args = [
+                    "-v", "error",
+                    "-show_entries",
+                    "format=filename,format_name,duration,size,bit_rate:"
+                    "stream=index,codec_type,codec_name,width,height,pix_fmt,r_frame_rate,"
+                    "avg_frame_rate,sample_rate,channels,channel_layout,duration,duration_ts,"
+                    "time_base,start_time,start_pts",
+                    "-of", "json",
+                    str(candidate),
+                ]
+                probe = runner(
+                    config.ffprobe_exe,
+                    probe_args,
+                    tools_dir=tools_dir,
+                    policy=policy,
+                    input_paths=[candidate],
+                    pinned=pinned,
+                    timeout=30.0,
+                )
+                if probe.returncode != 0:
+                    raise RuntimeError(
+                        f"FFprobe media metadata failed for {relative}: {probe.stderr[-500:]}"
+                    )
+                probe_payload = json.loads(probe.stdout)
+                raw_format = probe_payload.get("format", {})
+                raw_streams = probe_payload.get("streams", [])
+                if not isinstance(raw_format, dict) or not isinstance(raw_streams, list):
+                    raise ValueError(f"FFprobe metadata is malformed for {relative}.")
+                format_data = raw_format
+                streams = [item for item in raw_streams if isinstance(item, dict)]
+
+            identity = hashlib.sha256(relative.casefold().encode("utf-8")).hexdigest()[:20]
             records.append({
                 "id": identity,
                 "relative_path": relative,
                 "extension": extension,
                 "size_bytes": stat.st_size,
-                "duration_seconds": 0,
+                "mtime_ns": stat.st_mtime_ns,
+                "duration_seconds": format_data.get("duration", 0),
+                "format_name": format_data.get("format_name"),
+                "bit_rate": format_data.get("bit_rate"),
+                "streams": streams,
+                "sha256": None,
+                "integrity": "metadata_only_not_hashed",
             })
             if extension in AUTO_VIDEO_EXTENSIONS:
                 counts["videos"] += 1
@@ -120,6 +172,8 @@ def create_media_index(
         "schema": "wedding-media-index/1",
         "created_at": datetime.now().astimezone().isoformat(),
         "source_root": str(source),
+        "index_mode": "ffprobe_metadata_only" if config is not None else "stat_only",
+        "content_hashes_generated": False,
         "files": records,
     }
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -143,7 +197,6 @@ def create_media_index(
             with contextlib.suppress(OSError):
                 os.unlink(temporary_name)
     return {**counts, "total": len(records)}
-
 
 
 def _read_media_index(index_path: Path, policy: ProtectionPolicy) -> dict[str, object]:
