@@ -1,5 +1,5 @@
 #define MyAppName "Studio AI"
-#define MyAppVersion "0.0.1"
+#define MyAppVersion "0.0.1.1"
 #define MyAppPublisher "Karimov Production"
 
 [Setup]
@@ -14,7 +14,7 @@ PrivilegesRequired=lowest
 ArchitecturesAllowed=x64
 ArchitecturesInstallIn64BitMode=x64
 OutputDir=..\..\dist
-OutputBaseFilename=StudioAI-Beta-v0.0.1-Windows-x64-Setup
+OutputBaseFilename=StudioAI-Beta-v0.0.1.1-Windows-x64-Setup
 Compression=lzma2/fast
 SolidCompression=yes
 WizardStyle=modern
