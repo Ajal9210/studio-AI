@@ -785,7 +785,7 @@ class WeddingEditorWindow:
             ]
             for code, (name, implementation) in feature_status.items():
                 if code not in selected:
-                    state = "✕ Ishlamaydi: litsenziyada tanlanmagan"
+                    state = "✕ Tanlanmagan: litsenziyada yo‘q"
                 elif implementation == "working":
                     state = "✓ Ishlaydi"
                 elif implementation == "partial":
