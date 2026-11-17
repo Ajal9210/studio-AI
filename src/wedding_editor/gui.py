@@ -282,17 +282,34 @@ class WeddingEditorWindow:
             parent=self.root,
         )
 
-    def show_guide(self) -> None:
+    def change_language(self, _event: object | None = None) -> None:
+        code = language_code_for_label(self.language_var.get())
+        if code is None or code == self.language:
+            return
+        try:
+            save_language(code)
+        except (OSError, ValueError) as exc:
+            messagebox.showerror("Til sozlamasi", str(exc), parent=self.root)
+            return
+        self.language = code
         messagebox.showinfo(
-            "Studio AI | Birinchi qadamlar",
-            "1. «Yangi loyiha» tugmasini bosing, nom va ijodiy profilni tanlang.\n\n"
-            "2. «Media papkasini tanlash» tugmasini bosing. Studio AI video, foto va audio fayllarni o‘zi ro‘yxatga oladi. JSON fayl qidirishingiz shart emas.\n\n"
-            "3. Loyiha ichida kerakli ishni tanlang. Studio AI tahlil va tayyorlash bosqichlarini avtomatlashtiradi.\n\n"
-            "4. «AI montaj» va eksport imkoniyatlari mavjud, lekin to‘liq semantik AI montaj, "
-            "professional rang korreksiyasi va avtomatik transitionlar hali yakunlanmagan.\n\n"
-            "5. Muammo yuz bersa, texnik hisobot avtomatik yaratiladi va internet tiklanganda Cloud Error Center’ga yuboriladi. JSON faylni izlash yoki qo‘lda yuborish shart emas.\n\n"
-            "Asl foto, video va audio fayllar o‘zgartirilmaydi. Natijalar faqat tanlangan "
-            "output papkasiga yoziladi.",
+            "Til sozlamasi",
+            "Tanlangan til keyingi ishga tushirishda qo‘llanadi.",
+            parent=self.root,
+        )
+
+    def show_guide(self) -> None:
+        lines = [
+            translate("guide_1", self.language),
+            translate("guide_2", self.language),
+            translate("guide_3", self.language),
+            translate("guide_4", self.language),
+            translate("guide_5", self.language),
+            "Asl foto, video va audio fayllar o‘zgartirilmaydi. Natijalar faqat output papkasiga yoziladi.",
+        ]
+        messagebox.showinfo(
+            translate("guide_title", self.language),
+            "\n\n".join(lines),
             parent=self.root,
         )
 
@@ -422,6 +439,19 @@ class WeddingEditorWindow:
             padx=14,
             pady=9,
         ).pack()
+        self.language_var = tk.StringVar(
+            master=self.root,
+            value=language_label(self.language),
+        )
+        self.language_box = ttk.Combobox(
+            header,
+            textvariable=self.language_var,
+            values=[language_label(code) for code in available_languages()],
+            state="readonly",
+            width=12,
+        )
+        self.language_box.pack(side="right", padx=(0, 10), pady=8)
+        self.language_box.bind("<<ComboboxSelected>>", self.change_language)
 
         content = tk.Frame(outer, bg=bg)
         content.pack(fill="both", expand=True)
