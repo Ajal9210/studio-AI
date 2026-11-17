@@ -60,7 +60,7 @@ jobs:
         run: pyinstaller --noconfirm --clean distribution/StudioAI.spec
       - name: Create portable ZIP
         shell: pwsh
-        run: Compress-Archive -Path "dist/StudioAI/*" -DestinationPath "dist/StudioAI-Beta-v0.0.1-Windows-x64.zip" -CompressionLevel Optimal
+        run: Compress-Archive -Path "dist/StudioAI/*" -DestinationPath "dist/StudioAI-Beta-v0.0.1.1-Windows-x64.zip" -CompressionLevel Optimal
       - name: Install Inno Setup
         run: choco install innosetup --no-progress -y
       - name: Build Windows installer
@@ -72,9 +72,9 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Inno Setup compilation failed." }
       - uses: actions/upload-artifact@v4
         with:
-          name: StudioAI-Beta-v0.0.1-Windows-x64
+          name: StudioAI-Beta-v0.0.1.1-Windows-x64
           path: |
             dist/StudioAI-Beta-v0.0.1-Windows-x64.zip
-            dist/StudioAI-Beta-v0.0.1-Windows-x64-Setup.exe
+            dist/StudioAI-Beta-v0.0.1.1-Windows-x64-Setup.exe
           if-no-files-found: error
           retention-days: 14
