@@ -258,6 +258,12 @@ class WeddingEditorWindow:
 
     def _flush_diagnostic_queue(self, base_url: str, token: str) -> None:
         """Retry locally queued safe reports; remove each only after API acceptance."""
+        try:
+            settings = self.cloud_session_store.load_settings()
+        except TokenStoreError:
+            return
+        if settings.get("diagnostics_upload_consent") is not True:
+            return
         report_dir = self.cloud_session_store.data_dir / "diagnostics"
         try:
             connector = CloudConnector(CloudConfig(base_url, token))
@@ -690,8 +696,8 @@ class WeddingEditorWindow:
             "1.0",
             "Lokal konfiguratsiya yuklandi.\n"
             "Asl media faqat siz tanlagan papkadan o‘qiladi.\n"
-            "Xatoliklar JSON qidirishni talab qilmaydi: xavfsiz hisobot avtomatik navbatga olinadi.\n"
-            "Cloud hisobiga kirgach, hisobotlar avtomatik yuboriladi.",
+            "Xatoliklar bo‘yicha xavfsiz hisobotlar avval lokal saqlanadi.\n"
+            "Cloud'ga yuborish faqat sozlamadagi alohida rozilik bilan yoqiladi.",
         )
         self.diag.configure(state="disabled")
 
@@ -849,6 +855,9 @@ class WeddingEditorWindow:
             initial_error = ""
         email_var = tk.StringVar(master=dialog)
         password_var = tk.StringVar(master=dialog)
+        diagnostics_consent_var = tk.BooleanVar(
+            master=dialog, value=saved.get("diagnostics_upload_consent") is True
+        )
         status_var = tk.StringVar(
             master=dialog,
             value=initial_error
@@ -882,7 +891,19 @@ class WeddingEditorWindow:
             justify="left",
             font=("Segoe UI", 9),
         )
-        status_label.pack(anchor="w", pady=(0, 12))
+        status_label.pack(anchor="w", pady=(0, 8))
+        tk.Checkbutton(
+            panel,
+            text="Xatolik diagnostikasini Cloud'ga yuborishga roziman",
+            variable=diagnostics_consent_var,
+            bg="#182332",
+            fg="#dce6f6",
+            activebackground="#182332",
+            activeforeground="#ffffff",
+            selectcolor="#111c2a",
+            wraplength=440,
+            justify="left",
+        ).pack(anchor="w", pady=(0, 12))
 
         def set_busy(busy: bool) -> None:
             for button in action_buttons:
@@ -921,7 +942,11 @@ class WeddingEditorWindow:
                     )
                     connector.heartbeat(device_id, "ready")
                     self.cloud_session_store.save_settings(
-                        {"base_url": base_url, "device_id": device_id}
+                        {
+                            "base_url": base_url,
+                            "device_id": device_id,
+                            "diagnostics_upload_consent": diagnostics_consent_var.get(),
+                        }
                     )
                     self._flush_diagnostic_queue(base_url, access_token)
                     message = "Ulandi. Qurilma hisobingizga ro'yxatdan o'tdi."
