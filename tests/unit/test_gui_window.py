@@ -281,17 +281,21 @@ def test_select_media_index_returns_when_cancelled(window: WeddingEditorWindow) 
     assert _dialogs_on(window).last[0] == "askdirectory"
 
 
-def test_select_media_index_rejects_invalid_payload(
-    window: WeddingEditorWindow, config: AppConfig
+def test_select_media_index_accepts_explicit_user_source_root(
+    window: WeddingEditorWindow, config: AppConfig, monkeypatch
 ) -> None:
-    outside = config.project_root / "untrusted-source"
+    outside = config.project_root / "user-selected-originals"
     outside.mkdir()
     _dialogs_on(window).path = str(outside)
+    monkeypatch.setattr(window, "start_premiere_bridge", lambda: None)
+    monkeypatch.setattr(window, "start_ai_core_montage", lambda: None)
 
     window.select_media_index()
 
-    assert window.media_index_path is None
-    assert _dialogs_on(window).last[0] == "error"
+    assert window.media_index_path is not None
+    assert window.media_index_path.is_file()
+    assert window.policy.role_of(outside) is PathRole.SOURCE
+    assert _dialogs_on(window).last[0] == "info"
 
 
 def test_select_media_index_summarizes_videos_photos_audio(
