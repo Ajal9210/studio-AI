@@ -93,10 +93,13 @@ def test_gui_bridge_starts_with_the_single_configured_source(monkeypatch, tmp_pa
         clipboard_clear=lambda: None,
         clipboard_append=lambda _token: None,
     )
+    shown_tokens: list[str] = []
+    window._show_bridge_pairing_token = shown_tokens.append
     window.start_premiere_bridge()
     assert created["output"] == output
     assert created["source"] == source
     assert created["token"] == "test-token"
+    assert shown_tokens == ["test-token"]
     assert callable(created["entitlement_check"])
     assert "clipboard" in window.preview_status.text.lower()
     assert window.bridge_button.state == "disabled"
