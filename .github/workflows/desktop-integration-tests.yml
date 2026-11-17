@@ -3,12 +3,14 @@ name: Full integration regression tests
 on:
   push:
     branches:
+      - beta/windows-desktop-distribution
       - work/phase-1-integration-candidate
       - work/phase-2-staff-security
       - work/phase-4-web-cloud-workspace
 
   pull_request:
     branches:
+      - beta/windows-desktop-distribution
       - feature/device-worker-lease-recovery
       - work/phase-2-staff-security
       - work/phase-1-integration-candidate
@@ -54,7 +56,6 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-          cache-dependency-path: cloud-api/requirements*.txt
       - name: Install Cloud API and test dependencies
         run: |
           python -m pip install --upgrade pip
