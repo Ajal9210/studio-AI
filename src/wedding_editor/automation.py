@@ -25,7 +25,7 @@ from wedding_editor.analysis.sync_runner import run_audio_sync
 from wedding_editor.analysis.timeline_adapter import project_to_edl_v3
 from wedding_editor.analysis.timeline_v3_xml_exporter import build_fcp7_xml_v3
 from wedding_editor.analysis.xml_exporter import AudioStreamInfo, build_fcp7_xml
-from wedding_editor.core.config import AppConfig
+from wedding_editor.core.config import AppConfig, PROJECT_ROOT
 from wedding_editor.core.creative_profiles import load_profile_catalog
 from wedding_editor.core.errors import MediaError
 from wedding_editor.core.models import EDLSchema
@@ -36,6 +36,7 @@ from wedding_editor.core.timeline_models import TimelineProject
 from wedding_editor.render.edl_adapter import build_render_job_from_edl
 from wedding_editor.render.plan import ResolvedAudioAsset, ResolvedAudioStream, ResolvedMediaAsset
 from wedding_editor.render.presets import get_render_preset
+from wedding_editor.wedding_scenario import build_wedding_scene_review_plan, load_wedding_scenario
 
 
 def _claim_output(policy: ProtectionPolicy) -> SafeWriter:
@@ -278,6 +279,19 @@ def run_auto_pipeline(
         reader=SourceReader(policy),
         profile=profile,
     )
+
+    wedding_scene_review_path: str | None = None
+    if profile is not None and profile.project_type == "wedding":
+        wedding_scenario = load_wedding_scenario(PROJECT_ROOT / "configs" / "wedding_montage_scenario.yaml")
+        raw_shot_scores = quality_report.get("shots", [])
+        all_shot_ids = [
+            item["shot_id"]
+            for item in raw_shot_scores
+            if isinstance(item, dict) and isinstance(item.get("shot_id"), str)
+        ]
+        wedding_scene_review = build_wedding_scene_review_plan(wedding_scenario, all_shot_ids)
+        writer.write_json("wedding_scene_review.json", wedding_scene_review)
+        wedding_scene_review_path = str(writer.root / "wedding_scene_review.json")
 
     audio_extensions = {".wav", ".mp3", ".m4a", ".aac", ".flac", ".ogg"}
     audio_candidates = [
@@ -556,6 +570,7 @@ def run_auto_pipeline(
             if edit_decisions_payload is not None
             else None
         ),
+        "wedding_scene_review": wedding_scene_review_path,
         "profile_pacing": quality_report.get("profile_pacing"),
         "music_included": music_path is not None,
         "original_audio_included": any(audio_streams.values()),

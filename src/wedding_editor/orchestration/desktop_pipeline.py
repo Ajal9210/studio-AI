@@ -188,6 +188,7 @@ def build_desktop_pipeline_plan(
                 "edl.json",
                 "premiere_import.xml",
                 "render_job_report.json",
+                *(("wedding_scene_review.json",) if profile_id == "wedding_cinematic" else ()),
                 "auto_report.json",
             ),
             warnings=warnings,
