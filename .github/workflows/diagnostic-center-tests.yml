@@ -1,0 +1,36 @@
+name: Studio AI diagnostic center tests
+
+on:
+  push:
+    branches:
+      - beta/windows-desktop-distribution
+  pull_request:
+    branches:
+      - beta/windows-desktop-distribution
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: diagnostic-center-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  diagnostic-center:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install test runner
+        run: python -m pip install --upgrade pytest
+      - name: Test privacy-safe collector and decision gates
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+          PYTHONPATH: src
+        run: pytest -q tests/unit/test_diagnostic_agent.py tests/unit/test_diagnostic_center.py
