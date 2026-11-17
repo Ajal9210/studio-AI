@@ -1074,6 +1074,8 @@ class WeddingEditorWindow:
             "Original fayllar o‘zgartirilmadi va Cloud’ga yuklanmadi.",
             parent=self.root,
         )
+        if counts["videos"] > 0:
+            self.start_ai_core_montage()
 
     def start_ai_core_montage(self) -> None:
         """Run the local desktop pipeline through AI Core and stop at its review gate."""
@@ -1093,16 +1095,8 @@ class WeddingEditorWindow:
         if video_count < 1:
             self.preview_status.configure(text="Indeksda video topilmadi.")
             return
-        approved = messagebox.askyesno(
-            "AI Core: lokal tahlil",
-            f"{video_count} ta videoni lokal tahlil qilishga ruxsat berasizmi?\n\n"
-            "Asl fayllar faqat o'qiladi. Barcha natijalar OUTPUT/jobs ichidagi "
-            "alohida ish papkasiga yoziladi. Tahlil yakunida eksportdan oldin "
-            "alohida ko'rib chiqish tasdig'i so'raladi.",
-            parent=self.root,
-        )
-        if not approved:
-            return
+        # Selecting the original media folder is the user's explicit consent
+        # for local, read-only analysis. No source files are modified.
         self.render_job_manifest_path = None
         self.render_job_button.configure(state="disabled")
         self.auto_xml_path = None
