@@ -4,7 +4,6 @@ on:
   # Build candidates only from the dedicated real-test branch; beta branches stay disabled.
   push:
     branches:
-      - work/real-workstation-validation
   workflow_dispatch:
 
 permissions:
