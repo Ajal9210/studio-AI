@@ -10,6 +10,7 @@ import threading
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from collections.abc import Callable
 from typing import Any
 from urllib.parse import urlparse
 from xml.etree import ElementTree as ET
@@ -36,7 +37,12 @@ class PremiereBridge:
     MAX_STORED_RECEIPTS = 128
 
     def __init__(
-        self, output_root: Path, *, source_root: Path | None = None, token: str | None = None
+        self,
+        output_root: Path,
+        *,
+        source_root: Path | None = None,
+        token: str | None = None,
+        entitlement_check: Callable[[], bool] | None = None,
     ) -> None:
         self.output_root = output_root.resolve(strict=True)
         self.source_root = source_root.resolve(strict=True) if source_root is not None else None
@@ -49,6 +55,7 @@ class PremiereBridge:
         if not self.output_root.is_dir():
             raise PremiereBridgeError("Output root must be an existing directory.")
         self.token = token or secrets.token_urlsafe(32)
+        self._entitlement_check = entitlement_check
         self._commands: queue.Queue[dict[str, Any]] = queue.Queue(maxsize=self.MAX_PENDING_COMMANDS)
         self._issued_commands: set[str] = set()
         self._commands_by_id: dict[str, dict[str, Any]] = {}
@@ -294,7 +301,11 @@ class PremiereBridge:
             return dict(receipt)
 
     def confirm_package_import(self, receipt_id: str, *, confirmed: bool) -> dict[str, Any]:
-        """Queue an import only after an explicit confirmation tied to a fresh receipt."""
+        """Queue an import only after entitlement and explicit receipt confirmation."""
+        if self._entitlement_check is not None and not self._entitlement_check():
+            raise PremiereBridgeError(
+                "Faol litsenziya talab qilinadi. Pairing token litsenziya huquqini bermaydi."
+            )
         if confirmed is not True:
             raise PremiereBridgeError("Explicit user confirmation is required.")
         with self._lock:
