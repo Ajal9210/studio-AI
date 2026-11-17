@@ -78,7 +78,7 @@ def create_media_index(
 
     records: list[dict[str, object]] = []
     counts = {"videos": 0, "photos": 0, "audio": 0}
-    extensions = VIDEO_EXTENSIONS | PHOTO_EXTENSIONS | AUDIO_EXTENSIONS
+    extensions = AUTO_VIDEO_EXTENSIONS | PHOTO_EXTENSIONS | AUDIO_EXTENSIONS
     for current, dirs, names in os.walk(source, followlinks=False):
         current_path = Path(current)
         dirs[:] = sorted(
@@ -107,7 +107,7 @@ def create_media_index(
                 "size_bytes": stat.st_size,
                 "duration_seconds": 0,
             })
-            if extension in VIDEO_EXTENSIONS:
+            if extension in AUTO_VIDEO_EXTENSIONS:
                 counts["videos"] += 1
             elif extension in PHOTO_EXTENSIONS:
                 counts["photos"] += 1
@@ -190,7 +190,7 @@ def _resolve_indexed_source(
     if not source.is_file():
         raise ValueError("Tanlangan klip oddiy fayl emas.")
     extension = str(record.get("extension", "")).lower()
-    if extension not in VIDEO_EXTENSIONS:
+    if extension not in AUTO_VIDEO_EXTENSIONS:
         raise ValueError("Faqat video klip tanlash mumkin.")
     expected_size = record.get("size_bytes")
     if isinstance(expected_size, bool) or not isinstance(expected_size, int):
@@ -210,7 +210,7 @@ def summarize_media_index(index_path: Path, policy: ProtectionPolicy) -> dict[st
     duration_seconds = 0.0
     for item in files:
         extension = str(item.get("extension", "")).lower()
-        if extension in VIDEO_EXTENSIONS:
+        if extension in AUTO_VIDEO_EXTENSIONS:
             counts["videos"] += 1
             duration = item.get("duration_seconds", 0)
             if isinstance(duration, (int, float, str)) and not isinstance(duration, bool):
@@ -241,7 +241,7 @@ def build_video_choices(files: list[object]) -> dict[str, dict[str, object]]:
     for item in files:
         if not isinstance(item, dict):
             continue
-        if str(item.get("extension", "")).lower() not in VIDEO_EXTENSIONS:
+        if str(item.get("extension", "")).lower() not in AUTO_VIDEO_EXTENSIONS:
             continue
         relative = Path(str(item.get("relative_path", ""))).name
         try:
