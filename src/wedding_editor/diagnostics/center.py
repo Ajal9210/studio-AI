@@ -17,9 +17,13 @@ _UNVERIFIED_INTEGRATIONS = (
     ("bridge_health", "Premiere Bridge health"),
     ("desktop_agent_pairing", "Desktop Agent pairing"),
     ("cloud_auth", "Studio Cloud authentication"),
+    ("cloud_task_worker", "Cloud task worker execution"),
     ("premiere_panel", "Premiere panel connection"),
     ("synthetic_project", "Synthetic Premiere project round-trip"),
     ("media_encoder_export", "Media Encoder synthetic export"),
+    ("wedding_ai_desktop_flow", "Wedding AI Desktop workflow"),
+    ("wedding_semantic_classifier", "Wedding semantic scene classifier"),
+    ("updater_recovery", "Signed update and rollback"),
 )
 
 
@@ -75,7 +79,8 @@ def build_diagnostic_center_report() -> dict[str, Any]:
             "name": name,
             "status": "NOT_RUN",
             "evidence": (
-                "Requires a separate, authorized integration test on the target Windows workstation"
+                "Not yet connected or not yet verified; requires implementation evidence and "
+                "a separate authorized integration test on the target Windows workstation"
             ),
             "required_for_next_stage": True,
         })
