@@ -111,3 +111,51 @@ Ushbu commitda 7 ta regression workflow qayta ishga tushdi:
 - Cloud API: run 44007528162, FAILED, runner_id=0, 0 step.
 
 Barcha joblar bir necha soniyada runner ajratilmasdan tugagan. Bu natijalar source tests/build bajarilganini anglatmaydi; barcha test qatlamlari hozircha NOT VERIFIED.
+
+
+## 2026-11-17 follow-up: beta branch deep-check and retry attempt 2
+
+The repair branch was re-audited after the latest code and workflow changes.
+
+### Code changes on `beta/fix-and-test`
+
+- Cloud Connector URL, token, app-version, timeout and metadata validation hardened; local path leakage, non-finite JSON values and truncated-key collisions rejected.
+- Desktop Cloud Worker metadata validation hardened for embedded local paths, file URIs, non-finite numbers and key collisions.
+- Premiere Bridge credential-store validation hardened for token syntax, license identity, timestamp types and period/expiry consistency.
+- Diagnostic Center now explicitly reports ten unverified integration gates: Bridge health, pairing, Cloud auth, Cloud worker, Premiere panel, synthetic project round-trip, Media Encoder export, Wedding AI Desktop flow, semantic classifier and updater rollback.
+- Windows beta packaging workflow now triggers on the repair branch and its PR.
+- `DEV_CHECKS.cmd` now includes Ruff, compileall, the full pytest suite and available strict typing checks.
+- GUI first-run marker newline handling corrected.
+
+These changes are source-level updates only. They are not represented as passing tests until the corresponding commands execute.
+
+### CI retry evidence
+
+The latest five workflows were retried (attempt 2) for commit `6e448b263de9cea708ed41ab585bd6826d96bf04`:
+- Diagnostic Center: run 44040961066
+- Windows beta package: run 44040961027
+- Desktop Cloud Connector: run 44040960987
+- Full integration: run 44040960970
+- Desktop Python safety: run 44040960945
+
+The retry again produced failed jobs with empty step lists. GitHub job-step queries returned `steps=[]`; the log-download endpoint returned BlobNotFound. Therefore the runner did not execute checkout, dependency installation, tests or packaging. This is an infrastructure/runner allocation failure, not a test assertion result. CI remains NOT VERIFIED.
+
+### Live Cloud hosting check
+
+- Supabase project `fydijdulvfcpdozscuuo` reports `ACTIVE_HEALTHY`, PostgreSQL 17.11.
+- Nine migrations are present, through `revoke_direct_data_api_table_access`.
+- All 14 public tables reported RLS enabled.
+- Supabase security advisor reports 14 `rls_enabled_no_policy` informational findings. A read-only grants query showed no table grants to `anon` or `authenticated`; service_role retains backend access. These findings must be reviewed against the intended server-only data-access model before adding policies. Do not blindly add permissive policies.
+- Render API service `srv-dbtmpcdckfvc738s4po0` is on branch `fix/closed-beta-deployment-readiness`, not this repair branch; auto-deploy is off.
+- Its prior production startup log reports missing `DATABASE_URL`. Render's service configuration confirms the deployed branch and auto-deploy setting; no secret values were read or changed.
+- The Supabase database is healthy, but the Render API has not been reconfigured to use its connection string. The database password/connection secret is not available in this audit context and must not be guessed or written into Git.
+
+### Remaining blockers and boundaries
+
+1. Provide the Supabase PostgreSQL connection URI privately through Render's Environment page (not chat or Git); use the documented `postgresql+psycopg://` scheme and SSL. Then confirm all required production variables in `docs/deployment/closed-beta.md`.
+2. Decide whether the existing Render API should be moved to `beta/fix-and-test` or whether a separate preview service should be created. No branch switch or deployment was performed.
+3. Restore a working GitHub Actions runner allocation; rerun the five workflows and require non-empty successful steps and the Windows installer artifacts.
+4. Complete the dormant Desktop Cloud Worker integration and the Wedding AI Desktop workflow/classifier before claiming end-to-end product readiness.
+5. Run the authorized Windows/Premiere/Media Encoder acceptance tests in `docs/REAL_TEST_REGISTER.md` and `docs/real-workstation-test-plan-2026-11-17.md`.
+
+No production deploy, branch merge, database migration, RLS policy change, secret update, or real-media test was performed during this follow-up.
