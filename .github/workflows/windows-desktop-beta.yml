@@ -1,9 +1,10 @@
 name: Windows desktop real-test candidate build
 
 on:
-  # Build candidates only from the dedicated real-test branch; beta branches stay disabled.
+  # Build a real-test candidate on the dedicated remediation branch.
   push:
     branches:
+      - work/real-workstation-validation
   workflow_dispatch:
 
 permissions:
