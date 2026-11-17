@@ -34,6 +34,7 @@ from .core.policy import PathRole, ProtectionPolicy, build_policy
 from .core.runtime_guard import install_runtime_audit_hook
 from .core.safe_io import SafeWriter
 from .doctor import Check, has_failures, run_doctor
+from .diagnostics.agent import write_diagnostic_report
 from .premiere_bridge import PremiereBridge
 
 license_app = typer.Typer(
@@ -118,6 +119,31 @@ def doctor(
         console.print(f"\n[yellow]{len(warnings)} ta ogohlantirish[/yellow] — ishlash mumkin.")
     else:
         console.print("\n[green]Hammasi joyida.[/green]")
+
+
+@app.command("diagnostics")
+def diagnostics_collect(
+    output: Annotated[
+        Path,
+        typer.Option(
+            "--output",
+            "-o",
+            help="Hisobot JSON fayli uchun yangi manzil (mavjud fayl bosilmaydi).",
+        ),
+    ],
+) -> None:
+    """Maxfiy ma'lumotlarsiz lokal diagnostika hisobotini yaratadi."""
+    try:
+        report = write_diagnostic_report(output)
+    except (OSError, FileExistsError, ValueError) as exc:
+        err_console.print(f"[red]Diagnostika hisoboti yaratilmadi:[/red] {exc}")
+        raise typer.Exit(code=1) from exc
+    console.print("[green]Diagnostika hisoboti yaratildi.[/green]")
+    console.print(f"Schema: {report['schema']}")
+    console.print(f"OS: {report['system']['os']} {report['system']['os_release']}")
+    console.print(f"Premiere versiyalari: {', '.join(report['adobe']['installed_versions']['premiere_pro']) or 'aniqlanmadi'}")
+    console.print(f"Media Encoder versiyalari: {', '.join(report['adobe']['installed_versions']['media_encoder']) or 'aniqlanmadi'}")
+    console.print("Hisobot faqat lokal saqlandi; Cloud'ga yuborilmadi.")
 
 
 @app.command()
