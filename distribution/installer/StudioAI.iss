@@ -64,12 +64,7 @@ ru.InstallRussian=Установить русский язык
 [Code]
 function SelectedAppLanguage: String;
 begin
-  if WizardIsTaskSelected('language_en') then
-    Result := 'en'
-  else if WizardIsTaskSelected('language_ru') then
-    Result := 'ru'
-  else
-    Result := 'uz';
+  Result := 'uz';
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
