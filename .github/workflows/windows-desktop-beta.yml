@@ -74,7 +74,7 @@ jobs:
         with:
           name: StudioAI-Beta-v0.0.1.1-Windows-x64
           path: |
-            dist/StudioAI-Beta-v0.0.1-Windows-x64.zip
+            dist/StudioAI-Beta-v0.0.1.1-Windows-x64.zip
             dist/StudioAI-Beta-v0.0.1.1-Windows-x64-Setup.exe
           if-no-files-found: error
           retention-days: 14
