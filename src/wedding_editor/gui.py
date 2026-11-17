@@ -326,6 +326,8 @@ class WeddingEditorWindow:
             return
 
     def _build(self) -> None:
+        if not hasattr(self, "language"):
+            self.language = load_language()
         bg = "#0b0b13"
         surface = "#151522"
         surface_2 = "#202033"
