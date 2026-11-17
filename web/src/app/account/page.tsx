@@ -21,6 +21,14 @@ const FEATURES = [
   ["quality_inspector","AI Quality Inspector","Yakuniy eksportdan oldin tekshiruv o‘tkazadi.","partial"],
 ] as const;
 
+function getRequestedPlanFromUrl(): keyof typeof LICENSE_TIERS | null {
+  if (typeof window === "undefined") return null;
+  const planParam = new URLSearchParams(window.location.search).get("plan");
+  return planParam && Object.prototype.hasOwnProperty.call(LICENSE_TIERS, planParam)
+    ? planParam as keyof typeof LICENSE_TIERS
+    : null;
+}
+
 const LICENSE_TIERS = {
   "automatic-montage": {
     name: ["Avtomatik montaj", "Автоматический монтаж", "Automatic montage"],
@@ -49,7 +57,7 @@ async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
 
 export default function AccountPage() {
   const {language}=useLanguage(); const tr=(uz:string,ru:string,en:string)=>language==="uz"?uz:language==="ru"?ru:en;
-  const [mode,setMode] = useState<"login"|"register">("login");
+  const [mode,setMode] = useState<"login"|"register">(() => getRequestedPlanFromUrl() ? "register" : "login");
   const [email,setEmail] = useState("");
   const [password,setPassword] = useState("");
   const [displayName,setDisplayName] = useState("");
@@ -63,7 +71,7 @@ export default function AccountPage() {
   const [message,setMessage] = useState("");
   const [error,setError] = useState("");
   const [googleEnabled,setGoogleEnabled] = useState(false);
-  const [requestedPlan,setRequestedPlan] = useState<keyof typeof LICENSE_TIERS|null>(null);
+  const [requestedPlan] = useState<keyof typeof LICENSE_TIERS|null>(() => getRequestedPlanFromUrl());
 
   const loadAccount = useCallback(async () => {
     const current = await api<User>("/auth/me");
@@ -72,11 +80,6 @@ export default function AccountPage() {
   }, []);
 
   useEffect(() => {
-    const planParam = new URLSearchParams(window.location.search).get("plan");
-    if (planParam && Object.prototype.hasOwnProperty.call(LICENSE_TIERS, planParam)) {
-      setRequestedPlan(planParam as keyof typeof LICENSE_TIERS);
-      setMode("register");
-    }
     let active = true;
     api<{enabled:boolean}>("/auth/google/status").then(result => {
       if (!active) return;
