@@ -263,3 +263,38 @@ def test_get_license_returns_selected_feature_metadata():
 
     assert result["selected_features"] == ["media_analyzer"]
     assert captured == {"method": "GET", "path": "/licenses/me", "payload": None}
+
+
+
+def test_cloud_api_discovery_uses_public_well_known_document(monkeypatch):
+    class DiscoveryResponse(FakeResponse):
+        def __init__(self):
+            self.payload = json.dumps({
+                "schema": "studio-ai-cloud-discovery/1",
+                "api_base_url": "https://api.discovered.example",
+            }).encode("utf-8")
+
+    captured = {}
+
+    def fake_open(request, timeout):
+        captured["url"] = request.full_url
+        captured["timeout"] = timeout
+        return DiscoveryResponse()
+
+    monkeypatch.delenv("STUDIO_AI_CLOUD_URL", raising=False)
+    with patch("urllib.request.urlopen", side_effect=fake_open):
+        assert CloudConnector.discover_base_url() == "https://api.discovered.example"
+    assert captured["url"].endswith("/.well-known/studio-ai.json")
+
+
+def test_cloud_api_discovery_prefers_release_override(monkeypatch):
+    monkeypatch.setenv("STUDIO_AI_CLOUD_URL", "https://release-api.example")
+    with patch("urllib.request.urlopen") as open_url:
+        assert CloudConnector.discover_base_url() == "https://release-api.example"
+    open_url.assert_not_called()
+
+
+def test_cloud_api_discovery_falls_back_to_pinned_endpoint(monkeypatch):
+    monkeypatch.delenv("STUDIO_AI_CLOUD_URL", raising=False)
+    with patch("urllib.request.urlopen", side_effect=OSError("offline")):
+        assert CloudConnector.discover_base_url() == DEFAULT_CLOUD_API_URL
