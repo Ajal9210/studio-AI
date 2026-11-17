@@ -3,7 +3,6 @@ name: Web app quality checks
 on:
   push:
     branches:
-      - work/real-workstation-validation
       - feature/owner-admin-control-center
       - feature/full-studio-validation
       - work/phase-4-web-cloud-workspace
