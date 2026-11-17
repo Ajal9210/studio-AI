@@ -7,7 +7,7 @@ export async function GET() {
   const apiBaseUrl = (
     process.env.STUDIO_API_BASE_URL ||
     "https://studio-ai-api-beta-l695.onrender.com"
-  ).replace(/\\/$/, "");
+  ).replace(/\/$/, "");
 
   return NextResponse.json(
     {
