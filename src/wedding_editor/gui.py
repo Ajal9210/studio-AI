@@ -821,7 +821,7 @@ class WeddingEditorWindow:
                     )
                     connector.heartbeat(device_id, "ready")
                     self.cloud_session_store.save_settings(
-                        {"base_url": DEFAULT_CLOUD_API_URL, "device_id": device_id}
+                        {"base_url": base_url, "device_id": device_id}
                     )
                     message = "Ulandi. Qurilma hisobingizga ro'yxatdan o'tdi."
                     success = True
