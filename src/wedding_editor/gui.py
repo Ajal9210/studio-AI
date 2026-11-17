@@ -1,4 +1,4 @@
-"""Lokal Tkinter GUI: loyiha papkalarini boshqarish va diagnostika.
+"""Lokal Tkinter GUI: loyiha papkalarini boshqarish, onboarding va diagnostika.
 
 A6 modullashtirishdan keyin bu modul **facade** hamdir: oyna, ishga tushirish
 va eski public API qayta eksport qilinadi. Loyiha, media va worker logikasi
