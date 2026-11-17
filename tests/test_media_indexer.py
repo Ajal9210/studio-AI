@@ -29,12 +29,12 @@ def test_create_media_index_discovers_files_without_touching_originals(tmp_path:
     policy = build_policy(sources=(source,), output_root=output)
     index_path = output / "media-indexes" / "test-index.json"
 
-    counts = create_media_index(nested, index_path, policy)
+    counts = create_media_index(source, index_path, policy)
 
-    assert counts == {"videos": 1, "photos": 0, "audio": 0, "total": 1}
+    assert counts == {"videos": 1, "photos": 1, "audio": 1, "total": 3}
     payload = _read_media_index(index_path, policy)
-    record = payload["files"][0]
-    assert record["relative_path"] == "clip.mp4"
+    record = next(item for item in payload["files"] if item["extension"] == ".mp4")
+    assert record["relative_path"] == "camera-a/clip.mp4"
     assert record["size_bytes"] == len(b"original-video")
     assert _resolve_indexed_source(payload, record, policy) == video
     assert {path: path.read_bytes() for path in before} == before
@@ -49,7 +49,9 @@ def test_create_media_index_rejects_output_inside_source(tmp_path: Path) -> None
     output.mkdir()
     policy = build_policy(sources=(source,), output_root=output)
 
-    with pytest.raises(Exception):
+    from wedding_editor.core.errors import WriteDeniedError
+
+    with pytest.raises(WriteDeniedError):
         create_media_index(source, source / "index.json", policy)
 
 
