@@ -55,6 +55,10 @@ class FakeDialogs:
         self.calls.append(("openfilename", args))
         return self.path
 
+    def askdirectory(self, *args: object, **_kwargs: object) -> str:
+        self.calls.append(("askdirectory", args))
+        return self.path
+
     @property
     def last(self) -> tuple[str, tuple[object, ...]]:
         return self.calls[-1]
@@ -274,16 +278,15 @@ def test_select_media_index_returns_when_cancelled(window: WeddingEditorWindow) 
     window.select_media_index()
 
     assert window.media_index_path is None
-    assert _dialogs_on(window).last[0] == "openfilename"
+    assert _dialogs_on(window).last[0] == "askdirectory"
 
 
 def test_select_media_index_rejects_invalid_payload(
     window: WeddingEditorWindow, config: AppConfig
 ) -> None:
-    assert config.output_root is not None
-    bad = config.output_root / "bad.json"
-    bad.write_text(json.dumps({"schema": "other"}), encoding="utf-8")
-    _dialogs_on(window).path = str(bad)
+    outside = config.project_root / "untrusted-source"
+    outside.mkdir()
+    _dialogs_on(window).path = str(outside)
 
     window.select_media_index()
 
@@ -294,40 +297,34 @@ def test_select_media_index_rejects_invalid_payload(
 def test_select_media_index_summarizes_videos_photos_audio(
     window: WeddingEditorWindow, config: AppConfig
 ) -> None:
-    assert config.output_root is not None
     source = config.source_roots[0]
-    records: list[dict[str, object]] = [
-        _video_record("m1"),
-        {"id": "p1", "relative_path": "a.jpg", "extension": ".jpg"},
-        {"id": "a1", "relative_path": "b.wav", "extension": ".wav", "duration_seconds": "x"},
-    ]
-    index = _write_index(config.output_root, source, records)
-    _dialogs_on(window).path = str(index)
+    (source / "a.jpg").write_bytes(b"photo")
+    (source / "b.wav").write_bytes(b"audio")
+    _dialogs_on(window).path = str(source)
+    window.start_ai_core_montage = lambda: None  # type: ignore[method-assign]
 
     window.select_media_index()
 
-    assert window.media_index_path == index
+    assert window.media_index_path is not None
+    assert window.media_index_path.is_file()
     assert len(window.video_choice_by_label) == 1
     assert window.video_combo.cget("values") == tuple(window.video_choice_by_label)
-    assert "3 yozuv" in str(window.media_status.cget("text"))
+    assert "3 fayl" in str(window.media_status.cget("text"))
     assert _dialogs_on(window).last[0] == "info"
 
 
 def test_select_media_index_without_videos_sets_hint(
     window: WeddingEditorWindow, config: AppConfig
 ) -> None:
-    assert config.output_root is not None
-    index = _write_index(
-        config.output_root,
-        config.source_roots[0],
-        [{"id": "p1", "relative_path": "a.jpg", "extension": ".jpg"}],
-    )
-    _dialogs_on(window).path = str(index)
+    source = config.source_roots[0] / "photos-only"
+    source.mkdir()
+    (source / "a.jpg").write_bytes(b"photo")
+    _dialogs_on(window).path = str(source)
 
     window.select_media_index()
 
     assert window.video_choice_by_label == {}
-    assert window.video_combo.get() == "Indeksda video klip topilmadi"
+    assert window.video_combo.get() == "Video fayl topilmadi"
 
 
 # --- single clip render ----------------------------------------------------
@@ -652,14 +649,23 @@ def test_poll_auto_result_reschedules_when_empty(
 
 
 def _allow_test_license(monkeypatch: pytest.MonkeyPatch) -> None:
+    class _Decision:
+        state = "active"
+        can_start_jobs = True
+
+    class _Runtime:
+        def status(self) -> _Decision:
+            return _Decision()
+
     class _Credential:
         token = "test-token"
 
-    class _Runtime:
-        def require_active_bridge_credential(self) -> _Credential:
+    class _Store:
+        def load_or_create(self) -> _Credential:
             return _Credential()
 
     monkeypatch.setattr(gui, "_create_license_runtime", _Runtime)
+    monkeypatch.setattr(gui, "BridgeCredentialStore", _Store)
 
 
 class FakeBridge:
@@ -692,6 +698,7 @@ def test_start_premiere_bridge_success(
     window: WeddingEditorWindow, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _allow_test_license(monkeypatch)
+    window.active_source_root = None
     monkeypatch.setattr(gui, "PremiereBridge", lambda _root, **kwargs: FakeBridge(**kwargs))
 
     window.start_premiere_bridge()
