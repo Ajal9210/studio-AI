@@ -156,3 +156,36 @@ class SupportApiTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+    def test_desktop_diagnostics_are_private_and_visible_to_staff(self):
+        self.register_login("desktop-user@example.com")
+        payload = {
+            "app_version": "0.0.1",
+            "platform": "windows",
+            "error_code": "PROJECT_CREATE_FAILED",
+            "safe_message": "Loyiha yaratish jarayonida xatolik yuz berdi.",
+            "action": "project_create",
+            "fingerprint": "a" * 64,
+        }
+        accepted = self.client.post("/api/v1/diagnostics/report", json=payload)
+        self.assertEqual(accepted.status_code, 201, accepted.text)
+        self.client.post("/api/v1/auth/logout")
+        self.register_login("diagnostics-staff@example.com", role="admin")
+        inbox = self.client.get("/api/v1/admin/errors")
+        self.assertEqual(inbox.status_code, 200, inbox.text)
+        self.assertEqual(inbox.json()["total"], 1)
+        self.assertEqual(inbox.json()["reports"][0]["error_code"], "PROJECT_CREATE_FAILED")
+
+    def test_desktop_diagnostics_reject_local_paths(self):
+        self.register_login("desktop-private@example.com")
+        payload = {
+            "app_version": "0.0.1",
+            "platform": "windows",
+            "error_code": "PROJECT_CREATE_FAILED",
+            "safe_message": "C:\\Users\\Private\\Videos",
+            "action": "project_create",
+            "fingerprint": "b" * 64,
+        }
+        rejected = self.client.post("/api/v1/diagnostics/report", json=payload)
+        self.assertEqual(rejected.status_code, 422)
