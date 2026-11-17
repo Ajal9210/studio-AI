@@ -6,7 +6,9 @@ never guesses labels from shot boundaries or filenames.
 """
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Mapping
+
+from wedding_editor.analysis.shots_io import ShotsDocument
 
 from wedding_editor.analysis.wedding_events import (
     WeddingEventLabel,
@@ -52,7 +54,8 @@ def build_wedding_story_plan(
     scenario: dict[str, Any],
     event_documents: list[WeddingEventsDocument],
     *,
-    known_shot_ids: set[str],
+    known_shot_ids: set[str] | None = None,
+    shot_index: Mapping[str, tuple[str, int, int]] | None = None,
     auto_assign_confidence: float = AUTO_ASSIGN_CONFIDENCE,
 ) -> dict[str, Any]:
     """Build explainable stage assignments from validated event observations."""
@@ -81,7 +84,20 @@ def build_wedding_story_plan(
             seen_events.add(event.event_id)
 
             evidence_ids = {item.shot_id for item in event.evidence}
-            if not evidence_ids.issubset(known_shot_ids):
+            if shot_index is not None:
+                if not evidence_ids.issubset(shot_index):
+                    raise MediaError(f"Event {event.event_id} references an unknown shot.")
+                for shot_id in evidence_ids:
+                    shot_media_id, shot_start, shot_end = shot_index[shot_id]
+                    if shot_media_id != event.media_id:
+                        raise MediaError(
+                            f"Event {event.event_id} evidence shot belongs to another media asset."
+                        )
+                    if event.start_frame >= shot_end or event.end_frame <= shot_start:
+                        raise MediaError(
+                            f"Event {event.event_id} frame range does not overlap evidence shot {shot_id}."
+                        )
+            elif known_shot_ids is None or not evidence_ids.issubset(known_shot_ids):
                 raise MediaError(f"Event {event.event_id} references an unknown shot.")
             target_scene = SCENE_BY_LABEL.get(event.label)
             if target_scene is None or target_scene not in scene_ids:
@@ -132,3 +148,22 @@ def build_wedding_story_plan(
         "source_policy": "read_only",
         "original_media_modified": False,
     }
+
+
+
+def build_wedding_shot_index(
+    shot_documents: list[ShotsDocument],
+) -> dict[str, tuple[str, int, int]]:
+    """Build a globally unique shot lookup from validated per-media shot documents."""
+    index: dict[str, tuple[str, int, int]] = {}
+    seen_media: set[str] = set()
+    for document in shot_documents:
+        document.validate_invariants()
+        if document.media_id in seen_media:
+            raise MediaError(f"Duplicate shots document: {document.media_id}")
+        seen_media.add(document.media_id)
+        for shot in document.shots:
+            if shot.id in index:
+                raise MediaError(f"Duplicate shot ID across media: {shot.id}")
+            index[shot.id] = (shot.media_id, shot.start_frame, shot.end_frame)
+    return index
