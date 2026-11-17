@@ -12,7 +12,11 @@ from __future__ import annotations
 
 import json
 import math
+import os
+import hashlib
 import subprocess
+import contextlib
+import tempfile
 from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
@@ -40,6 +44,7 @@ __all__ = [
     "_resolve_indexed_source",
     "build_video_choices",
     "count_video_records",
+    "create_media_index",
     "render_single_clip_preview",
     "summarize_media_index",
 ]
@@ -52,6 +57,93 @@ AUDIO_EXTENSIONS = frozenset({".wav", ".mp3", ".m4a", ".aac", ".flac"})
 ToolRunner = Callable[..., subprocess.CompletedProcess[str]]
 ReaderFactory = Callable[[ProtectionPolicy], SourceReader]
 PinnedLoader = Callable[[Path], PinnedTools]
+
+
+
+def create_media_index(
+    source_root: Path,
+    index_path: Path,
+    policy: ProtectionPolicy,
+    *,
+    max_files: int = 100_000,
+) -> dict[str, int]:
+    """Build a user-readable metadata index without modifying or copying source media."""
+    source = source_root.resolve(strict=True)
+    if not source.is_dir() or policy.role_of(source) is not PathRole.SOURCE:
+        raise ValueError("Tanlangan media papkasi ruxsat etilgan SOURCE ichida bo'lishi kerak.")
+    target = index_path.resolve(strict=False)
+    policy.assert_writable(target)
+    if target.exists():
+        raise FileExistsError("Media indeksi mavjud. Asl fayl ustiga yozilmadi.")
+
+    records: list[dict[str, object]] = []
+    counts = {"videos": 0, "photos": 0, "audio": 0}
+    extensions = VIDEO_EXTENSIONS | PHOTO_EXTENSIONS | AUDIO_EXTENSIONS
+    for current, dirs, names in os.walk(source, followlinks=False):
+        current_path = Path(current)
+        dirs[:] = sorted(
+            name for name in dirs
+            if not (current_path / name).is_symlink()
+        )
+        for name in sorted(names):
+            candidate = current_path / name
+            if candidate.is_symlink() or not candidate.is_file():
+                continue
+            extension = candidate.suffix.casefold()
+            if extension not in extensions:
+                continue
+            try:
+                stat = candidate.stat()
+                relative = candidate.relative_to(source).as_posix()
+            except OSError:
+                continue
+            identity = hashlib.sha256(
+                f"{relative}\\0{stat.st_size}".encode("utf-8")
+            ).hexdigest()[:24]
+            records.append({
+                "id": identity,
+                "relative_path": relative,
+                "extension": extension,
+                "size_bytes": stat.st_size,
+                "duration_seconds": 0,
+            })
+            if extension in VIDEO_EXTENSIONS:
+                counts["videos"] += 1
+            elif extension in PHOTO_EXTENSIONS:
+                counts["photos"] += 1
+            else:
+                counts["audio"] += 1
+            if len(records) > max_files:
+                raise ValueError(f"Media fayllari soni {max_files} chegaradan oshdi.")
+
+    payload = {
+        "schema": "wedding-media-index/1",
+        "created_at": datetime.now().astimezone().isoformat(),
+        "source_root": str(source),
+        "files": records,
+    }
+    target.parent.mkdir(parents=True, exist_ok=True)
+    policy.assert_writable(target)
+    temporary_name: str | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8", dir=target.parent,
+            prefix=".media-index-", suffix=".tmp", delete=False,
+        ) as handle:
+            temporary_name = handle.name
+            json.dump(payload, handle, ensure_ascii=False, indent=2)
+            handle.flush()
+            os.fsync(handle.fileno())
+        if target.exists():
+            raise FileExistsError("Media indeksi mavjud. Asl fayl ustiga yozilmadi.")
+        os.replace(temporary_name, target)
+        temporary_name = None
+    finally:
+        if temporary_name:
+            with contextlib.suppress(OSError):
+                os.unlink(temporary_name)
+    return {**counts, "total": len(records)}
+
 
 
 def _read_media_index(index_path: Path, policy: ProtectionPolicy) -> dict[str, object]:
