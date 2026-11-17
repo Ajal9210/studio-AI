@@ -66,7 +66,9 @@ def _validate_metadata(value: Any) -> None:
 
     walk(value)
     try:
-        encoded = json.dumps(value, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode("utf-8")
+        encoded = json.dumps(
+            value, ensure_ascii=False, separators=(",", ":"), allow_nan=False
+        ).encode("utf-8")
     except (TypeError, ValueError) as exc:
         raise ValueError("Task metadata must be valid JSON.") from exc
     if len(encoded) > MAX_RESULT_BYTES:
