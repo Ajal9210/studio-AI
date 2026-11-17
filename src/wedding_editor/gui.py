@@ -1681,6 +1681,44 @@ class WeddingEditorWindow:
         except Exception:
             return False
 
+    def _show_bridge_pairing_token(self, token: str) -> None:
+        """Show a selectable one-time pairing token if Windows clipboard access fails."""
+        dialog = tk.Toplevel(self.root)
+        dialog.title("Premiere Bridge | Pairing")
+        dialog.configure(bg="#182332")
+        dialog.resizable(False, False)
+        dialog.transient(self.root)
+        dialog.grab_set()
+        tk.Label(
+            dialog, text="PREMIERE BRIDGE PAIRING", bg="#182332",
+            fg="#9bb2ff", font=("Segoe UI", 12, "bold")
+        ).pack(anchor="w", padx=18, pady=(16, 8))
+        tk.Label(
+            dialog,
+            text="Tokenni Premiere panelidagi Local Bridge token maydoniga kiriting. "
+                 "Bu token faqat ushbu kompyuterda ishlaydi.",
+            bg="#182332", fg="#cbd8ed", wraplength=440, justify="left",
+        ).pack(anchor="w", padx=18, pady=(0, 10))
+        value = tk.StringVar(master=dialog, value=token)
+        entry = ttk.Entry(dialog, textvariable=value, width=64, state="readonly")
+        entry.pack(fill="x", padx=18, pady=(0, 12))
+        entry.configure(state="normal")
+        entry.selection_range(0, "end")
+        entry.configure(state="readonly")
+
+        def copy_again() -> None:
+            try:
+                self.root.clipboard_clear()
+                self.root.clipboard_append(token)
+                self.preview_status.configure(text="Premiere pairing token clipboard’ga nusxalandi.")
+            except tk.TclError:
+                self.preview_status.configure(text="Clipboard ishlamadi. Token yuqoridagi maydonda turibdi.")
+
+        actions = tk.Frame(dialog, bg="#182332")
+        actions.pack(fill="x", padx=18, pady=(0, 16))
+        ttk.Button(actions, text="Qayta nusxalash", command=copy_again).pack(side="left")
+        ttk.Button(actions, text="Yopish", command=dialog.destroy).pack(side="right")
+
     def start_premiere_bridge(self) -> None:
         if self.premiere_bridge is not None:
             self.preview_status.configure(text="Premiere Bridge allaqachon ishlayapti.")
@@ -1713,14 +1751,26 @@ class WeddingEditorWindow:
         if getattr(self, "cloud_session_store", None) is not None:
             self._sync_cloud_device_capabilities()
         root = getattr(self, "root", None)
+        copied = False
         if root is not None:
-            with contextlib.suppress(tk.TclError):
+            try:
                 root.clipboard_clear()
                 root.clipboard_append(bridge.token)
-        self.preview_status.configure(
-            text=f"Bridge ishlayapti: http://{host}:{port}\n"
-            "Pairing token clipboard'ga nusxalandi. Premiere paneliga bir marta joylang."
-        )
+                copied = True
+            except tk.TclError:
+                copied = False
+        if copied:
+            self.preview_status.configure(
+                text=f"Bridge ishlayapti: http://{host}:{port}\n"
+                "Pairing token clipboard’ga nusxalandi. Premiere paneliga bir marta joylang."
+            )
+        else:
+            self.preview_status.configure(
+                text=f"Bridge ishlayapti: http://{host}:{port}\n"
+                "Clipboard ishlamadi. Pairing token oynada ko‘rsatiladi."
+            )
+            if root is not None:
+                self._show_bridge_pairing_token(bridge.token)
         self.bridge_button.configure(state="disabled")
 
     def send_to_premiere(self) -> None:
