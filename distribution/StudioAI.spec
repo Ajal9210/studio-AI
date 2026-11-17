@@ -6,6 +6,7 @@ from PyInstaller.utils.hooks import collect_all
 ROOT = Path.cwd().resolve()
 datas = [
     (str(ROOT / "configs" / "creative_profiles.yaml"), "configs"),
+    (str(ROOT / "locales" / "uz.json"), "locales"),
     (str(ROOT / "tools" / "ffmpeg" / "VERSION.lock"), "tools/ffmpeg"),
 ]
 binaries = [
