@@ -34,7 +34,7 @@ from .core.policy import PathRole, ProtectionPolicy, build_policy
 from .core.runtime_guard import install_runtime_audit_hook
 from .core.safe_io import SafeWriter
 from .doctor import Check, has_failures, run_doctor
-from .diagnostics.agent import write_diagnostic_report
+from .diagnostics.center import write_diagnostic_center_report
 from .premiere_bridge import PremiereBridge
 
 license_app = typer.Typer(
@@ -134,15 +134,15 @@ def diagnostics_collect(
 ) -> None:
     """Maxfiy ma'lumotlarsiz lokal diagnostika hisobotini yaratadi."""
     try:
-        report = write_diagnostic_report(output)
+        report = write_diagnostic_center_report(output)
     except (OSError, FileExistsError, ValueError) as exc:
         err_console.print(f"[red]Diagnostika hisoboti yaratilmadi:[/red] {exc}")
         raise typer.Exit(code=1) from exc
     console.print("[green]Diagnostika hisoboti yaratildi.[/green]")
-    console.print(f"Schema: {report['schema']}")
-    console.print(f"OS: {report['system']['os']} {report['system']['os_release']}")
-    console.print(f"Premiere versiyalari: {', '.join(report['adobe']['installed_versions']['premiere_pro']) or 'aniqlanmadi'}")
-    console.print(f"Media Encoder versiyalari: {', '.join(report['adobe']['installed_versions']['media_encoder']) or 'aniqlanmadi'}")
+    console.print(f"Qaror: [bold]{report['decision']}[/bold] | {report['decision_reason']}")
+    console.print(f"Tekshiruvlar: PASS={report['summary']['pass']} WARN={report['summary']['warn']} FAIL={report['summary']['fail']} NOT_RUN={report['summary']['not_run']}")
+    for check in report["checks"]:
+        console.print(f"{check['status']}: {check['name']} | {check['evidence']}")
     console.print("Hisobot faqat lokal saqlandi; Cloud'ga yuborilmadi.")
 
 
