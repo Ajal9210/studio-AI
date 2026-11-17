@@ -27,7 +27,16 @@
       },
       body: body ? JSON.stringify(body) : undefined
     }).then(function (response) {
-      if (!response.ok) throw new Error("Bridge HTTP " + response.status);
+      if (!response.ok) {
+        return response.text().then(function (raw) {
+          var code = "unknown_error";
+          try {
+            var payload = JSON.parse(raw);
+            if (payload && typeof payload.error === "string") code = payload.error;
+          } catch (_error) {}
+          throw new Error("Bridge HTTP " + response.status + " [" + code + "]");
+        });
+      }
       return response.status === 204 ? {} : response.json();
     });
   }
@@ -195,6 +204,10 @@
         tokenInput.value = "";
         token = "";
         show("Saved pairing expired or was revoked. Enter the new license-period token once.");
+      } else if (error.message.indexOf("[origin_not_allowed]") >= 0) {
+        show("Bridge panel origin rad etildi. Premiere panelini yangilangan AI Editor Bridge papkasidan qayta o‘rnating; eski CEP paneli ishga tushgan bo‘lishi mumkin. " + error.message);
+      } else if (error.message.indexOf("[loopback_only]") >= 0) {
+        show("Bridge faqat shu kompyuterdagi 127.0.0.1 manzilini qabul qiladi. Paneldagi manzil sozlamasini tekshiring. " + error.message);
       } else {
         show("Cannot connect: " + error.message);
       }
