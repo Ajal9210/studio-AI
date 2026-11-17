@@ -29,17 +29,14 @@ class CloudConnectorError(RuntimeError):
 
 
 def desktop_capabilities(*, premiere_bridge_active: bool) -> list[str]:
-    """Return only capabilities currently available on this desktop instance."""
-    capabilities = [
-        "media-analysis",
-        "scene-detection",
-        "audio-analysis",
-        "xml-export",
-        "render-planning",
-    ]
-    if premiere_bridge_active:
-        capabilities.append("premiere-bridge")
-    return capabilities
+    """Advertise only integrations that are actually active on this desktop.
+
+    Local media analysis and rendering are not Cloud task-worker capabilities.
+    The Cloud worker is not wired into the GUI yet, so those task capabilities
+    must not be advertised or the API could route work to a device that cannot
+    execute it. Premiere Bridge is advertised only while its local server runs.
+    """
+    return ["premiere-bridge"] if premiere_bridge_active else []
 
 
 @dataclass(frozen=True, slots=True)
