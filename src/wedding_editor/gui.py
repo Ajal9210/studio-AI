@@ -1758,18 +1758,18 @@ class WeddingEditorWindow:
                 copied = True
             except tk.TclError:
                 copied = False
-        if copied:
-            self.preview_status.configure(
-                text=f"Bridge ishlayapti: http://{host}:{port}\n"
-                "Pairing token clipboard’ga nusxalandi. Premiere paneliga bir marta joylang."
-            )
-        else:
-            self.preview_status.configure(
-                text=f"Bridge ishlayapti: http://{host}:{port}\n"
-                "Clipboard ishlamadi. Pairing token oynada ko‘rsatiladi."
-            )
-            if root is not None:
-                self._show_bridge_pairing_token(bridge.token)
+        clipboard_status = (
+            "Pairing token clipboard’ga nusxalandi."
+            if copied
+            else "Clipboard avtomatik ishlamadi. Tokenni ochilgan oynadan nusxalang."
+        )
+        self.preview_status.configure(
+            text=f"Bridge ishlayapti: http://{host}:{port}\n{clipboard_status}"
+        )
+        # Always reveal the pairing token in the UI. Clipboard-only delivery was
+        # too easy to miss and looked like token generation had silently stopped.
+        if root is not None:
+            self._show_bridge_pairing_token(bridge.token)
         self.bridge_button.configure(state="disabled")
 
     def send_to_premiere(self) -> None:
