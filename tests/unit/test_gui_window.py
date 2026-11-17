@@ -1014,3 +1014,46 @@ def test_diagnostic_json_is_created_automatically_without_exposing_exception_tex
     assert payload["action"] == "gui_callback"
     assert "secret.mp4" not in reports[0].read_text(encoding="utf-8")
     assert "C:/Users/private" not in reports[0].read_text(encoding="utf-8")
+
+
+
+def test_license_feature_status_distinguishes_selected_and_unselected_modules(
+    window: WeddingEditorWindow,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from types import SimpleNamespace
+
+    window.cloud_session_store = SimpleNamespace(
+        load_settings=lambda: {"base_url": "https://cloud.example"},
+        load_token=lambda: "test-token",
+    )
+
+    class FakeConnector:
+        def __init__(self, _config: object) -> None:
+            pass
+
+        def get_license(self) -> dict[str, object]:
+            return {
+                "plan_code": "automatic_montage",
+                "subscription_status": "active",
+                "selected_features": [
+                    "media_analyzer",
+                    "scene_intelligence",
+                    "synchronization",
+                ],
+            }
+
+    messages: dict[str, str] = {}
+    monkeypatch.setattr(gui, "CloudConnector", FakeConnector)
+    monkeypatch.setattr(
+        gui.messagebox,
+        "showinfo",
+        lambda title, message, **_kwargs: messages.update(title=title, message=message),
+    )
+
+    window.show_license_features()
+
+    assert "✓ Ishlaydi" in messages["message"]
+    assert "◐ Qisman ishlaydi" in messages["message"]
+    assert "◷ Jarayonda" in messages["message"]
+    assert "✕ Ishlamaydi: litsenziyada tanlanmagan" in messages["message"]
