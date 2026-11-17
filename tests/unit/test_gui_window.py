@@ -977,3 +977,26 @@ def test_media_folder_selection_generates_index_and_starts_analysis(
     assert started == ["started"]
     assert (config.source_roots[0] / "original.mp4").read_bytes() == b"original-media-placeholder"
     assert _dialogs_on(window).last[0] == "info"
+
+
+
+def test_diagnostic_json_is_created_automatically_without_exposing_exception_text(
+    window: WeddingEditorWindow,
+    tmp_path: Path,
+) -> None:
+    from wedding_editor.cloud.session import CloudSessionStore
+
+    window.cloud_session_store = CloudSessionStore(tmp_path / "studio-data")
+    window._report_safe_diagnostic(
+        "GUI_CALLBACK_FAILED",
+        "gui_callback",
+        RuntimeError("C:/Users/private/Videos/secret.mp4"),
+    )
+
+    reports = list((tmp_path / "studio-data" / "diagnostics").glob("*.json"))
+    assert len(reports) == 1
+    payload = json.loads(reports[0].read_text(encoding="utf-8"))
+    assert payload["error_code"] == "GUI_CALLBACK_FAILED"
+    assert payload["action"] == "gui_callback"
+    assert "secret.mp4" not in reports[0].read_text(encoding="utf-8")
+    assert "C:/Users/private" not in reports[0].read_text(encoding="utf-8")
