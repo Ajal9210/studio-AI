@@ -237,10 +237,8 @@ class WeddingEditorWindow:
         messagebox.showinfo(
             "Studio AI | Birinchi qadamlar",
             "1. «Yangi loyiha» tugmasini bosing, nom va ijodiy profilni tanlang.\n\n"
-            "2. «Media indeksini tanlash» orqali tayyor media_index.json faylini ulang. "
-            "Bu beta oynasida media papkasini avtomatik indekslash tugmasi hali yo‘q.\n\n"
-            "3. Indeksdagi videoni tanlab, «Videoni ko‘rish» yoki «Sinov videosini yaratish» "
-            "orqali natijani tekshiring.\n\n"
+            "2. «Media papkasini tanlash» tugmasini bosing. Studio AI video, foto va audio fayllarni o‘zi ro‘yxatga oladi. JSON fayl qidirishingiz shart emas.\n\n"
+            "3. Loyiha ichida kerakli ishni tanlang. Studio AI tahlil va tayyorlash bosqichlarini avtomatlashtiradi.\n\n"
             "4. «AI montaj» va eksport imkoniyatlari mavjud, lekin to‘liq semantik AI montaj, "
             "professional rang korreksiyasi va avtomatik transitionlar hali yakunlanmagan.\n\n"
             "5. Muammo bo‘lsa, «Tizimni tekshirish»ni ishga tushiring. Cloud hisobiga "
