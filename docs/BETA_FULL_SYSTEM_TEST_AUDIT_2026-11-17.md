@@ -243,3 +243,35 @@ Additional source-level findings and repairs on `work/real-workstation-validatio
 - Source changes above are committed, but TypeScript/ESLint/Next production build, Python regression suite, Inno Setup compilation, PyInstaller packaging, installer launch, Premiere Pro/Media Encoder E2E and cloud production health checks remain unexecuted.
 - Website AI tools, AI cost ledger/provider configuration and several system-health signals remain explicitly unconnected or informational. Do not label them production-ready.
 - Keep release decision at `HOLD` until the build artifact is produced and verified, automated checks pass, and user-led Windows acceptance evidence is recorded.
+
+
+## CI failure root-cause investigation: 2026-11-17
+
+### Evidence
+
+- The parent commit `f3a52856d455ce019fcde009f1377ef0ba4eed7a`, before the dedicated real-test push-trigger changes, already showed 9 GitHub Actions checks concluding `failure` within roughly 1-2 seconds of starting.
+- The later real-test commit showed the same pattern across Ubuntu and Windows jobs: jobs started and failed within seconds, with no recorded steps.
+- GitHub's job-step endpoint returned an empty step list for representative jobs. The job-log endpoint returned `BlobNotFound`, so there is no runner output, Python traceback, Node error, or build log to diagnose.
+- The failures therefore predate the latest branch-trigger changes. Those changes caused a fresh set of workflows to be scheduled, but they did not introduce the original runner-start failure.
+- The same Cloud API test suite was defined in both `cloud-api-tests.yml` and as a duplicate `cloud-api-tests` job in `desktop-python-tests.yml`. The duplicate job was removed from `desktop-python-tests.yml` to reduce duplicate execution and misleading failure counts.
+
+### Root-cause assessment
+
+**Confirmed:** failure occurs before any workflow step is recorded; this is not evidence of a failing application test. The failure is present on the parent commit and across different runner OS labels.
+
+**Not yet confirmed:** the exact GitHub-side reason. Plausible causes include Actions being restricted/disabled for the private repository or owner, account billing/spending-limit or included-minute restrictions, or GitHub-hosted runner allocation/service trouble. The connected GitHub interface cannot read repository Actions permissions, account billing state, or runner diagnostics, and no job logs exist. It would be inaccurate to claim one of these as the confirmed cause.
+
+### Required external check
+
+In GitHub, inspect:
+1. Repository `Settings → Actions → General`: confirm Actions are enabled and permitted for this private repository.
+2. Owner account `Settings → Billing & Licensing → Usage`: inspect Actions minutes/budget/spending limit and any billing hold.
+3. GitHub Status: check Actions / hosted runners incident history for the failure window.
+
+After confirming these settings, rerun one small Ubuntu workflow first. If it reaches Checkout and records steps, then run the full matrix and Windows package build. Do not infer application test failures from a runner that never starts.
+
+### Corrective action
+
+- Removed the duplicate Cloud API test job from `desktop-python-tests.yml`.
+- Keep the real-test branch isolated; do not merge to production or deploy Supabase/Render while runner-level CI is unresolved.
+- Release decision remains `HOLD`; no EXE/ZIP artifact has been verified.
