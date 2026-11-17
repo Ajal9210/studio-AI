@@ -17,6 +17,7 @@ import math
 import os
 import subprocess
 import tempfile
+from uuid import uuid4
 from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
@@ -392,7 +393,7 @@ def render_single_clip_preview(
     if frame_count < 1:
         raise ValueError("Klip davomiyligi bitta kadrdan ham qisqa.")
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
-    writer = SafeWriter(policy.output_root / f"preview-{stamp}")
+    writer = SafeWriter(policy.output_root / f"preview-{stamp}-{uuid4().hex[:8]}")
     writer.ensure_root(fresh=True)
     output = writer.path(f"WeddingAIEditor_preview_{preset.preset_id}.{preset.container}")
     policy.assert_writable(output)
