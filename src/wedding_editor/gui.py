@@ -681,8 +681,9 @@ class WeddingEditorWindow:
         self.diag.insert(
             "1.0",
             "Lokal konfiguratsiya yuklandi.\n"
-            "Asl media avtomatik ochilmadi.\n"
-            "Diagnostika tugmasini bosing.",
+            "Asl media faqat siz tanlagan papkadan o‘qiladi.\n"
+            "Xatoliklar JSON qidirishni talab qilmaydi: xavfsiz hisobot avtomatik navbatga olinadi.\n"
+            "Cloud hisobiga kirgach, hisobotlar avtomatik yuboriladi.",
         )
         self.diag.configure(state="disabled")
 
@@ -838,10 +839,8 @@ class WeddingEditorWindow:
             initial_error = str(exc)
         else:
             initial_error = ""
-        base_url_var = tk.StringVar(
-            master=dialog,
-            value=os.environ.get("STUDIO_AI_CLOUD_URL", DEFAULT_CLOUD_API_URL) or DEFAULT_CLOUD_API_URL,
-        )
+        # API origin is discovered from the Studio AI website, never entered by users.
+        base_url_var = tk.StringVar(master=dialog, value="")
         email_var = tk.StringVar(master=dialog)
         password_var = tk.StringVar(master=dialog)
         status_var = tk.StringVar(
@@ -892,7 +891,7 @@ class WeddingEditorWindow:
             password_var.set("")
 
         def connect() -> None:
-            base_url = base_url_var.get().strip()
+            base_url = CloudConnector.discover_base_url()
             email = email_var.get().strip()
             password = password_var.get()
 
@@ -918,6 +917,7 @@ class WeddingEditorWindow:
                     self.cloud_session_store.save_settings(
                         {"base_url": base_url, "device_id": device_id}
                     )
+                    self._flush_diagnostic_queue(base_url, access_token)
                     message = "Ulandi. Qurilma hisobingizga ro'yxatdan o'tdi."
                     success = True
                 except (CloudConnectorError, TokenStoreError, OSError, ValueError) as exc:
@@ -934,8 +934,10 @@ class WeddingEditorWindow:
             def worker() -> None:
                 try:
                     access_token = self.cloud_session_store.load_token()
-                    if access_token and saved_url:
-                        CloudConnector(CloudConfig(saved_url, access_token)).logout()
+                    settings = self.cloud_session_store.load_settings()
+                    logout_url = str(settings.get("base_url") or CloudConnector.discover_base_url())
+                    if access_token and logout_url:
+                        CloudConnector(CloudConfig(logout_url, access_token)).logout()
                     self.cloud_session_store.clear_token()
                     message = "Cloud sessiyasi bekor qilindi va lokal token tozalandi."
                     success = True
@@ -1169,6 +1171,12 @@ class WeddingEditorWindow:
 
         files = payload["files"]
         assert isinstance(files, list)
+        # Re-pair Bridge to the newly selected source root. Never retain a stale
+        # source boundary when a tester switches projects or media folders.
+        if self.premiere_bridge is not None:
+            self.premiere_bridge.stop()
+            self.premiere_bridge = None
+            self.bridge_button.configure(state="normal")
         choices = build_video_choices(files)
         self.media_index_path = index_path
         self.active_source_root = source_root
@@ -1191,12 +1199,16 @@ class WeddingEditorWindow:
                 f"{counts['audio']} audio"
             )
         )
+        # The local Bridge starts as soon as the tester selects original media.
+        # Its pairing token remains local and is copied to the clipboard.
+        self.start_premiere_bridge()
         messagebox.showinfo(
             "Media papkasi tayyor",
             f"{counts['total']} ta media fayl topildi.\n"
             f"Video: {counts['videos']} | Rasm: {counts['photos']} | Audio: {counts['audio']}\n"
             f"Indeks: {index_path}\n\n"
-            "Original fayllar o‘zgartirilmadi va Cloud’ga yuklanmadi.",
+            "Original fayllar o‘zgartirilmadi va Cloud’ga yuklanmadi.\n"
+            "Premiere Bridge avtomatik ishga tushirildi; pairing token clipboard’ga nusxalandi.",
             parent=self.root,
         )
         if counts["videos"] > 0:
