@@ -144,6 +144,8 @@ class CloudSessionStore:
         safe = {
             "base_url": str(values.get("base_url", "")).strip()[:512],
             "device_id": str(values.get("device_id", "")).strip()[:128],
+            # Default-deny: missing/invalid values never grant upload consent.
+            "diagnostics_upload_consent": values.get("diagnostics_upload_consent") is True,
         }
         self._atomic_write(
             self.settings_path, json.dumps(safe, ensure_ascii=True, sort_keys=True).encode("utf-8")
