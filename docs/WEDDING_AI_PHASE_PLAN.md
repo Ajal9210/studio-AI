@@ -113,6 +113,8 @@ This phase does not change the product boundary: Premiere is the creative worksp
 - `src/wedding_editor/wedding_scenario.py`: validates the exact 20-stage order and creates a review board without assigning shots to scenes prematurely.
 - `src/wedding_editor/analysis/wedding_events.py`: defines versioned event labels, source-frame ranges, evidence references, confidence and explicit observed/uncertain/unknown states.
 - `tests/unit/test_wedding_scenario_runtime.py` and `tests/unit/test_wedding_events.py`: add contract tests for ordering, evidence, uncertainty, duplicate IDs, media bounds and non-fabricated shot assignment.
+- `src/wedding_editor/analysis/wedding_story_plan.py`: maps evidence-backed event observations to the 20-stage scenario; ambiguous generic labels and low-confidence events go to manual review, and final rendering remains disabled.
+- `tests/unit/test_wedding_story_plan.py`: covers stage mapping, low-confidence review, unknown evidence references and duplicate event IDs.
 
 ### Not yet implemented or verified
 - A semantic video/audio classifier that assigns event labels to real footage.
@@ -122,4 +124,10 @@ This phase does not change the product boundary: Premiere is the creative worksp
 - End-to-end Premiere import and manual review on a supported workstation.
 
 ### CI status
-GitHub Actions runs triggered by the current beta commits reported failures across existing workflow jobs. The connector returned no step-level logs, so the failures cannot yet be attributed to the Wedding changes or unrelated runner/workflow setup. No test suite is claimed as passing until the failure cause is inspected and a green run is recorded.
+GitHub Actions runs triggered by recent beta commits continue to report failures. The job-log endpoint currently returns a missing-log response and step summaries are empty, so the root cause cannot yet be attributed to Wedding code or runner/workflow setup. No test suite is claimed as passing until a green run is recorded.
+
+
+### Next implementation slice
+- Connect a real visual/audio inference provider to emit `WeddingEventsDocument` observations with frame-accurate evidence.
+- Validate each event's evidence shot and frame interval against the indexed shot documents before story-plan creation.
+- Add wedding-specific benchmark clips and human-reviewed ground truth before enabling automatic stage assignment beyond candidate status.
