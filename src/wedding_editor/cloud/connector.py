@@ -1,7 +1,7 @@
 """Authenticated metadata-only client for Studio AI Cloud.
 
 This module deliberately has no media upload, filesystem scanning, or path
-serialization capability. The cloud receives task metadata only; source media
+serialization capability. Error reporting sends only allowlisted diagnostic metadata. The cloud receives task metadata only; source media
 continues to be processed by the local desktop application.
 """
 
