@@ -242,3 +242,24 @@ def test_cloud_api_endpoint_can_be_overridden_by_release_configuration(monkeypat
     monkeypatch.setenv("STUDIO_AI_CLOUD_URL", "https://cloud.example")
     config = CloudConfig.from_environment()
     assert config.base_url == "https://cloud.example"
+
+
+
+def test_get_license_returns_selected_feature_metadata():
+    connector = CloudConnector(CloudConfig("https://cloud.example", "token"))
+    captured = {}
+
+    def fake_request(method, path, payload=None):
+        captured.update(method=method, path=path, payload=payload)
+        return {
+            "plan_code": "starter",
+            "subscription_status": "free",
+            "selected_features": ["media_analyzer"],
+            "slot_limit": 3,
+        }
+
+    connector._request = fake_request
+    result = connector.get_license()
+
+    assert result["selected_features"] == ["media_analyzer"]
+    assert captured == {"method": "GET", "path": "/licenses/me", "payload": None}
