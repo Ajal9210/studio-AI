@@ -11,6 +11,7 @@ on:
       - feature/studio-ai-integrated-release-candidate
       - feature/closed-beta-invite-gate
       - fix/closed-beta-deployment-readiness
+      - beta/windows-desktop-distribution
 
   pull_request:
     branches:
