@@ -1125,25 +1125,21 @@ class WeddingEditorWindow:
 
     def select_media_index(self) -> None:
         """Select the original media folder and generate its index automatically."""
-        if not self.policy.sources:
-            messagebox.showerror(
-                "Manba papkasi sozlanmagan",
-                "Studio AI sozlamalarida SOURCE papkasini belgilang. Original media shu joyda qoladi.",
-                parent=self.root,
-            )
-            return
         selected = filedialog.askdirectory(
             parent=self.root,
             title="Original foto, video va audio joylashgan papkani tanlang",
-            initialdir=str(self.policy.sources[0]),
+            initialdir=str(self.policy.sources[0]) if self.policy.sources else str(Path.home()),
             mustexist=True,
         )
         if not selected:
             return
         try:
             source_root = Path(selected).resolve(strict=True)
+            # The user explicitly selected this original-media folder. Add it
+            # as a read-only SOURCE root without requiring manual YAML editing.
+            self.policy = self.policy.with_source_root(source_root)
             if self.policy.role_of(source_root) is not PathRole.SOURCE:
-                raise ValueError("Tanlangan papka ruxsat etilgan SOURCE papkasi ichida emas.")
+                raise ValueError("Tanlangan papka SOURCE sifatida himoyalanmadi.")
             index_dir = self.policy.output_root / "media-indexes"
             index_dir.mkdir(parents=True, exist_ok=True)
             stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
