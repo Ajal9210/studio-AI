@@ -195,32 +195,70 @@ class WeddingEditorWindow:
     def _report_safe_diagnostic(
         self, error_code: str, action: str, error: BaseException | None = None
     ) -> None:
-        """Queue a privacy-filtered error report; never serialize exception text or paths."""
+        """Persist and retry a privacy-filtered diagnostic without asking users for JSON."""
         try:
-            saved = self.cloud_session_store.load_settings()
-            token = self.cloud_session_store.load_token()
-            base_url = str(saved.get("base_url", "")).strip()
-            if not token or not base_url:
-                return
             import hashlib
 
             exception_type = type(error).__name__ if error is not None else "Unknown"
             fingerprint = hashlib.sha256(
                 f"{error_code}:{exception_type}".encode("utf-8")
             ).hexdigest()
-            connector = CloudConnector(CloudConfig(base_url, token))
-            threading.Thread(
-                target=lambda: connector.report_error(
-                    error_code=error_code,
-                    safe_message="Studio AI ish jarayonida kutilmagan xatolik yuz berdi.",
-                    action=action,
-                    fingerprint=fingerprint,
-                ),
-                name="studio-error-report",
-                daemon=True,
-            ).start()
+            report = {
+                "error_code": error_code,
+                "safe_message": "Studio AI ish jarayonida kutilmagan xatolik yuz berdi.",
+                "action": action,
+                "fingerprint": fingerprint,
+                "app_version": CloudConfig.from_environment().app_version,
+                "platform": "windows",
+                "created_at": datetime.now().astimezone().isoformat(),
+            }
+            report_dir = self.cloud_session_store.data_dir / "diagnostics"
+            report_dir.mkdir(parents=True, exist_ok=True)
+            report_path = report_dir / f"{fingerprint}.json"
+            if not report_path.exists():
+                temporary = report_path.with_suffix(".tmp")
+                temporary.write_text(
+                    json.dumps(report, ensure_ascii=False, sort_keys=True),
+                    encoding="utf-8",
+                )
+                os.replace(temporary, report_path)
+
+            try:
+                saved = self.cloud_session_store.load_settings()
+                token = self.cloud_session_store.load_token()
+            except TokenStoreError:
+                return
+            base_url = str(saved.get("base_url") or DEFAULT_CLOUD_API_URL).strip()
+            if token and base_url:
+                threading.Thread(
+                    target=self._flush_diagnostic_queue,
+                    args=(base_url, token),
+                    name="studio-error-report",
+                    daemon=True,
+                ).start()
         except Exception:
             # Diagnostics must never interrupt local editing or project creation.
+            return
+
+    def _flush_diagnostic_queue(self, base_url: str, token: str) -> None:
+        """Retry locally queued safe reports; remove each only after API acceptance."""
+        report_dir = self.cloud_session_store.data_dir / "diagnostics"
+        try:
+            connector = CloudConnector(CloudConfig(base_url, token))
+            for report_path in sorted(report_dir.glob("*.json"))[:25]:
+                try:
+                    report = json.loads(report_path.read_text(encoding="utf-8"))
+                    connector.report_error(
+                        error_code=str(report["error_code"]),
+                        safe_message=str(report["safe_message"]),
+                        action=str(report["action"]),
+                        fingerprint=str(report["fingerprint"]),
+                    )
+                    report_path.unlink()
+                except (OSError, ValueError, KeyError, TypeError, CloudConnectorError):
+                    # Keep failed reports for the next connection attempt.
+                    continue
+        except (CloudConnectorError, OSError, ValueError):
             return
 
     def _handle_tk_callback_exception(
@@ -630,7 +668,9 @@ class WeddingEditorWindow:
 
             def send_heartbeat() -> None:
                 try:
-                    CloudConnector(CloudConfig(base_url, token)).heartbeat(device_id, state)
+                    connector = CloudConnector(CloudConfig(base_url, token))
+                    connector.heartbeat(device_id, state)
+                    self._flush_diagnostic_queue(base_url, token)
                 except (CloudConnectorError, OSError, ValueError):
                     # A transient outage is retried on the next scheduled heartbeat.
                     return
