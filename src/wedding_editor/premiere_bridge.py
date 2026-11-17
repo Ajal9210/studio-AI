@@ -76,9 +76,9 @@ class PremiereBridge:
 
     @staticmethod
     def _allowed_origin(handler: BaseHTTPRequestHandler) -> bool:
-        # CEP panels using a local file entry point report the opaque origin "null".
+        # CEP builds may expose either the opaque "null" origin or "file://".
         # Native/local clients may omit Origin; arbitrary web origins are rejected.
-        return handler.headers.get("Origin") in {None, "null"}
+        return handler.headers.get("Origin") in {None, "null", "file://"}
 
     def _take_next_command(self) -> dict[str, Any] | None:
         with self._lock:
@@ -122,8 +122,8 @@ class PremiereBridge:
                 self.send_header("X-Content-Type-Options", "nosniff")
                 self.send_header("Referrer-Policy", "no-referrer")
                 origin = self.headers.get("Origin")
-                if origin == "null":
-                    self.send_header("Access-Control-Allow-Origin", "null")
+                if origin in {"null", "file://"}:
+                    self.send_header("Access-Control-Allow-Origin", origin)
                     self.send_header("Access-Control-Allow-Headers", "Authorization, Content-Type")
                     self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
                     self.send_header("Access-Control-Max-Age", "600")
@@ -152,7 +152,7 @@ class PremiereBridge:
             def do_OPTIONS(self) -> None:
                 if not self._preflight_checks():
                     return
-                if self.headers.get("Origin") != "null":
+                if self.headers.get("Origin") not in {"null", "file://"}:
                     self._send(403, {"error": "preflight_origin_required"})
                     return
                 self._send(204, {})
