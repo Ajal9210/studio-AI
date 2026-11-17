@@ -4,6 +4,11 @@ on:
   workflow_dispatch:
   push:
     branches:
+      - beta/fix-and-test
+      - beta/windows-desktop-distribution
+  pull_request:
+    branches:
+      - beta/fix-and-test
       - beta/windows-desktop-distribution
     paths:
       - "src/**"
