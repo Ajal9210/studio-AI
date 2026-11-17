@@ -350,3 +350,31 @@ def test_expired_lease_returns_task_to_queue(api):
     next_claim = client.post("/api/v1/tasks/claim", json={"device_id": device_key})
     assert next_claim.status_code == 200
     assert next_claim.json()["task"]["id"] == task_id
+
+@pytest.mark.parametrize(
+    "options",
+    [
+        {"score": float("nan")},
+        {"score": float("inf")},
+        {"nested": {"nested": {"nested": {"nested": {"nested": {"nested": {"nested": {"nested": {"nested": "too deep"}}}}}}}}},
+        {"items": ["x"] * 1001},
+        {"text": "x" * 16_385},
+    ],
+)
+def test_create_rejects_non_finite_or_unbounded_metadata(api, options):
+    client, *_ = api
+    response = create_task(client, options=options)
+    assert response.status_code == 422
+
+
+def test_complete_rejects_non_finite_result_metadata(api):
+    client, *_ = api
+    task_id = create_task(client).json()["id"]
+    _, _, _, _, device_key, _ = api
+    client.post("/api/v1/tasks/claim", json={"device_id": device_key})
+
+    response = client.post(
+        f"/api/v1/tasks/{task_id}/complete",
+        json={"device_id": device_key, "result": {"confidence": float("nan")}},
+    )
+    assert response.status_code == 422
