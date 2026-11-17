@@ -2,8 +2,9 @@
 
 Sana: 2026-11-17
 Tekshirilgan branch: `beta/windows-desktop-distribution`
-Tekshirilgan commit: `0f22f04fa4757c869601096796e2ae9c58682395`
-Taqqoslash: `main` branch beta uchun ajdod; beta `main`dan 496 commit oldinda va 0 commit ortda.
+Auditning dastlabki tekshiruv commit’i: `0f22f04fa4757c869601096796e2ae9c58682395`
+Keyingi beta tuzatishlari tekshirilgan bosh commit: `9158a95a85c6cfb9cc37ebd24d417310d11cb512`
+Taqqoslash: `main` branch beta uchun ajdod; beta `main`dan 502 commit oldinda va 0 commit ortda.
 
 ## Yakuniy holat
 
@@ -37,8 +38,8 @@ Oldingi Render tekshiruvida API xizmatida `DATABASE_URL` yo‘qligi qayd etilgan
 ### P0: Wedding AI scenariysi Desktop asosiy oqimiga ulanmagan
 `gui.py` ichida `load_wedding_scenario`, `build_wedding_story_plan` yoki `wedding_scenario` import/chaqiruvi yo‘q. 20 bosqichli YAML, event schema va story-plan modullari mavjud, ammo ular foydalanuvchi Desktop oqimidan ishga tushadigan Wedding AI funksiyasiga ulanmagan. Hozirgi holatni to‘liq avtomatik Wedding AI deb bo‘lmaydi.
 
-### P1: Windows paketida Wedding AI YAML konfiguratsiyasi yo‘q
-`src/wedding_editor/wedding_scenario.py` canonical faylni `configs/wedding_montage_scenario.yaml` dan yuklaydi. `distribution/StudioAI.spec` esa `creative_profiles.yaml`, locale fayllari va FFmpeg lock faylini qo‘shadi, lekin Wedding AI YAML faylini `datas` ro‘yxatiga qo‘shmaydi. Wedding AI loader paket ichidan chaqiriladigan bo‘lsa, packaged build konfiguratsiyani topolmasligi mumkin. Buni paketlash testida tuzatish va tekshirish kerak.
+### P1: Windows paketida Wedding AI YAML konfiguratsiyasi yo‘q edi (KOD TUZATILDI, BUILD TASDIQLANMAGAN)
+`src/wedding_editor/wedding_scenario.py` canonical faylni `configs/wedding_montage_scenario.yaml` dan yuklaydi. `distribution/StudioAI.spec` dastlab bu faylni `datas` ro‘yxatiga qo‘shmagan edi. 2026-11-17 kuni YAML resursi PyInstaller spec'ga qo‘shildi, commit `9158a95a85c6cfb9cc37ebd24d417310d11cb512`. Windows package workflow yangi commitda ishga tushdi, lekin runner ajratilmagani sabab build bajarilmadi. Shu sababli tuzatish kiritilgan, ammo paket ichida fayl borligi hali build bilan tasdiqlanmagan.
 
 ### P1: Shaxsiy kabinetda to‘liq hisobot markazi yo‘q
 `web/src/app/account/page.tsx` asosan auth, `/licenses/me`, feature tanlash va support oqimlarini ishlatadi. Task tarixi, ish vaqti, modul sarfi, oylik foydalanish hisoboti va haqiqiy to‘lovlar tarixi ko‘rinmaydi. `cloud-api/app/models/entities.py` da User, Subscription, FeatureEntitlement, LicenseEvent, Device, CloudTask, Audit, Support va ErrorReport modellari bor, ammo Payment/Invoice/Transaction modeli yo‘q. Demak, haqiqiy billing tarixini to‘liq ko‘rsatish uchun backend ham yetishmaydi.
@@ -94,3 +95,19 @@ Yangi workflow triggerlarini qo‘shgan commitlar:
 - `6b6b6a5d749b0c8f0fef860b8dfeb643833b2d08`
 - `658376fad4bfc113910eeb54c44c928e1f4f8d90`
 - `d36249bf396b2167c582bb03b16794eb7f88daec`
+
+
+## 2026-11-17 follow-up: Windows paket resursi va qayta regression
+
+PyInstaller `distribution/StudioAI.spec` ga `configs/wedding_montage_scenario.yaml` qo‘shildi. Bu Wedding AI loader kutadigan resursni portable build ichiga kiritadi. Commit: `9158a95a85c6cfb9cc37ebd24d417310d11cb512`.
+
+Ushbu commitda 7 ta regression workflow qayta ishga tushdi:
+- Windows desktop beta package: run 44007528234, FAILED, runner_id=0, 0 step.
+- Full integration: run 44007528280, barcha 3 job FAILED, runner_id=0, 0 step.
+- Desktop Python: run 44007528231, barcha 3 job FAILED, runner_id=0, 0 step.
+- Desktop Cloud Connector: run 44007528366, FAILED, runner_id=0, 0 step.
+- Web app: run 44007528178, FAILED, runner_id=0, 0 step.
+- Web quality: run 44007528214, FAILED, runner_id=0, 0 step.
+- Cloud API: run 44007528162, FAILED, runner_id=0, 0 step.
+
+Barcha joblar bir necha soniyada runner ajratilmasdan tugagan. Bu natijalar source tests/build bajarilganini anglatmaydi; barcha test qatlamlari hozircha NOT VERIFIED.
