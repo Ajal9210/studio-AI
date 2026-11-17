@@ -3,6 +3,7 @@ name: Full integration regression tests
 on:
   push:
     branches:
+      - work/real-workstation-validation
       - beta/fix-and-test
       - beta/windows-desktop-distribution
       - work/phase-1-integration-candidate
