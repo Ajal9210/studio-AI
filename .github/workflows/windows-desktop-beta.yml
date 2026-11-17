@@ -1,7 +1,10 @@
 name: Windows desktop real-test candidate build
 
 on:
-  # Manual only: no beta push/PR distribution or automatic candidate builds.
+  # Build candidates only from the dedicated real-test branch; beta branches stay disabled.
+  push:
+    branches:
+      - work/real-workstation-validation
   workflow_dispatch:
 
 permissions:
