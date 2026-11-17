@@ -64,7 +64,7 @@ ru.InstallRussian=Установить русский язык
 [Code]
 function SelectedAppLanguage: String;
 begin
-  Result := 'uz';
+  Result := ActiveLanguage;
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
