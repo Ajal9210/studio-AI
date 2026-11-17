@@ -298,3 +298,49 @@ def test_cloud_api_discovery_falls_back_to_pinned_endpoint(monkeypatch):
     monkeypatch.delenv("STUDIO_AI_CLOUD_URL", raising=False)
     with patch("urllib.request.urlopen", side_effect=OSError("offline")):
         assert CloudConnector.discover_base_url() == DEFAULT_CLOUD_API_URL
+
+
+@pytest.mark.parametrize("timeout", [0, -1, 61, float("inf"), float("nan")])
+def test_cloud_config_rejects_invalid_timeouts(timeout):
+    with pytest.raises(CloudConnectorError):
+        CloudConnector(CloudConfig("https://cloud.example", "token", timeout_seconds=timeout))
+
+
+@pytest.mark.parametrize("base_url", [
+    "https://cloud.example:99999", "https://",
+    "https://user:pass@cloud.example", "https://cloud.example/path",
+])
+def test_cloud_config_rejects_malformed_origins(base_url):
+    with pytest.raises(CloudConnectorError):
+        CloudConnector(CloudConfig(base_url, "token"))
+
+
+def test_cloud_config_rejects_header_injection_in_app_version():
+    with pytest.raises(CloudConnectorError):
+        CloudConnector(CloudConfig("https://cloud.example", "token", app_version="1.0\\r\\nX-Evil: yes"))
+
+
+def test_fail_task_rejects_local_paths_before_network_call():
+    connector = CloudConnector(CloudConfig("https://cloud.example", "token"))
+    with pytest.raises(CloudConnectorError, match="lokal fayl"):
+        connector.fail_task("task_123", "desktop-worker-0001", "Failed at C:\\Users\\private\\clip.mp4")
+
+
+def test_fail_task_rejects_file_uri_before_network_call():
+    connector = CloudConnector(CloudConfig("https://cloud.example", "token"))
+    with pytest.raises(CloudConnectorError, match="lokal fayl"):
+        connector.fail_task("task_123", "desktop-worker-0001", "file:///home/user/private.mov")
+
+
+@pytest.mark.parametrize("bad_number", [float("nan"), float("inf"), float("-inf")])
+def test_complete_task_rejects_non_finite_json_numbers(bad_number):
+    connector = CloudConnector(CloudConfig("https://cloud.example", "token"))
+    with pytest.raises(CloudConnectorError, match="NaN"):
+        connector.complete_task("task_123", "desktop-worker-0001", {"score": bad_number})
+
+
+def test_metadata_rejects_keys_that_collide_after_length_limit():
+    connector = CloudConnector(CloudConfig("https://cloud.example", "token"))
+    prefix = "k" * 128
+    with pytest.raises(CloudConnectorError, match="takroriy"):
+        connector.complete_task("task_123", "desktop-worker-0001", {prefix + "a": 1, prefix + "b": 2})
