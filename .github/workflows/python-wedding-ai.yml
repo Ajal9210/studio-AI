@@ -1,0 +1,72 @@
+name: Wedding AI Python checks
+
+on:
+  push:
+    branches:
+      - beta/windows-desktop-distribution
+    paths:
+      - "src/wedding_editor/analysis/**"
+      - "src/wedding_editor/wedding_scenario.py"
+      - "src/wedding_editor/core/**"
+      - "configs/wedding_montage_scenario.yaml"
+      - "tests/unit/test_wedding_*.py"
+      - ".github/workflows/python-wedding-ai.yml"
+      - "pyproject.toml"
+  pull_request:
+    branches:
+      - beta/windows-desktop-distribution
+    paths:
+      - "src/wedding_editor/analysis/**"
+      - "src/wedding_editor/wedding_scenario.py"
+      - "src/wedding_editor/core/**"
+      - "configs/wedding_montage_scenario.yaml"
+      - "tests/unit/test_wedding_*.py"
+      - ".github/workflows/python-wedding-ai.yml"
+      - "pyproject.toml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wedding-ai-python-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  wedding-ai-python:
+    name: Wedding AI unit tests and lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "pytest>=9.2" "pydantic>=2.14" "PyYAML>=6.0" "ruff>=0.14"
+
+      - name: Ruff lint
+        run: |
+          ruff check \
+            src/wedding_editor/analysis/wedding_events.py \
+            src/wedding_editor/analysis/wedding_story_plan.py \
+            src/wedding_editor/wedding_scenario.py \
+            tests/unit/test_wedding_events.py \
+            tests/unit/test_wedding_story_plan.py \
+            tests/unit/test_wedding_scenario_runtime.py
+
+      - name: Wedding AI unit tests
+        env:
+          PYTHONPATH: src
+        run: |
+          pytest -q \
+            tests/unit/test_wedding_events.py \
+            tests/unit/test_wedding_story_plan.py \
+            tests/unit/test_wedding_scenario_runtime.py
