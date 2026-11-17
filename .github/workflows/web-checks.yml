@@ -3,6 +3,7 @@ name: Web application checks
 on:
   push:
     branches:
+      - work/real-workstation-validation
       - work/phase-1-integration-baseline
       - work/phase-1-integration-candidate
       - work/phase-2-staff-security
