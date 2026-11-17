@@ -1527,6 +1527,8 @@ class WeddingEditorWindow:
         self.auto_thread = None
         self.auto_button.configure(state="normal")
         if not succeeded:
+            if isinstance(result, BaseException):
+                self._report_safe_diagnostic("AUTO_MONTAGE_FAILED", "auto_montage", result)
             self.preview_status.configure(text=f"AI montaj tayyorlanmadi: {result}")
             return
         assert isinstance(result, dict)
@@ -1670,6 +1672,7 @@ class WeddingEditorWindow:
                 return
             if event == "failed" and isinstance(payload, Exception):
                 self._finish_render_job()
+                self._report_safe_diagnostic("FINAL_RENDER_FAILED", "final_render", payload)
                 self.preview_status.configure(text=f"Yakuniy render bajarilmadi: {payload}")
                 return
 
@@ -1745,6 +1748,7 @@ class WeddingEditorWindow:
             )
             host, port = bridge.start()
         except (OSError, ValueError, RuntimeError) as exc:
+            self._report_safe_diagnostic("PREMIERE_BRIDGE_START_FAILED", "premiere_bridge", exc)
             self.preview_status.configure(text=f"Bridge ishga tushmadi: {exc}")
             return
         self.premiere_bridge = bridge
