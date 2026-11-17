@@ -3,6 +3,7 @@ name: Desktop Cloud Connector tests
 on:
   push:
     branches:
+      - beta/fix-and-test
       - beta/windows-desktop-distribution
       - feature/device-worker-lease-recovery
       - work/phase-1-integration-candidate
