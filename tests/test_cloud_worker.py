@@ -233,3 +233,44 @@ def test_supported_task_types_are_fixed_and_known():
     assert {
         "creative_plan", "media_analysis", "storyboard", "script", "audio_analysis"
     } == SUPPORTED_TASK_TYPES
+
+
+
+@pytest.mark.parametrize("bad_result", [
+    {"note": "Failed at C:\\Users\\private\\clip.mp4"},
+    {"note": "See file:///home/private.mov"},
+])
+def test_embedded_local_paths_are_rejected_before_completion(bad_result):
+    connector = FakeConnector(task())
+
+    def unsafe(_envelope: CloudTaskEnvelope, _token: Any) -> Mapping[str, Any]:
+        return bad_result
+
+    result = worker(connector, {"script": unsafe}).run_once()
+    assert result.status == "failed"
+    assert connector.completed == []
+    assert connector.failed[0][2] == "Task handler failed."
+
+
+@pytest.mark.parametrize("bad_number", [float("nan"), float("inf"), float("-inf")])
+def test_non_finite_numbers_are_rejected_as_handler_failure(bad_number):
+    connector = FakeConnector(task())
+
+    def unsafe(_envelope: CloudTaskEnvelope, _token: Any) -> Mapping[str, Any]:
+        return {"score": bad_number}
+
+    result = worker(connector, {"script": unsafe}).run_once()
+    assert result.status == "failed"
+    assert connector.completed == []
+
+
+def test_metadata_keys_colliding_after_truncation_are_rejected():
+    connector = FakeConnector(task())
+    prefix = "k" * 128
+
+    def unsafe(_envelope: CloudTaskEnvelope, _token: Any) -> Mapping[str, Any]:
+        return {prefix + "a": 1, prefix + "b": 2}
+
+    result = worker(connector, {"script": unsafe}).run_once()
+    assert result.status == "failed"
+    assert connector.completed == []
