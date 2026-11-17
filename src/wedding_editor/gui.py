@@ -1588,9 +1588,11 @@ class WeddingEditorWindow:
         self.premiere_bridge = bridge
         if getattr(self, "cloud_session_store", None) is not None:
             self._sync_cloud_device_capabilities()
-        with contextlib.suppress(tk.TclError):
-            self.root.clipboard_clear()
-            self.root.clipboard_append(bridge.token)
+        root = getattr(self, "root", None)
+        if root is not None:
+            with contextlib.suppress(tk.TclError):
+                root.clipboard_clear()
+                root.clipboard_append(bridge.token)
         self.preview_status.configure(
             text=f"Bridge ishlayapti: http://{host}:{port}\n"
             "Pairing token clipboard'ga nusxalandi. Premiere paneliga bir marta joylang."
