@@ -921,6 +921,7 @@ class WeddingEditorWindow:
             base_url = CloudConnector.discover_base_url()
             email = email_var.get().strip()
             password = password_var.get()
+            diagnostics_upload_consent = diagnostics_consent_var.get()
 
             def worker() -> None:
                 try:
@@ -945,7 +946,7 @@ class WeddingEditorWindow:
                         {
                             "base_url": base_url,
                             "device_id": device_id,
-                            "diagnostics_upload_consent": diagnostics_consent_var.get(),
+                            "diagnostics_upload_consent": diagnostics_upload_consent,
                         }
                     )
                     self._flush_diagnostic_queue(base_url, access_token)
