@@ -65,7 +65,15 @@ def test_gui_bridge_starts_with_the_single_configured_source(monkeypatch, tmp_pa
         token = "test-token"
 
     class FakeBridge:
-        def __init__(self, output_root: Path, *, source_root: Path, token: str) -> None:
+        def __init__(
+            self,
+            output_root: Path,
+            *,
+            source_root: Path,
+            token: str,
+            entitlement_check=None,
+        ) -> None:
+            created["entitlement_check"] = entitlement_check
             created["output"] = output_root
             created["source"] = source_root
             created["token"] = token
@@ -86,7 +94,10 @@ def test_gui_bridge_starts_with_the_single_configured_source(monkeypatch, tmp_pa
         clipboard_append=lambda _token: None,
     )
     window.start_premiere_bridge()
-    assert created == {"output": output, "source": source, "token": "test-token"}
+    assert created["output"] == output
+    assert created["source"] == source
+    assert created["token"] == "test-token"
+    assert callable(created["entitlement_check"])
     assert "clipboard" in window.preview_status.text.lower()
     assert window.bridge_button.state == "disabled"
 
