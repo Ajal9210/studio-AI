@@ -240,6 +240,10 @@ class WeddingEditorWindow:
                 token = self.cloud_session_store.load_token()
             except TokenStoreError:
                 return
+            # Error reports stay local unless the user explicitly opted in.
+            # Merely connecting a Cloud account is not consent to upload diagnostics.
+            if saved.get("diagnostics_upload_consent") is not True:
+                return
             base_url = str(saved.get("base_url") or DEFAULT_CLOUD_API_URL).strip()
             if token and base_url:
                 threading.Thread(
