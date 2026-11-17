@@ -154,10 +154,6 @@ class SupportApiTests(unittest.TestCase):
         self.assertEqual(inbox.json()["conversations"][0]["id"], second.json()["id"])
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
     def test_desktop_diagnostics_are_private_and_visible_to_staff(self):
         self.register_login("desktop-user@example.com")
         payload = {
@@ -189,3 +185,7 @@ if __name__ == "__main__":
         }
         rejected = self.client.post("/api/v1/diagnostics/report", json=payload)
         self.assertEqual(rejected.status_code, 422)
+
+
+if __name__ == "__main__":
+    unittest.main()
