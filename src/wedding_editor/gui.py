@@ -749,6 +749,61 @@ class WeddingEditorWindow:
             target=sync, name="studio-cloud-capability-sync", daemon=True
         ).start()
 
+    def show_license_features(self) -> None:
+        """Show the user's selected modules and each module's real implementation status."""
+        feature_status = {
+            "media_analyzer": ("AI Media Analyzer", "working"),
+            "scene_intelligence": ("AI Scene Intelligence", "partial"),
+            "synchronization": ("AI Synchronization", "in_progress"),
+            "quality_control": ("AI Quality Control", "partial"),
+            "creative_director": ("AI Creative Director", "in_progress"),
+            "editing_engine": ("AI Editing Engine", "partial"),
+            "motion_engine": ("AI Motion Engine", "in_progress"),
+            "audio_engine": ("AI Audio Engine", "partial"),
+            "text_engine": ("AI Text Engine", "in_progress"),
+            "quality_inspector": ("AI Quality Inspector", "partial"),
+        }
+        try:
+            settings = self.cloud_session_store.load_settings()
+            token = self.cloud_session_store.load_token()
+            if not token:
+                messagebox.showinfo(
+                    "Litsenziya imkoniyatlari",
+                    "Tanlangan modullarni ko‘rish uchun avval Studio AI Cloud hisobiga kiring.",
+                    parent=self.root,
+                )
+                return
+            base_url = str(settings.get("base_url") or DEFAULT_CLOUD_API_URL)
+            license_data = CloudConnector(CloudConfig(base_url, token)).get_license()
+            selected_raw = license_data.get("selected_features", [])
+            selected = set(selected_raw) if isinstance(selected_raw, list) else set()
+            lines = [
+                f"Reja: {license_data.get('plan_code', 'aniqlanmagan')}",
+                f"Litsenziya holati: {license_data.get('subscription_status', 'aniqlanmagan')}",
+                "",
+            ]
+            for code, (name, implementation) in feature_status.items():
+                if code not in selected:
+                    state = "✕ Litsenziyada tanlanmagan"
+                elif implementation == "working":
+                    state = "✓ Ishlaydi"
+                elif implementation == "partial":
+                    state = "◐ Qisman ishlaydi"
+                else:
+                    state = "◷ Jarayonda"
+                lines.append(f"{name}: {state}")
+            messagebox.showinfo(
+                "Studio AI | Litsenziya imkoniyatlari",
+                "\n".join(lines),
+                parent=self.root,
+            )
+        except (CloudConnectorError, TokenStoreError, OSError, ValueError) as exc:
+            messagebox.showwarning(
+                "Litsenziya ma’lumotlari olinmadi",
+                f"Cloud bilan bog‘lanib bo‘lmadi. {exc}",
+                parent=self.root,
+            )
+
     def open_cloud_dialog(self) -> None:
         """Open a local account dialog; passwords are used once and never stored."""
         dialog = tk.Toplevel(self.root)
