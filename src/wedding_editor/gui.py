@@ -898,8 +898,19 @@ class WeddingEditorWindow:
             anchor="w"
         )
         profile_by_label: dict[str, CreativeProfile] = {}
+        profile_status = {
+            "wedding_cinematic": "Jarayonda",
+            "event_documentary": "Qisman ishlaydi",
+            "commercial_brand": "Jarayonda",
+            "product_showcase": "Qisman ishlaydi",
+            "social_reels": "Jarayonda",
+            "automotive_dynamic": "Jarayonda",
+            "custom_flexible": "Qisman ishlaydi",
+            "motion_design": "Jarayonda",
+        }
         for profile in self.profile_catalog.profiles.values():
-            label = f"{profile.name}  |  {profile.project_type}"
+            availability = profile_status.get(profile.profile_id, "Jarayonda")
+            label = f"{profile.name}  |  {availability}"
             profile_by_label[label] = profile
         profile_labels = tuple(profile_by_label)
         default_profile = self.profile_catalog.get(self.profile_catalog.default_profile)
@@ -917,7 +928,12 @@ class WeddingEditorWindow:
             width=43,
         )
         profile_combo.pack(fill="x", pady=(7, 7))
-        description = tk.StringVar(value=default_profile.description)
+        description = tk.StringVar(
+            value=(
+                f"{profile_status.get(default_profile.profile_id, 'Jarayonda')}: "
+                f"{default_profile.description}"
+            )
+        )
         ttk.Label(frame, textvariable=description, style="Muted.TLabel", wraplength=360).pack(
             anchor="w", pady=(0, 14)
         )
@@ -925,7 +941,10 @@ class WeddingEditorWindow:
         def update_description(_event: object = None) -> None:
             selected = profile_by_label.get(profile_choice.get())
             if selected is not None:
-                description.set(selected.description)
+                description.set(
+                    f"{profile_status.get(selected.profile_id, 'Jarayonda')}: "
+                    f"{selected.description}"
+                )
 
         profile_combo.bind("<<ComboboxSelected>>", update_description)
 
