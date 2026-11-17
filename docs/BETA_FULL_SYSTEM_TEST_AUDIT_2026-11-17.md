@@ -293,3 +293,28 @@ Foydalanuvchi talabi bo‘yicha release/acceptance tekshiruvlari keyinga surildi
 - `cloud-api/tests/test_task_safety.py` ga NaN/Infinity, haddan tashqari nesting, katta list/matn va task result NaN holatlari uchun regressiya testlari qo‘shildi.
 
 **Holat:** kod va test fayllari branchga yozildi. CI runnerlar jobni ishga tushirmagani sabab testlar hali PASS deb belgilanmagan. Bu follow-up real kod tuzatishi, lekin to‘liq tizimdagi qolgan P0/P1 funksional integratsiyalar (Desktop Cloud Worker, Wedding AI desktop oqimi, Cloud API production DB konfiguratsiyasi, account billing/reporting va real Premiere acceptance) hali ochiq.
+
+
+## 2026-11-17 follow-up: real-product validation restarted
+
+The dedicated branch now runs only the broad validation layers needed for a production candidate:
+- Full desktop + Cloud API + CEP integration workflow
+- Windows full Python suite + FFmpeg verification + PyInstaller + Inno Setup candidate build
+- Web TypeScript + ESLint + production build
+
+The three workflows were triggered on commit `22d3676c5867ba016ff15dc1d1850f179c108329`:
+- Full integration: run 44091267127
+- Windows real-test candidate: run 44091267144
+- Web quality: run 44091267407
+
+All three were marked FAILED before any step ran. Their jobs have no step summaries/logs (`steps=null`), matching the previously observed GitHub runner-allocation failure. Therefore no code test, web build, Windows package build, or installer build was actually executed. This is an infrastructure BLOCKED result, not a code-test failure and not a PASS.
+
+### Additional integration correction
+
+The Desktop Cloud Connector previously advertised `media-analysis`, `audio-analysis`, `xml-export` and `render-planning` as Cloud-executable device capabilities even though the GUI does not start a Cloud worker and has no registered task handlers. This could make server-side routing believe the device can execute queued work when it cannot. The connector now advertises no Cloud task capabilities until a real worker is active; it advertises only `premiere-bridge` while that local Bridge is running. Regression expectations were updated. Commits:
+- `a8704c3af9de1dd63e245593815cb39f3b7c23e7`
+- `d845fbcc5a0ecd244b20361b519f2e02ffeac1bd`
+
+### Current release decision
+
+**NOT PRODUCTION READY.** Remaining product-level blockers include the missing Desktop Cloud Worker handlers/lifecycle, Wedding AI classifier and Desktop/Premiere workflow, web Studio workspace AI service integration, billing/payment history model, verified production Cloud API database configuration, and real Premiere/Media Encoder acceptance. No production deployment, main merge, or customer release is authorized by this audit.
