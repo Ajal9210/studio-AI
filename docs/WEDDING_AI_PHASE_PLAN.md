@@ -114,7 +114,7 @@ This phase does not change the product boundary: Premiere is the creative worksp
 - `src/wedding_editor/analysis/wedding_events.py`: defines versioned event labels, source-frame ranges, evidence references, confidence and explicit observed/uncertain/unknown states.
 - `tests/unit/test_wedding_scenario_runtime.py` and `tests/unit/test_wedding_events.py`: add contract tests for ordering, evidence, uncertainty, duplicate IDs, media bounds and non-fabricated shot assignment.
 - `src/wedding_editor/analysis/wedding_story_plan.py`: maps evidence-backed event observations to the 20-stage scenario; ambiguous generic labels and low-confidence events go to manual review, and final rendering remains disabled.
-- `tests/unit/test_wedding_story_plan.py`: covers stage mapping, low-confidence review, unknown evidence references and duplicate event IDs.
+- `tests/unit/test_wedding_story_plan.py`: covers stage mapping, low-confidence review, unknown evidence references, duplicate event IDs, cross-media evidence rejection and frame-range overlap.
 
 ### Not yet implemented or verified
 - A semantic video/audio classifier that assigns event labels to real footage.
@@ -129,5 +129,13 @@ GitHub Actions runs triggered by recent beta commits continue to report failures
 
 ### Next implementation slice
 - Connect a real visual/audio inference provider to emit `WeddingEventsDocument` observations with frame-accurate evidence.
-- Validate each event's evidence shot and frame interval against the indexed shot documents before story-plan creation.
+- Integrate `build_wedding_shot_index` with the analysis runner so every story-plan build receives the validated shot index by default.
 - Add wedding-specific benchmark clips and human-reviewed ground truth before enabling automatic stage assignment beyond candidate status.
+
+
+### Evidence-to-shot validation update (2026-11-17)
+- `build_wedding_shot_index` now builds a unique shot lookup from validated `ShotsDocument` records.
+- Story-plan generation can validate that each evidence shot belongs to the event's media asset and that the event's frame interval overlaps the referenced shot.
+- Added regression tests for mismatched media, non-overlapping frame ranges and valid evidence overlap.
+- The legacy ID-only validation remains available for compatibility; production integration must pass `shot_index` to activate the stronger checks.
+- This remains validation of supplied classifier observations, not a visual/audio classifier. No model inference or automatic render has been added.
