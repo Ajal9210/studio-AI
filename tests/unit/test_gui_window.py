@@ -946,3 +946,34 @@ def test_create_project_falls_back_to_default_slug(config: AppConfig) -> None:
 
     assert folder.name.endswith("-tuy")
     assert payload["title"] == "😀🎬"
+
+
+
+def test_media_folder_selection_generates_index_and_starts_analysis(
+    window: WeddingEditorWindow,
+    config: AppConfig,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    assert config.source_roots
+    started: list[str] = []
+    monkeypatch.setattr(
+        gui.filedialog,
+        "askdirectory",
+        lambda **_kwargs: str(config.source_roots[0]),
+        raising=False,
+    )
+    monkeypatch.setattr(
+        window,
+        "start_ai_core_montage",
+        lambda: started.append("started"),
+    )
+
+    window.select_media_index()
+
+    assert window.media_index_path is not None
+    assert window.media_index_path.is_file()
+    assert window.media_index_path.parent.name == "media-indexes"
+    assert len(window.video_choice_by_label) == 1
+    assert started == ["started"]
+    assert (config.source_roots[0] / "original.mp4").read_bytes() == b"original-media-placeholder"
+    assert _dialogs_on(window).last[0] == "info"
