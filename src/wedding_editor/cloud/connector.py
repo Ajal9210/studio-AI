@@ -20,6 +20,7 @@ from typing import Any
 
 
 DEFAULT_CLOUD_API_URL = "https://studio-ai-api-beta-l695.onrender.com"
+DEFAULT_CLOUD_DISCOVERY_URL = "https://studio-ai-web-beta-l695.onrender.com/.well-known/studio-ai.json"
 
 
 class CloudConnectorError(RuntimeError):
@@ -92,6 +93,29 @@ class CloudConnector:
     def __init__(self, config: CloudConfig) -> None:
         self._config = config
         self._base_url = config.validated_base_url()
+
+    @staticmethod
+    def discover_base_url(timeout_seconds: float = 8.0) -> str:
+        """Discover the API origin without asking desktop users to enter it."""
+        configured = os.environ.get("STUDIO_AI_CLOUD_URL", "").strip()
+        if configured:
+            return CloudConfig(configured, "discovery-placeholder").validated_base_url()
+        request = urllib.request.Request(
+            DEFAULT_CLOUD_DISCOVERY_URL,
+            headers={"Accept": "application/json", "User-Agent": "StudioAI-Desktop/0.0.1"},
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=timeout_seconds) as response:
+                raw = response.read(16_385)
+            if len(raw) > 16_384:
+                raise CloudConnectorError("Cloud manzilini aniqlash javobi juda katta.")
+            payload = json.loads(raw.decode("utf-8"))
+            candidate = payload.get("api_base_url") if isinstance(payload, dict) else None
+            if not isinstance(candidate, str):
+                raise CloudConnectorError("Cloud manzilini aniqlash javobi noto'g'ri.")
+            return CloudConfig(candidate.strip(), "discovery-placeholder").validated_base_url()
+        except (urllib.error.URLError, TimeoutError, json.JSONDecodeError, UnicodeDecodeError, OSError, CloudConnectorError):
+            return DEFAULT_CLOUD_API_URL
 
     @classmethod
     def login(
