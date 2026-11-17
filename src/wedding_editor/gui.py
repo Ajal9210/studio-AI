@@ -1568,6 +1568,14 @@ class WeddingEditorWindow:
                 self.preview_status.configure(text=f"Yakuniy render bajarilmadi: {payload}")
                 return
 
+    def _bridge_import_entitled(self) -> bool:
+        """Return the current signed-license decision for every Bridge import path."""
+        try:
+            decision = _create_license_runtime().status()
+            return decision.state == "active" and decision.can_start_jobs
+        except Exception:
+            return False
+
     def start_premiere_bridge(self) -> None:
         if self.premiere_bridge is not None:
             self.preview_status.configure(text="Premiere Bridge allaqachon ishlayapti.")
@@ -1590,6 +1598,7 @@ class WeddingEditorWindow:
                 self.policy.output_root,
                 source_root=source_root,
                 token=credential.token,
+                entitlement_check=self._bridge_import_entitled,
             )
             host, port = bridge.start()
         except (OSError, ValueError, RuntimeError) as exc:
@@ -1614,8 +1623,7 @@ class WeddingEditorWindow:
             self.preview_status.configure(text="Avval Premiere Bridge'ni yoqing.")
             return
         try:
-            entitlement = _create_license_runtime().status()
-            if entitlement.state != "active" or not entitlement.can_start_jobs:
+            if not self._bridge_import_entitled():
                 raise RuntimeError("Faol litsenziya bu amal uchun ruxsat bermaydi.")
         except (RuntimeError, OSError, ValueError) as exc:
             messagebox.showwarning(
