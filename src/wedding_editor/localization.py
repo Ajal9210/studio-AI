@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 import os
 import sys
-from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -71,7 +70,6 @@ def save_language(code: str) -> None:
     os.replace(temporary, path)
 
 
-@lru_cache(maxsize=3)
 def _catalog(code: str) -> dict[str, Any]:
     for root in _locale_roots():
         path = root / f"{code}.json"
