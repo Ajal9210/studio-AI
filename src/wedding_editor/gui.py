@@ -1055,19 +1055,17 @@ class WeddingEditorWindow:
             index_dir.mkdir(parents=True, exist_ok=True)
             stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
             index_path = index_dir / f"media-index-{stamp}.json"
-            index_options: dict[str, object] = {}
             if self.policy.tools_dir is not None:
-                index_options = {
-                    "config": self.config,
-                    "runner": run_tool,
-                    "pinned_loader": load_pinned_tools,
-                }
-            counts = create_media_index(
-                source_root,
-                index_path,
-                self.policy,
-                **index_options,
-            )
+                counts = create_media_index(
+                    source_root,
+                    index_path,
+                    self.policy,
+                    config=self.config,
+                    runner=run_tool,
+                    pinned_loader=load_pinned_tools,
+                )
+            else:
+                counts = create_media_index(source_root, index_path, self.policy)
             payload = _read_media_index(index_path, self.policy)
         except (OSError, ValueError, WeddingEditorError) as exc:
             messagebox.showerror("Media papkasi tahlil qilinmadi", str(exc), parent=self.root)
