@@ -43,6 +43,10 @@ def test_center_holds_until_integration_evidence_exists(monkeypatch: pytest.Monk
     assert report["summary"]["not_run"] == 6
     assert all(item["status"] != "PASS" for item in report["checks"] if item["status"] == "NOT_RUN")
     assert report["policy"]["not_run_counts_as_pass"] is False
+    assert all(isinstance(item["required_for_next_stage"], bool) for item in report["checks"])
+    assert {item["id"] for item in report["checks"]} >= {
+        "ffmpeg_available", "ffprobe_available"
+    }
 
 
 def test_missing_required_adobe_app_blocks_gate(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -54,6 +58,18 @@ def test_missing_required_adobe_app_blocks_gate(monkeypatch: pytest.MonkeyPatch)
         item for item in report["checks"] if item["id"] == "media_encoder_installed"
     )
     assert encoder_check["status"] == "FAIL"
+
+
+def test_missing_optional_ffprobe_is_a_warning_not_a_block(monkeypatch: pytest.MonkeyPatch) -> None:
+    environment = _environment()
+    environment["tools"]["ffprobe_available"] = False
+    monkeypatch.setattr(center, "collect_diagnostic_report", lambda: environment)
+    report = center.build_diagnostic_center_report()
+
+    probe_check = next(item for item in report["checks"] if item["id"] == "ffprobe_available")
+    assert probe_check["status"] == "WARN"
+    assert probe_check["required_for_next_stage"] is False
+    assert report["decision"] == "HOLD"
 
 
 def test_report_writer_never_overwrites(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
