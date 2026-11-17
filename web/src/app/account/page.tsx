@@ -21,6 +21,25 @@ const FEATURES = [
   ["quality_inspector","AI Quality Inspector","Yakuniy eksportdan oldin tekshiruv o‘tkazadi.","partial"],
 ] as const;
 
+const LICENSE_TIERS = {
+  "automatic-montage": {
+    name: ["Avtomatik montaj", "Автоматический монтаж", "Automatic montage"],
+    description: ["Loyiha va original media papkasini tanlang. Avtomatik tahlil va montaj tayyorlash.", "Выберите проект и папку с оригиналами. Автоматический анализ и подготовка монтажа.", "Choose a project and original media folder. Automatic analysis and montage preparation."],
+  },
+  "advertising-montage": {
+    name: ["Reklama montaji", "Рекламный монтаж", "Advertising montage"],
+    description: ["Reklama, mahsulot va brend roliklari uchun ijodiy modullar.", "Творческие модули для рекламы, продуктов и брендов.", "Creative modules for advertising, product and brand videos."],
+  },
+  "studio-full": {
+    name: ["Studio Full", "Studio Full", "Studio Full"],
+    description: ["Barcha Studio AI ijodiy modullari, ular ishga tushirilgan sari.", "Все творческие модули Studio AI по мере их запуска.", "All Studio AI creative modules as they become available."],
+  },
+  "custom-selection": {
+    name: ["Moslashtirilgan tanlov", "Индивидуальный набор", "Custom selection"],
+    description: ["Kerakli modullarni tanlang. Narx tanlov asosida alohida hisoblanadi.", "Выберите нужные модули. Стоимость рассчитывается индивидуально.", "Choose the modules you need. Pricing is calculated from your selection."],
+  },
+} as const;
+
 async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   const response = await fetch(API + path, { ...init, credentials: "include", headers: { "Content-Type": "application/json", ...init.headers } });
   const data = await response.json().catch(() => ({}));
@@ -44,6 +63,7 @@ export default function AccountPage() {
   const [message,setMessage] = useState("");
   const [error,setError] = useState("");
   const [googleEnabled,setGoogleEnabled] = useState(false);
+  const [requestedPlan,setRequestedPlan] = useState<keyof typeof LICENSE_TIERS|null>(null);
 
   const loadAccount = useCallback(async () => {
     const current = await api<User>("/auth/me");
@@ -52,6 +72,11 @@ export default function AccountPage() {
   }, []);
 
   useEffect(() => {
+    const planParam = new URLSearchParams(window.location.search).get("plan");
+    if (planParam && Object.prototype.hasOwnProperty.call(LICENSE_TIERS, planParam)) {
+      setRequestedPlan(planParam as keyof typeof LICENSE_TIERS);
+      setMode("register");
+    }
     let active = true;
     api<{enabled:boolean}>("/auth/google/status").then(result => {
       if (!active) return;
@@ -151,6 +176,12 @@ export default function AccountPage() {
         <p>{tr("Hisobingizni boshqaring, AI modullarini tanlang va ish maydoningizni o‘zingizga moslang.","Управляйте аккаунтом, выбирайте AI-модули и настраивайте рабочее пространство.","Manage your account, choose AI modules and customize your workspace.")}</p>
         <div className="account-assurance"><span>◇</span> {tr("Asl media fayllar bu sahifaga yuklanmaydi va o‘zgartirilmaydi.","Оригинальные медиафайлы не загружаются и не изменяются.","Original media files are not uploaded or modified here.")}</div>
       </div>
+      {requestedPlan && <section className="account-panel requested-plan">
+        <div className="panel-eyebrow">{tr("TANLANGAN LITSENZIYA / SO‘ROV","ВЫБРАННАЯ ЛИЦЕНЗИЯ / ЗАПРОС","SELECTED LICENSE / REQUEST")}</div>
+        <h2>{LICENSE_TIERS[requestedPlan].name[language==="uz"?0:language==="ru"?1:2]}</h2>
+        <p>{LICENSE_TIERS[requestedPlan].description[language==="uz"?0:language==="ru"?1:2]}</p>
+        <small>{tr("Bu hozircha litsenziya so‘rovi. Narx va faollashtirish ma’muriy tasdiqdan keyin belgilanadi.","Пока это запрос лицензии. Цена и активация определяются после подтверждения администратором.","This is a license request only. Pricing and activation require administrator approval.")}</small>
+      </section>}
       {error && <div className="account-alert error">{error}</div>}
       {message && <div className="account-alert">{message}</div>}
       {!user ? <section className="account-panel auth-panel">
