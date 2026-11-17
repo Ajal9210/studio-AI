@@ -175,7 +175,7 @@ def _resolve_indexed_source(
     if not isinstance(raw_root, str) or not raw_root:
         raise ValueError("Indeksda source_root ko'rsatilmagan.")
     source_root = Path(raw_root).resolve(strict=True)
-    if source_root not in policy.sources:
+    if not any(source_root == allowed or source_root.is_relative_to(allowed) for allowed in policy.sources):
         raise ValueError("Indeks manba ildizi amaldagi himoya siyosatiga mos emas.")
 
     relative_value = record.get("relative_path")
