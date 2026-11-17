@@ -19,6 +19,9 @@ from dataclasses import dataclass
 from typing import Any
 
 
+DEFAULT_CLOUD_API_URL = "https://studio-ai-api-beta-l695.onrender.com"
+
+
 class CloudConnectorError(RuntimeError):
     """A safe, user-displayable cloud connection error."""
 
@@ -47,7 +50,7 @@ class CloudConfig:
     @classmethod
     def from_environment(cls) -> CloudConfig:
         return cls(
-            base_url=os.environ.get("STUDIO_AI_CLOUD_URL", "").strip(),
+            base_url=os.environ.get("STUDIO_AI_CLOUD_URL", DEFAULT_CLOUD_API_URL).strip() or DEFAULT_CLOUD_API_URL,
             access_token=os.environ.get("STUDIO_AI_ACCESS_TOKEN", "").strip(),
             timeout_seconds=float(os.environ.get("STUDIO_AI_CLOUD_TIMEOUT", "12")),
             app_version=os.environ.get("STUDIO_AI_APP_VERSION", "0.0.1").strip(),
