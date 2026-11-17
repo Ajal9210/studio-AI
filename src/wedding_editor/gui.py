@@ -159,8 +159,8 @@ class WeddingEditorWindow:
         root.report_callback_exception = self._handle_tk_callback_exception
         root.protocol("WM_DELETE_WINDOW", self.on_close)
         root.title("Studio AI")
-        root.geometry("1080x700")
-        root.minsize(900, 600)
+        root.geometry("1280x800")
+        root.minsize(1080, 700)
         root.configure(bg="#101722")
         style = ttk.Style(root)
         with contextlib.suppress(tk.TclError):
@@ -301,14 +301,14 @@ class WeddingEditorWindow:
             return
 
     def _build(self) -> None:
-        bg = "#0b1020"
-        surface = "#121a2b"
-        surface_2 = "#19243a"
-        border = "#26344d"
-        text = "#edf3ff"
-        muted = "#91a1ba"
-        accent = "#7c9cff"
-        good = "#45d6a0"
+        bg = "#0b0b13"
+        surface = "#151522"
+        surface_2 = "#202033"
+        border = "#34334c"
+        text = "#f3f0fb"
+        muted = "#a6a1b5"
+        accent = "#b18aff"
+        good = "#61dfb3"
         self.root.configure(bg=bg)
 
         style = ttk.Style(self.root)
@@ -407,7 +407,7 @@ class WeddingEditorWindow:
         status.pack(side="right", anchor="center", padx=(12, 0), pady=8)
         tk.Label(
             status,
-            text="?  LOCAL MODE",
+            text="●  LOCAL-FIRST",
             bg="#12352f",
             fg=good,
             font=("Segoe UI", 9, "bold"),
@@ -428,10 +428,10 @@ class WeddingEditorWindow:
             sidebar, text="ISH MAYDONI", bg=surface, fg=muted, font=("Segoe UI", 8, "bold")
         ).pack(anchor="w", padx=16, pady=(18, 10))
         for label, active in (
-            ("?   Loyihalar", True),
-            ("?   Media kutubxonasi", False),
-            ("?   AI montaj", False),
-            ("?   Eksportlar", False),
+            ("⌂   Loyihalar", True),
+            ("▤   Media kutubxonasi", False),
+            ("✦   AI montaj", False),
+            ("⇧   Eksportlar", False),
         ):
             row_bg = "#26385b" if active else surface
             tk.Label(
@@ -450,7 +450,7 @@ class WeddingEditorWindow:
         ).pack(anchor="w", padx=16, pady=(0, 8))
         tk.Label(
             sidebar,
-            text="Asl fayllar himoyalangan | Lokal rejim | Cloud uzatish yo'q",
+            text="Asl media faqat o‘qiladi | Cloud’ga media yuborilmaydi",
             bg=surface,
             fg=good,
             justify="left",
@@ -479,7 +479,7 @@ class WeddingEditorWindow:
             side="left"
         )
         ttk.Button(top, text="Birinchi qadamlar", command=self.show_guide).pack(side="right", padx=(0, 8))
-        ttk.Button(top, text="? Yangilash", command=self.refresh_projects).pack(side="right")
+        ttk.Button(top, text="↻ Yangilash", command=self.refresh_projects).pack(side="right")
         ttk.Button(top, text="Studio AI Cloud", command=self.open_cloud_dialog).pack(
             side="right", padx=(0, 8)
         )
@@ -535,12 +535,12 @@ class WeddingEditorWindow:
             pady=11,
         )
         self.active.pack(fill="x", padx=14, pady=(13, 12))
-        ttk.Button(inspector, text="Media indeksini tanlash", command=self.select_media_index).pack(
+        ttk.Button(inspector, text="Media papkasini tanlash", command=self.select_media_index).pack(
             fill="x", padx=14, pady=(0, 8)
         )
         self.media_status = tk.Label(
             inspector,
-            text="Indeks ulanmagan. Faqat JSON metadata o?qiladi.",
+            text="Original media papkasini tanlang. Fayllar o‘zgartirilmaydi.",
             bg=surface,
             fg=muted,
             font=("Segoe UI", 8),
@@ -550,15 +550,15 @@ class WeddingEditorWindow:
         self.media_status.pack(anchor="w", padx=16, pady=(0, 10))
         self.video_combo = ttk.Combobox(inspector, state="readonly")
         self.video_combo.pack(fill="x", padx=14, pady=(0, 10))
-        self.video_combo.set("Avval media indeksini tanlang")
+        self.video_combo.set("Avval media papkasini tanlang")
         self.render_button = ttk.Button(
             inspector,
-            text="?  Sinov videosini yaratish",
+            text="▶  Sinov videosini yaratish",
             style="Accent.TButton",
             command=self.render_preview,
         )
         self.render_button.pack(fill="x", padx=14, pady=(2, 7))
-        self.open_button = ttk.Button(inspector, text="Videoni ko?rish", command=self.open_preview)
+        self.open_button = ttk.Button(inspector, text="▶  Videoni ko‘rish", command=self.open_preview)
         self.open_button.pack(fill="x", padx=14)
         self.auto_button = ttk.Button(
             inspector,
