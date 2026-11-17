@@ -704,9 +704,12 @@ def test_start_premiere_bridge_success(
     _allow_test_license(monkeypatch)
     window.active_source_root = None
     monkeypatch.setattr(gui, "PremiereBridge", lambda _root, **kwargs: FakeBridge(**kwargs))
+    shown_tokens: list[str] = []
+    monkeypatch.setattr(window, "_show_bridge_pairing_token", shown_tokens.append)
 
     window.start_premiere_bridge()
 
+    assert shown_tokens == ["test-token"]
     assert isinstance(window.premiere_bridge, FakeBridge)
     assert str(window.bridge_button.cget("state")) == "disabled"
     status = str(window.preview_status.cget("text"))
