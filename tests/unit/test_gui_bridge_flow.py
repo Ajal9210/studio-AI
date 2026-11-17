@@ -22,6 +22,18 @@ class _Button:
         self.state = str(kwargs.get("state", ""))
 
 
+def _allow_active_license(monkeypatch) -> None:
+    class Decision:
+        state = "active"
+        can_start_jobs = True
+
+    class Runtime:
+        def status(self):
+            return Decision()
+
+    monkeypatch.setattr(gui, "_create_license_runtime", Runtime)
+
+
 def _window(policy: object) -> gui.WeddingEditorWindow:
     window = object.__new__(gui.WeddingEditorWindow)
     window.policy = policy
@@ -38,7 +50,7 @@ def test_gui_bridge_requires_one_configured_source_root(monkeypatch, tmp_path: P
         )
     )
     window.start_premiere_bridge()
-    assert "bitta aniq SOURCE root" in window.preview_status.text
+    assert "bitta original media papkasini tanlang" in window.preview_status.text
     assert window.premiere_bridge is None
 
 
@@ -52,10 +64,6 @@ def test_gui_bridge_starts_with_the_single_configured_source(monkeypatch, tmp_pa
     class FakeCredential:
         token = "test-token"
 
-    class FakeRuntime:
-        def require_active_bridge_credential(self):
-            return FakeCredential()
-
     class FakeBridge:
         def __init__(self, output_root: Path, *, source_root: Path, token: str) -> None:
             created["output"] = output_root
@@ -66,7 +74,11 @@ def test_gui_bridge_starts_with_the_single_configured_source(monkeypatch, tmp_pa
         def start(self) -> tuple[str, int]:
             return "127.0.0.1", 8765
 
-    monkeypatch.setattr(gui, "_create_license_runtime", FakeRuntime)
+    class FakeStore:
+        def load_or_create(self):
+            return FakeCredential()
+
+    monkeypatch.setattr(gui, "BridgeCredentialStore", FakeStore)
     monkeypatch.setattr(gui, "PremiereBridge", FakeBridge)
     window = _window(SimpleNamespace(sources=(source,), output_root=output))
     window.start_premiere_bridge()
@@ -98,6 +110,7 @@ def test_gui_send_to_premiere_preflights_then_requires_confirmation(
             calls.append(("confirm", receipt_id, confirmed))
             return {"id": "c" * 32}
 
+    _allow_active_license(monkeypatch)
     monkeypatch.setattr(gui.filedialog, "askopenfilename", lambda **_kwargs: str(manifest))
     monkeypatch.setattr(gui.messagebox, "askyesno", lambda *_args, **_kwargs: True)
     window = _window(SimpleNamespace(output_root=output))
@@ -125,6 +138,7 @@ def test_gui_cancel_does_not_queue_import(monkeypatch, tmp_path: Path) -> None:
             calls.append("confirm")
             return {"id": "e" * 32}
 
+    _allow_active_license(monkeypatch)
     monkeypatch.setattr(gui.filedialog, "askopenfilename", lambda **_kwargs: str(manifest))
     monkeypatch.setattr(gui.messagebox, "askyesno", lambda *_args, **_kwargs: False)
     window = _window(SimpleNamespace(output_root=output))
