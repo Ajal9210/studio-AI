@@ -126,19 +126,20 @@ def test_bridge_http_rejects_foreign_origin(tmp_path: Path) -> None:
         bridge.stop()
 
 
-def test_bridge_http_preflight_is_cep_null_origin_only(tmp_path: Path) -> None:
+@pytest.mark.parametrize("origin", ["null", "file://"])
+def test_bridge_http_preflight_accepts_cep_file_origins(tmp_path: Path, origin: str) -> None:
     bridge = PremiereBridge(tmp_path, token="unit-test-token")
     host, port = bridge.start(port=0)
     try:
         request = urllib.request.Request(
             f"http://{host}:{port}/health",
             method="OPTIONS",
-            headers={"Origin": "null", "Access-Control-Request-Method": "GET"},
+            headers={"Origin": origin, "Access-Control-Request-Method": "GET"},
         )
         with urllib.request.urlopen(request, timeout=2) as response:
             assert response.status == 204
             assert response.read() == b""
-            assert response.headers["Access-Control-Allow-Origin"] == "null"
+            assert response.headers["Access-Control-Allow-Origin"] == origin
     finally:
         bridge.stop()
 
