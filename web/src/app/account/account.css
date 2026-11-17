@@ -10,3 +10,9 @@
 .feature-state.working{color:#8ce5b7;background:#2b9d671b;border:1px solid #58c98a55}
 .feature-state.partial{color:#e5c17d;background:#a879241b;border:1px solid #d2a44e55}
 .feature-state.in_progress{color:#c4a7ff;background:#8a63d51b;border:1px solid #a78aff55}
+
+
+.requested-plan{margin:0 auto 20px!important;padding:20px 23px!important;border-color:#b18aff66!important;background:linear-gradient(120deg,#9a65d51b,#ffffff05)!important}
+.requested-plan h2{margin:8px 0;font-size:21px}
+.requested-plan p{margin:0 0 8px;color:#d1c8e1;font-size:11px;line-height:1.65}
+.requested-plan small{color:#a79db9;font-size:9px;line-height:1.6}
