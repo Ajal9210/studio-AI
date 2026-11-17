@@ -1562,18 +1562,23 @@ class WeddingEditorWindow:
         if self.premiere_bridge is not None:
             self.preview_status.configure(text="Premiere Bridge allaqachon ishlayapti.")
             return
-        if self.active_source_root is None:
-            self.preview_status.configure(
-                text="Avval original media papkasini tanlang."
-            )
-            return
+        source_root = getattr(self, "active_source_root", None)
+        if source_root is None:
+            configured_sources = getattr(self.policy, "sources", ())
+            if len(configured_sources) == 1:
+                source_root = configured_sources[0]
+            else:
+                self.preview_status.configure(
+                    text="Avval bitta original media papkasini tanlang."
+                )
+                return
         try:
             # Pairing is a local connection credential, not a paid license token.
             # Paid entitlement is checked separately before an XML import is queued.
             credential = BridgeCredentialStore().load_or_create()
             bridge = PremiereBridge(
                 self.policy.output_root,
-                source_root=self.active_source_root,
+                source_root=source_root,
                 token=credential.token,
             )
             host, port = bridge.start()
@@ -1606,7 +1611,7 @@ class WeddingEditorWindow:
                 "Premiere'ga XML uzatish uchun faol, qurilmaga bog‘langan litsenziya kerak. "
                 "Bridge pairing tokeni litsenziya o‘rnini bosmaydi.\n\n"
                 f"Holat: {exc}",
-                parent=self.root,
+                parent=getattr(self, "root", None),
             )
             return
         manifest_path = filedialog.askopenfilename(
