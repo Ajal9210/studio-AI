@@ -159,3 +159,32 @@ The retry again produced failed jobs with empty step lists. GitHub job-step quer
 5. Run the authorized Windows/Premiere/Media Encoder acceptance tests in `docs/REAL_TEST_REGISTER.md` and `docs/real-workstation-test-plan-2026-11-17.md`.
 
 No production deploy, branch merge, database migration, RLS policy change, secret update, or real-media test was performed during this follow-up.
+
+
+## 2026-11-17 follow-up: Premiere Bridge HTTP and receipt safety
+
+### Source fixes committed
+
+- Commit `aeb9d012f6e0d554a7c4cc2a02a3465f91457698`: strict decimal Content-Length validation, exact request-body length checks, rejection of non-standard JSON NaN/Infinity constants, finite JSON response encoding, and protection of receipts while confirmation is in flight.
+- Commit `9824e20c1c88ff866454f1d1a9c3eaec0e1abbe7`: regression tests for non-finite JSON, malformed Content-Length variants, and truncated request bodies.
+- Commit `8598f73d1f0b36e946b1e89651a47b1fa063298b`: corrected raw HTTP CRLF framing in socket-level regression tests.
+
+### Validation evidence
+
+- The current head is `8598f73d1f0b36e946b1e89651a47b1fa063298b`.
+- Five push workflows and five pull-request workflows were created for this head.
+- All sampled jobs report `runner_id=0`, empty step arrays, and failure before checkout or test execution. No source-level PASS can be inferred.
+- Desktop Commander devices are currently offline, so no workstation-side Python, Windows packaging, Premiere Pro, or Media Encoder validation could be run.
+- The new regression tests are committed but remain NOT VERIFIED until a runner actually executes them.
+
+### Integration boundary confirmed
+
+- GUI starts the local Premiere Bridge only after a single SOURCE root is selected or configured and exposes pairing token through the UI.
+- Cloud heartbeat and capability registration are wired into GUI lifecycle.
+- `DesktopCloudWorker` remains deliberately dormant: GUI does not instantiate it, and the repository has no production task-handler registry wired to safe local operations. Do not enable task claiming until concrete, consent-aware handlers and cancellation/retry behavior are implemented and tested.
+- Wedding AI semantic scene assignment remains pending; the story plan does not invent scene labels.
+- No Render branch switch, environment-secret update, production deploy, PR merge, or EXE replacement was performed.
+
+### Current decision
+
+`HOLD`. The repair branch contains source-level fixes and regression coverage, but tests, Windows packaging, Adobe round-trip, Cloud worker execution, and Wedding AI end-to-end flow remain unverified or unimplemented.
