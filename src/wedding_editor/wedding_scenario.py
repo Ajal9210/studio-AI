@@ -54,7 +54,11 @@ def build_wedding_scene_review_plan(
     shot_ids: list[str],
 ) -> dict[str, Any]:
     """Create a scene review board without inventing semantic shot assignments."""
-    if len(shot_ids) != len(set(shot_ids)) or any(not isinstance(item, str) for item in shot_ids):
+    if not isinstance(shot_ids, list) or any(
+        not isinstance(item, str) or not item.strip() for item in shot_ids
+    ):
+        raise ValueError("shot_ids must contain non-empty strings.")
+    if len(shot_ids) != len(set(shot_ids)):
         raise ValueError("shot_ids must contain unique strings.")
     return {
         "schema": "studio-ai-wedding-scene-review/1",
