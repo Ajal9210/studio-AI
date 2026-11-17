@@ -21,7 +21,7 @@ import pytest
 import wedding_editor.gui as gui
 from wedding_editor.core.config import AppConfig
 from wedding_editor.core.errors import ConfigError
-from wedding_editor.core.policy import build_policy
+from wedding_editor.core.policy import PathRole, build_policy
 from wedding_editor.gui import PROJECT_SCHEMA, WeddingEditorWindow
 
 MEDIA_INDEX_SCHEMA = "wedding-media-index/1"
