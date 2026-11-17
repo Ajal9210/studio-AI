@@ -186,7 +186,7 @@ class WeddingEditorWindow:
         style.map("Treeview", background=[("selected", "#245b86")])
         self._build()
         self.refresh_projects()
-        self.root.after(900, self._show_first_run_guide)
+        self.root.after(2600, self._show_first_run_guide)
         self.root.after(15_000, self._cloud_heartbeat_tick)
 
     def _report_safe_diagnostic(
