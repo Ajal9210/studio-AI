@@ -133,6 +133,7 @@ class WeddingEditorWindow:
         self.active_profile_id = self.profile_catalog.default_profile
         self.projects: dict[str, tuple[Path, dict[str, str]]] = {}
         self.media_index_path: Path | None = None
+        self.active_source_root: Path | None = None
         self.video_choice_by_label: dict[str, dict[str, object]] = {}
         self.preview_path: Path | None = None
         self.rendering = False
@@ -1047,6 +1048,7 @@ class WeddingEditorWindow:
         assert isinstance(files, list)
         choices = build_video_choices(files)
         self.media_index_path = index_path
+        self.active_source_root = source_root
         self.render_job_manifest_path = None
         self.render_job_button.configure(state="disabled")
         self.auto_xml_path = None
@@ -1542,12 +1544,9 @@ class WeddingEditorWindow:
         if self.premiere_bridge is not None:
             self.preview_status.configure(text="Premiere Bridge allaqachon ishlayapti.")
             return
-        if len(self.policy.sources) != 1:
+        if self.active_source_root is None:
             self.preview_status.configure(
-                text=(
-                    "Premiere Bridge uchun bitta aniq SOURCE root kerak. "
-                    "Config'da aynan bitta source_roots papkasini belgilang."
-                )
+                text="Avval original media papkasini tanlang."
             )
             return
         try:
@@ -1556,7 +1555,7 @@ class WeddingEditorWindow:
             credential = BridgeCredentialStore().load_or_create()
             bridge = PremiereBridge(
                 self.policy.output_root,
-                source_root=self.policy.sources[0],
+                source_root=self.active_source_root,
                 token=credential.token,
             )
             host, port = bridge.start()
