@@ -15,11 +15,12 @@ import threading
 import tkinter as tk
 from datetime import datetime
 from pathlib import Path
-from tkinter import filedialog, messagebox, simpledialog, ttk
+from tkinter import filedialog, messagebox, ttk
 from typing import TYPE_CHECKING
 
 from . import gui_media
 from .automation import run_auto_pipeline
+from .bridge_pairing import BridgeCredentialStore
 from .cloud.connector import (
     CloudConfig,
     CloudConnector,
@@ -1556,24 +1557,9 @@ class WeddingEditorWindow:
             )
             return
         try:
-            runtime = _create_license_runtime()
-            try:
-                credential = runtime.require_active_bridge_credential()
-            except RuntimeError:
-                token = simpledialog.askstring(
-                    "Studio AI litsenziyasi",
-                    f"Qurilma ID: {runtime.device_id}\n"
-                    "Litsenziya serveri bergan imzolangan tokenni kiriting:",
-                    show="*",
-                    parent=self.root,
-                )
-                if not token:
-                    self.preview_status.configure(
-                        text="Litsenziya kiritilmadi. Bridge ishga tushmadi."
-                    )
-                    return
-                runtime.activate(token.strip())
-                credential = runtime.require_active_bridge_credential()
+            # Pairing is a local connection credential, not a paid license token.
+            # Paid entitlement is checked separately before an XML import is queued.
+            credential = BridgeCredentialStore().load_or_create()
             bridge = PremiereBridge(
                 self.policy.output_root,
                 source_root=self.policy.sources[0],
@@ -1586,15 +1572,31 @@ class WeddingEditorWindow:
         self.premiere_bridge = bridge
         if getattr(self, "cloud_session_store", None) is not None:
             self._sync_cloud_device_capabilities()
+        with contextlib.suppress(tk.TclError):
+            self.root.clipboard_clear()
+            self.root.clipboard_append(bridge.token)
         self.preview_status.configure(
-            text=f"Bridge ishlayapti: http://{host}:{port}\nToken: {bridge.token}\n"
-            "Premiere panelida tokenni kiriting."
+            text=f"Bridge ishlayapti: http://{host}:{port}\n"
+            "Pairing token clipboard'ga nusxalandi. Premiere paneliga bir marta joylang."
         )
         self.bridge_button.configure(state="disabled")
 
     def send_to_premiere(self) -> None:
         if self.premiere_bridge is None:
             self.preview_status.configure(text="Avval Premiere Bridge'ni yoqing.")
+            return
+        try:
+            entitlement = _create_license_runtime().status()
+            if entitlement.state != "active" or not entitlement.can_start_jobs:
+                raise RuntimeError("Faol litsenziya bu amal uchun ruxsat bermaydi.")
+        except (RuntimeError, OSError, ValueError) as exc:
+            messagebox.showwarning(
+                "Litsenziya talab qilinadi",
+                "Premiere'ga XML uzatish uchun faol, qurilmaga bog‘langan litsenziya kerak. "
+                "Bridge pairing tokeni litsenziya o‘rnini bosmaydi.\n\n"
+                f"Holat: {exc}",
+                parent=self.root,
+            )
             return
         manifest_path = filedialog.askopenfilename(
             title="Studio AI handoff.json faylini tanlang",
