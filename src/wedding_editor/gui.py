@@ -151,6 +151,7 @@ class WeddingEditorWindow:
         self.auto_thread: threading.Thread | None = None
         self.premiere_bridge: PremiereBridge | None = None
         self.cloud_session_store = CloudSessionStore()
+        root.report_callback_exception = self._handle_tk_callback_exception
         root.protocol("WM_DELETE_WINDOW", self.on_close)
         root.title("Studio AI")
         root.geometry("1080x700")
@@ -185,7 +186,79 @@ class WeddingEditorWindow:
         style.map("Treeview", background=[("selected", "#245b86")])
         self._build()
         self.refresh_projects()
+        self.root.after(900, self._show_first_run_guide)
         self.root.after(15_000, self._cloud_heartbeat_tick)
+
+    def _report_safe_diagnostic(
+        self, error_code: str, action: str, error: BaseException | None = None
+    ) -> None:
+        """Queue a privacy-filtered error report; never serialize exception text or paths."""
+        try:
+            saved = self.cloud_session_store.load_settings()
+            token = self.cloud_session_store.load_token()
+            base_url = str(saved.get("base_url", "")).strip()
+            if not token or not base_url:
+                return
+            import hashlib
+
+            exception_type = type(error).__name__ if error is not None else "Unknown"
+            fingerprint = hashlib.sha256(
+                f"{error_code}:{exception_type}".encode("utf-8")
+            ).hexdigest()
+            connector = CloudConnector(CloudConfig(base_url, token))
+            threading.Thread(
+                target=lambda: connector.report_error(
+                    error_code=error_code,
+                    safe_message="Studio AI ish jarayonida kutilmagan xatolik yuz berdi.",
+                    action=action,
+                    fingerprint=fingerprint,
+                ),
+                name="studio-error-report",
+                daemon=True,
+            ).start()
+        except Exception:
+            # Diagnostics must never interrupt local editing or project creation.
+            return
+
+    def _handle_tk_callback_exception(
+        self, exc_type: type[BaseException], exc_value: BaseException, traceback_obj: object
+    ) -> None:
+        self._report_safe_diagnostic("GUI_CALLBACK_FAILED", "gui_callback", exc_value)
+        messagebox.showerror(
+            "Studio AI xatoligi",
+            "Bu amalni bajarishda xatolik yuz berdi. Ma’lumotlaringiz o‘zgartirilmadi. "
+            "Cloud hisobiga ulangan bo‘lsangiz, xavfsiz diagnostika yuboriladi.",
+            parent=self.root,
+        )
+
+    def show_guide(self) -> None:
+        messagebox.showinfo(
+            "Studio AI | Birinchi qadamlar",
+            "1. «Yangi loyiha» tugmasini bosing, nom va ijodiy profilni tanlang.\n\n"
+            "2. «Media indeksini tanlash» orqali tayyor media_index.json faylini ulang. "
+            "Bu beta oynasida media papkasini avtomatik indekslash tugmasi hali yo‘q.\n\n"
+            "3. Indeksdagi videoni tanlab, «Videoni ko‘rish» yoki «Sinov videosini yaratish» "
+            "orqali natijani tekshiring.\n\n"
+            "4. «AI montaj» va eksport imkoniyatlari mavjud, lekin to‘liq semantik AI montaj, "
+            "professional rang korreksiyasi va avtomatik transitionlar hali yakunlanmagan.\n\n"
+            "5. Muammo bo‘lsa, «Tizimni tekshirish»ni ishga tushiring. Cloud hisobiga "
+            "ulangan bo‘lsangiz, GUI xatolari maxfiy ma’lumotlarsiz Admin Error Center’ga yuboriladi.\n\n"
+            "Asl foto, video va audio fayllar o‘zgartirilmaydi. Natijalar faqat tanlangan "
+            "output papkasiga yoziladi.",
+            parent=self.root,
+        )
+
+    def _show_first_run_guide(self) -> None:
+        marker = self.cloud_session_store.data_dir / "onboarding-v1.done"
+        if marker.exists():
+            return
+        self.show_guide()
+        try:
+            marker.parent.mkdir(parents=True, exist_ok=True)
+            marker.write_text("shown\\n", encoding="utf-8")
+        except OSError:
+            # The guide remains available from the header button on every launch.
+            return
 
     def _build(self) -> None:
         bg = "#0b1020"
@@ -365,6 +438,7 @@ class WeddingEditorWindow:
         tk.Label(top, text="Loyihalar", bg=surface, fg=text, font=("Segoe UI", 15, "bold")).pack(
             side="left"
         )
+        ttk.Button(top, text="Birinchi qadamlar", command=self.show_guide).pack(side="right", padx=(0, 8))
         ttk.Button(top, text="? Yangilash", command=self.refresh_projects).pack(side="right")
         ttk.Button(top, text="Studio AI Cloud", command=self.open_cloud_dialog).pack(
             side="right", padx=(0, 8)
@@ -829,30 +903,7 @@ class WeddingEditorWindow:
                     profile_id=selected_profile.profile_id,
                 )
             except (ValueError, OSError, WeddingEditorError) as exc:
-                # Send a fixed privacy-safe code only. Never transmit exception text,
-                # traceback, project title, local paths, or media metadata.
-                try:
-                    saved = self.cloud_session_store.load_settings()
-                    token = self.cloud_session_store.load_token()
-                    base_url = str(saved.get("base_url", "")).strip()
-                    if token and base_url:
-                        import hashlib
-                        fingerprint = hashlib.sha256(
-                            ("PROJECT_CREATE_FAILED:" + type(exc).__name__).encode("utf-8")
-                        ).hexdigest()
-                        connector = CloudConnector(CloudConfig(base_url, token))
-                        threading.Thread(
-                            target=lambda: connector.report_error(
-                                error_code="PROJECT_CREATE_FAILED",
-                                safe_message="Loyiha yaratish jarayonida xatolik yuz berdi.",
-                                action="project_create",
-                                fingerprint=fingerprint,
-                            ),
-                            name="studio-error-report",
-                            daemon=True,
-                        ).start()
-                except Exception:
-                    pass
+                self._report_safe_diagnostic("PROJECT_CREATE_FAILED", "project_create", exc)
                 messagebox.showerror(
                     "Loyiha yaratilmadi",
                     f"{exc}\n\nCloud hisobiga ulangan bo‘lsangiz, xavfsiz texnik xabar Admin markaziga yuboriladi.",
