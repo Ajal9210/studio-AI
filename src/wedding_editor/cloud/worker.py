@@ -9,6 +9,7 @@ mutate original media or invoke external AI providers.
 from __future__ import annotations
 
 import json
+import math
 import re
 import threading
 import time
@@ -127,19 +128,26 @@ def _validate_metadata(value: Mapping[str, Any]) -> dict[str, Any]:
                 normalized = re.sub(r"[^a-z0-9]+", "_", key.lower()).strip("_")
                 if normalized in _FORBIDDEN_KEYS:
                     raise WorkerProtocolError("Local file fields are not allowed in Cloud results.")
-                clean[key[:128]] = visit(child, depth + 1)
+                bounded_key = key[:128]
+                if bounded_key in clean:
+                    raise WorkerProtocolError("Task result contains colliding metadata keys.")
+                clean[bounded_key] = visit(child, depth + 1)
             return clean
         if isinstance(item, (list, tuple)):
             if len(item) > 1000:
                 raise WorkerProtocolError("Task result list is too large.")
             return [visit(child, depth + 1) for child in item]
         if isinstance(item, str):
-            if _LOCAL_PATH.search(item.strip()):
+            if re.search(r"(?:[A-Za-z]:[\\/]|\\\\|file://|/(?:Users|home|mnt|Volumes)/)", item, re.I):
                 raise WorkerProtocolError("Local paths are not allowed in Cloud results.")
             if len(item) > 16_384:
                 raise WorkerProtocolError("Task result text is too long.")
             return item
-        if item is None or isinstance(item, (bool, int, float)):
+        if item is None or isinstance(item, (bool, int)):
+            return item
+        if isinstance(item, float):
+            if not math.isfinite(item):
+                raise WorkerProtocolError("Task result contains a non-finite number.")
             return item
         raise WorkerProtocolError("Task results must contain JSON metadata only.")
 
