@@ -332,7 +332,7 @@ class WeddingEditorWindow:
         self.show_guide()
         try:
             marker.parent.mkdir(parents=True, exist_ok=True)
-            marker.write_text("shown\\n", encoding="utf-8")
+            marker.write_text("shown\n", encoding="utf-8")
         except OSError:
             # The guide remains available from the header button on every launch.
             return
