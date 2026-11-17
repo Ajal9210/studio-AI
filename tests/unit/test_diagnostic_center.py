@@ -40,12 +40,13 @@ def test_center_holds_until_integration_evidence_exists(monkeypatch: pytest.Monk
 
     assert report["schema"] == "studio-ai-diagnostic-center/1"
     assert report["decision"] == "HOLD"
-    assert report["summary"]["not_run"] == 6
+    assert report["summary"]["not_run"] == 10
     assert all(item["status"] != "PASS" for item in report["checks"] if item["status"] == "NOT_RUN")
     assert report["policy"]["not_run_counts_as_pass"] is False
     assert all(isinstance(item["required_for_next_stage"], bool) for item in report["checks"])
     assert {item["id"] for item in report["checks"]} >= {
-        "ffmpeg_available", "ffprobe_available"
+        "ffmpeg_available", "ffprobe_available", "cloud_task_worker",
+        "wedding_ai_desktop_flow", "wedding_semantic_classifier", "updater_recovery"
     }
 
 
