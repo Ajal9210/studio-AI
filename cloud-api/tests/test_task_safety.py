@@ -359,6 +359,7 @@ def test_expired_lease_returns_task_to_queue(api):
         {"nested": {"nested": {"nested": {"nested": {"nested": {"nested": {"nested": {"nested": {"nested": "too deep"}}}}}}}}},
         {"items": ["x"] * 1001},
         {"text": "x" * 16_385},
+        {"text": "x" * (65 * 1024)},
     ],
 )
 def test_create_rejects_non_finite_or_unbounded_metadata(api, options):
