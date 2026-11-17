@@ -50,7 +50,10 @@ def test_missing_required_adobe_app_blocks_gate(monkeypatch: pytest.MonkeyPatch)
     report = center.build_diagnostic_center_report()
 
     assert report["decision"] == "BLOCKED"
-    assert next(item for item in report["checks"] if item["id"] == "media_encoder_installed")["status"] == "FAIL"
+    encoder_check = next(
+        item for item in report["checks"] if item["id"] == "media_encoder_installed"
+    )
+    assert encoder_check["status"] == "FAIL"
 
 
 def test_report_writer_never_overwrites(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
