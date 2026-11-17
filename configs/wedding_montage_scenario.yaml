@@ -1,0 +1,47 @@
+schema_version: 1
+scenario_id: wedding_20_scene_montage
+name: "To‘y montaji uchun to‘liq ssenariy"
+language: uz
+project_type: wedding
+description: "Tasdiqlangan 20 bosqichli to‘y montaji ssenariysi. Tartib standart ketma-ketlik; AI mavjud media dalillariga ko‘ra sahnalarni aniqlaydi."
+defaults:
+  preserve_source_media: true
+  never_delete_originals: true
+  require_user_approval_before_final_render: true
+  allow_manual_scene_reorder: true
+  generate_timed_subtitles_for_speech: true
+  separate_interviews_and_congratulations: true
+audio:
+  speech_detection: true
+  transcription: true
+  subtitle_sync: true
+  music_per_scene: true
+  preserve_speech_intelligibility: true
+  duck_music_under_speech: true
+scenes:
+  - {id: home_exterior, order: 1, title: "Uy ko‘rinishi", purpose: "Tashqi ko‘rinish, hovli va umumiy kadrlar"}
+  - {id: parents_interviews, order: 2, title: "Ota-ona intervyulari", purpose: "Ota-onalarning intervyulari va oilaviy kadrlar", speech: {detect: true, transcribe: true, subtitles: true}}
+  - {id: couple_preparation_music, order: 3, title: "Kelin-kuyov uchun maxsus musiqa", purpose: "Maxsus qo‘shiq ostida tayyorgarlik sahnalari"}
+  - {id: groomsmen_preparation, order: 4, title: "Navkarga tayyorgarlik", purpose: "Kuyov va navkarlarning tayyorgarligi, musiqa bilan uyg‘un montaj"}
+  - {id: groom_groomsmen_cars, order: 5, title: "Kuyov, navkar va mashinalar", purpose: "Avtomobillar, navkarlar va jo‘nash sahnalari"}
+  - {id: arrival_at_bride_home, order: 6, title: "Kelinning uyida kuyov-navkar", purpose: "Kuyov tarafning kelin uyiga kelishi va marosim"}
+  - {id: brides_family, order: 7, title: "Kelinning oilaviy sahnalari", purpose: "Oila a’zolari, yaqinlar va hissiy kadrlar"}
+  - {id: bride_departure, order: 8, title: "Kelinni olib chiqish", purpose: "Kuyovning kelin yoniga borishi va kelinni olib chiqishi"}
+  - {id: wedding_car_journey, order: 9, title: "Avtomobildagi harakat", purpose: "Kelin-kuyov avtomobilda, yo‘l va kuzatuv kadrlari"}
+  - {id: couple_portraits, order: 10, title: "Kelin va kuyovning alohida sahnalari", purpose: "Portretlar, romantik va maxsus kadrlar"}
+  - {id: venue_exterior, order: 11, title: "To‘yxona ko‘rinishi", purpose: "Zal, bezaklar, sahna va umumiy muhit"}
+  - {id: guest_arrivals, order: 12, title: "Mehmonlarning kirishi", purpose: "Mehmonlarni kutib olish va joylashish"}
+  - {id: couple_entrance, order: 13, title: "Kelin-kuyovning kirishi", purpose: "Asosiy tantanali kirish"}
+  - {id: reception_opening, order: 14, title: "Davraning ochilishi", purpose: "Boshlovchi, ochilish va birinchi chiqishlar"}
+  - {id: guests_at_tables, order: 15, title: "Stol atrofidagi mehmonlar", purpose: "Mehmonlar, oilalar va tabiiy lavhalar"}
+  - {id: congratulations, order: 16, title: "Tabriklar", purpose: "Har bir tabrik va nutq alohida aniqlanadi", speech: {detect: true, segment: true, transcribe: true, subtitles: true}}
+  - {id: games_and_dancing, order: 17, title: "O‘yin va raqs", purpose: "Raqslar, chiqishlar va bazm"}
+  - {id: wedding_ending, order: 18, title: "To‘yning tugashi", purpose: "Yakuniy sahnalar va xayrlashuv"}
+  - {id: funny_moments, order: 19, title: "Kulgi lavhalari", purpose: "Qiziqarli, tabiiy va esda qolarli kadrlar"}
+  - {id: end_credits, order: 20, title: "Titrlar", purpose: "Yakuniy nomlar va qo‘shimcha yozuvlar"}
+validation:
+  expected_scene_count: 20
+  require_unique_ids: true
+  require_contiguous_order: true
+  scene_order_is_default_only: true
+  uncertain_scene_assignment: send_to_manual_review
