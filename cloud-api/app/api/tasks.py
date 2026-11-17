@@ -30,19 +30,47 @@ REQUIRED_CAPABILITY = {
 
 
 def _validate_metadata(value: Any) -> None:
-    def walk(item: Any) -> None:
+    """Enforce bounded, finite JSON metadata and reject local media references."""
+    import math
+
+    def walk(item: Any, depth: int = 0) -> None:
+        if depth > 8:
+            raise ValueError("Task metadata nesting is too deep.")
         if isinstance(item, dict):
+            if len(item) > 256:
+                raise ValueError("Task metadata object has too many fields.")
             for key, child in item.items():
-                normalized = re.sub(r"[^a-z0-9]+", "_", str(key).lower()).strip("_")
+                if not isinstance(key, str) or len(key) > 128:
+                    raise ValueError("Task metadata keys must be short strings.")
+                normalized = re.sub(r"[^a-z0-9]+", "_", key.lower()).strip("_")
                 if normalized in FORBIDDEN_OPTION_KEYS:
                     raise ValueError("Local file and media references are not accepted.")
-                walk(child)
+                walk(child, depth + 1)
         elif isinstance(item, list):
+            if len(item) > 1000:
+                raise ValueError("Task metadata list is too large.")
             for child in item:
-                walk(child)
-        elif isinstance(item, str) and LOCAL_PATH.search(item.strip()):
-            raise ValueError("Local filesystem paths are not accepted.")
+                walk(child, depth + 1)
+        elif isinstance(item, str):
+            if len(item) > 16_384:
+                raise ValueError("Task metadata text is too long.")
+            if LOCAL_PATH.search(item.strip()):
+                raise ValueError("Local filesystem paths are not accepted.")
+        elif item is None or isinstance(item, (bool, int)):
+            return
+        elif isinstance(item, float):
+            if not math.isfinite(item):
+                raise ValueError("Task metadata numbers must be finite.")
+        else:
+            raise ValueError("Task metadata must contain JSON-compatible values.")
+
     walk(value)
+    try:
+        encoded = json.dumps(value, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode("utf-8")
+    except (TypeError, ValueError) as exc:
+        raise ValueError("Task metadata must be valid JSON.") from exc
+    if len(encoded) > MAX_RESULT_BYTES:
+        raise ValueError("Task metadata exceeds the 64 KB limit.")
 
 
 class TaskCreateRequest(BaseModel):
@@ -91,7 +119,7 @@ class TaskCompleteRequest(BaseModel):
     def validate_result_metadata(cls, value: dict[str, Any]) -> dict[str, Any]:
         _validate_metadata(value)
         try:
-            encoded = json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+            encoded = json.dumps(value, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode("utf-8")
         except (TypeError, ValueError) as exc:
             raise ValueError("Result must contain JSON metadata only.") from exc
         if len(encoded) > MAX_RESULT_BYTES:
