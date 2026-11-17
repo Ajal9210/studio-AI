@@ -42,7 +42,7 @@ def build_diagnostic_center_report() -> dict[str, Any]:
                 if present
                 else "Installed application version not detected"
             ),
-            "required_for_next_stage": "true",
+            "required_for_next_stage": True,
         })
 
     checks.append({
@@ -54,7 +54,19 @@ def build_diagnostic_center_report() -> dict[str, Any]:
             if environment["tools"]["ffmpeg_available"]
             else "Not found on PATH; optional for initial Adobe connection checks"
         ),
-        "required_for_next_stage": "false",
+        "required_for_next_stage": False,
+    })
+
+    checks.append({
+        "id": "ffprobe_available",
+        "name": "FFprobe available",
+        "status": "PASS" if environment["tools"].get("ffprobe_available", False) else "WARN",
+        "evidence": (
+            "Executable detected"
+            if environment["tools"].get("ffprobe_available", False)
+            else "Not found on PATH; optional for initial Adobe connection checks"
+        ),
+        "required_for_next_stage": False,
     })
 
     for check_id, name in _UNVERIFIED_INTEGRATIONS:
@@ -65,7 +77,7 @@ def build_diagnostic_center_report() -> dict[str, Any]:
             "evidence": (
                 "Requires a separate, authorized integration test on the target Windows workstation"
             ),
-            "required_for_next_stage": "true",
+            "required_for_next_stage": True,
         })
 
     statuses = {item["status"] for item in checks}
