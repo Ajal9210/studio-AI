@@ -49,8 +49,8 @@ Mahsulot talabi bo‘yicha Desktop kichik yordamchi agent bo‘lishi kerak; asos
 ### P1: Premiere integratsiyasi real muhitda tasdiqlanmagan
 `premiere-extension/README.md` panelni Premiere Pro 2023 / host 23.x uchun ko‘rsatadi va CEP extensionni qo‘lda o‘rnatishni talab qiladi. Token kiritish/pairing, panel reconnect, real XML import, sequence track/clip parity, media relink va post-import QC haqiqiy Premiere ichida tekshirilmagan. Import foydalanuvchi tasdig‘ini talab qilishi xavfsizlik bo‘yicha to‘g‘ri, lekin E2E acceptance hali ochiq.
 
-### P1: CI branch qamrovi to‘liq emas
-`.github/workflows/desktop-python-tests.yml`, `desktop-integration-tests.yml` va `desktop-cloud-connector-tests.yml` push trigger ro‘yxatlarida beta branch yo‘q. Windows desktop beta workflow va Cloud/Web workflowlar beta branchni qamrab oladi, ammo alohida Desktop lint/type/pinned-tool va CEP integratsiya workflowlari beta pushlarida avtomatik ishlamaydi.
+### P1: CI branch qamrovi to‘liq emas (TUZATILDI, natija kutilmoqda)
+Dastlab bu uchta workflow beta branchni qamramas edi. 2026-11-17 kuni `.github/workflows/desktop-python-tests.yml`, `desktop-integration-tests.yml` va `desktop-cloud-connector-tests.yml` push/pull request triggerlariga beta branch qo‘shildi. Yangi runlar yaratildi, ammo hosted runner muammosi sabab ularning natijalari hali PASS emas.
 
 ### P2: AI montajning ijodiy funksiyalari to‘liq bajarilmagan
 Avvalgi real-workstation test rejasida transition effect, color-look application, music beat-sync, Motion Design keyframe/shape/typography, camera sync drift va automatic timeline alignment ochiq cheklov sifatida qayd etilgan. Profil konfiguratsiyasida parametr borligi uning timeline yoki renderda amalda qo‘llanishini isbotlamaydi. Scene intelligence ham hozircha heuristic; semantik shaxs/harakat/tadbir klassifikatori sifatida tasdiqlanmagan.
@@ -73,3 +73,24 @@ Avvalgi real-workstation test rejasida transition effect, color-look application
 - `main` branchga merge qilinmadi.
 - Render deploy bajarilmadi.
 - Ushbu audit hisobotidir, to‘liq test PASS sertifikati emas.
+
+
+## 2026-11-17 follow-up: CI qamrovini kengaytirish
+
+Audit davomida aniqlangan branch trigger kamchiligi tuzatildi. Beta branch uchun quyidagi workflowlar endi avtomatik ishga tushadi:
+- Desktop Python safety tests
+- Full integration regression tests (Windows Python suite, Cloud API suite, CEP client test)
+- Desktop Cloud Connector tests
+
+Yangi runlar:
+- Desktop Cloud Connector: 44007447945, FAILED; runner_id=0, 0 step.
+- Desktop Python safety: 44007447934, bir job queued, Windows pinned-tool va Cloud API joblari FAILED; runner ajratilmagan holat kuzatilmoqda.
+- Full integration: 44007442770, Cloud API va CEP joblari FAILED, Desktop job CANCELLED; barchasida runner_id=0. Keyingi commitlar orasidagi concurrency sabab ayrim runlar bekor bo‘lgan.
+- Web/Cloud workflowlar ham yangi commitlarda qayta ishga tushdi va yana runner ajratilmasligi kuzatildi.
+
+Branch trigger tuzatildi, ammo testlar hali bajarilmadi. Bir nechta mustaqil jobdagi `runner_id=0` va `steps=[]` muammosi koddagi assertion xatosi emas, GitHub hosted-runner infratuzilmasi/ishga tushirish muammosiga mos keladi. Buni GitHub Actions xizmatida runner normal ajratilgandan keyingina yakuniy tekshirish mumkin.
+
+Yangi workflow triggerlarini qo‘shgan commitlar:
+- `6b6b6a5d749b0c8f0fef860b8dfeb643833b2d08`
+- `658376fad4bfc113910eeb54c44c928e1f4f8d90`
+- `d36249bf396b2167c582bb03b16794eb7f88daec`
