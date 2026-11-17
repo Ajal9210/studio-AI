@@ -140,7 +140,11 @@ def diagnostics_collect(
         raise typer.Exit(code=1) from exc
     console.print("[green]Diagnostika hisoboti yaratildi.[/green]")
     console.print(f"Qaror: [bold]{report['decision']}[/bold] | {report['decision_reason']}")
-    console.print(f"Tekshiruvlar: PASS={report['summary']['pass']} WARN={report['summary']['warn']} FAIL={report['summary']['fail']} NOT_RUN={report['summary']['not_run']}")
+    summary = report["summary"]
+    console.print(
+        f"Tekshiruvlar: PASS={summary['pass']} WARN={summary['warn']} "
+        f"FAIL={summary['fail']} NOT_RUN={summary['not_run']}"
+    )
     for check in report["checks"]:
         console.print(f"{check['status']}: {check['name']} | {check['evidence']}")
     console.print("Hisobot faqat lokal saqlandi; Cloud'ga yuborilmadi.")
