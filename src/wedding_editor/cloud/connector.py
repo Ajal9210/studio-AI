@@ -188,6 +188,10 @@ class CloudConnector:
             },
         )
 
+    def get_license(self) -> dict[str, Any]:
+        """Fetch the authenticated account's selected Studio AI feature modules."""
+        return self._request("GET", "/licenses/me")
+
     def list_tasks(self, limit: int = 20) -> dict[str, Any]:
         if not 1 <= limit <= 100:
             raise CloudConnectorError("Vazifalar soni 1 dan 100 gacha bo'''lishi kerak.")
