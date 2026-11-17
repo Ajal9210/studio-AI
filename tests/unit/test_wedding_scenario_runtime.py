@@ -57,3 +57,9 @@ def test_invalid_scenario_scene_count_is_rejected(tmp_path: Path):
     path.write_text(yaml.safe_dump(source, allow_unicode=True), encoding="utf-8")
     with pytest.raises(Exception, match="20 ta sahna"):
         load_wedding_scenario(path)
+
+def test_review_plan_rejects_unhashable_or_empty_shot_ids():
+    scenario = load_wedding_scenario()
+    for invalid_ids in ([["nested"]], [""], ["   "], None):
+        with pytest.raises(ValueError, match="shot_ids"):
+            build_wedding_scene_review_plan(scenario, invalid_ids)
