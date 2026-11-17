@@ -244,16 +244,16 @@ def test_bridge_http_rejects_malformed_content_length(
     try:
         with socket.create_connection((host, port), timeout=2) as client:
             request = (
-                "POST /result/" + "d" * 32 + " HTTP/1.1\\r\\n"
-                "Host: localhost\\r\\n"
-                "Authorization: Bearer unit-test-token\\r\\n"
-                "Content-Type: application/json\\r\\n"
-                f"Content-Length: {content_length}\\r\\n"
-                "Connection: close\\r\\n\\r\\n{}"
+                "POST /result/" + "d" * 32 + " HTTP/1.1\r\n"
+                "Host: localhost\r\n"
+                "Authorization: Bearer unit-test-token\r\n"
+                "Content-Type: application/json\r\n"
+                f"Content-Length: {content_length}\r\n"
+                "Connection: close\r\n\r\n{}"
             )
             client.sendall(request.encode("ascii"))
             response = client.recv(4096)
-        assert b"400" in response.split(b"\\r\\n", 1)[0]
+        assert b"400" in response.split(b"\r\n", 1)[0]
     finally:
         bridge.stop()
 
@@ -265,12 +265,12 @@ def test_bridge_http_rejects_truncated_request_body(tmp_path: Path) -> None:
         with socket.create_connection((host, port), timeout=2) as client:
             client.sendall(
                 (
-                    "POST /result/" + "e" * 32 + " HTTP/1.1\\r\\n"
-                    "Host: localhost\\r\\n"
-                    "Authorization: Bearer unit-test-token\\r\\n"
-                    "Content-Type: application/json\\r\\n"
-                    "Content-Length: 20\\r\\n"
-                    "Connection: close\\r\\n\\r\\n{}"
+                    "POST /result/" + "e" * 32 + " HTTP/1.1\r\n"
+                    "Host: localhost\r\n"
+                    "Authorization: Bearer unit-test-token\r\n"
+                    "Content-Type: application/json\r\n"
+                    "Content-Length: 20\r\n"
+                    "Connection: close\r\n\r\n{}"
                 ).encode("ascii")
             )
             client.shutdown(socket.SHUT_WR)
@@ -280,7 +280,7 @@ def test_bridge_http_rejects_truncated_request_body(tmp_path: Path) -> None:
                 if not chunk:
                     break
                 response += chunk
-        assert b"400" in response.split(b"\\r\\n", 1)[0]
+        assert b"400" in response.split(b"\r\n", 1)[0]
         assert b"Incomplete request body." in response
     finally:
         bridge.stop()
