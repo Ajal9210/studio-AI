@@ -1,23 +1,8 @@
-name: Windows desktop beta package
+name: Windows desktop real-test candidate build
 
 on:
+  # Manual only: no beta push/PR distribution or automatic candidate builds.
   workflow_dispatch:
-  push:
-    branches:
-      - beta/fix-and-test
-      - beta/windows-desktop-distribution
-  pull_request:
-    branches:
-      - beta/fix-and-test
-      - beta/windows-desktop-distribution
-    paths:
-      - "src/**"
-      - "tests/**"
-      - "configs/**"
-      - "tools/ffmpeg/VERSION.lock"
-      - "distribution/**"
-      - "pyproject.toml"
-      - ".github/workflows/windows-desktop-beta.yml"
 
 permissions:
   contents: read
@@ -65,7 +50,7 @@ jobs:
         run: pyinstaller --noconfirm --clean distribution/StudioAI.spec
       - name: Create portable ZIP
         shell: pwsh
-        run: Compress-Archive -Path "dist/StudioAI/*" -DestinationPath "dist/StudioAI-Beta-v0.0.1-Windows-x64.zip" -CompressionLevel Optimal
+        run: Compress-Archive -Path "dist/StudioAI/*" -DestinationPath "dist/StudioAI-RealTestCandidate-Windows-x64.zip" -CompressionLevel Optimal
       - name: Install Inno Setup
         run: choco install innosetup --no-progress -y
       - name: Build Windows installer
@@ -80,6 +65,6 @@ jobs:
           name: StudioAI-Beta-v0.0.1-Windows-x64
           path: |
             dist/StudioAI-Beta-v0.0.1-Windows-x64.zip
-            dist/StudioAI-Beta-v0.0.1-Windows-x64-Setup.exe
+            dist/StudioAI-RealTestCandidate-Windows-x64-Setup.exe
           if-no-files-found: error
           retention-days: 14
