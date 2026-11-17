@@ -3,6 +3,7 @@ name: Cloud API safety tests
 on:
   push:
     branches:
+      - work/real-workstation-validation
       - feature/site-workspace-entry-flow
       - feature/device-worker-lease-recovery
       - work/phase-1-integration-candidate
