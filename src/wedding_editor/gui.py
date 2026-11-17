@@ -142,6 +142,8 @@ class WeddingEditorWindow:
         self.projects: dict[str, tuple[Path, dict[str, str]]] = {}
         self.media_index_path: Path | None = None
         self.active_source_root: Path | None = None
+        self.active_project_path: Path | None = None
+        self.active_project_payload: dict[str, str] | None = None
         self.video_choice_by_label: dict[str, dict[str, object]] = {}
         self.preview_path: Path | None = None
         self.rendering = False
@@ -544,6 +546,8 @@ class WeddingEditorWindow:
         self.tree.column("created", width=118, minwidth=95)
         self.tree.column("status", width=76, minwidth=65)
         self.tree.grid(row=0, column=0, sticky="nsew")
+        self.tree.bind("<Double-1>", lambda _event: self.open_project())
+        self.tree.bind("<Return>", lambda _event: self.open_project())
         buttons = tk.Frame(workspace, bg=surface)
         buttons.grid(row=3, column=0, sticky="ew", padx=18, pady=16)
         ttk.Button(
@@ -1064,6 +1068,8 @@ class WeddingEditorWindow:
                 )
                 return
             self.active_profile_id = selected_profile.profile_id
+            self.active_project_path = folder
+            self.active_project_payload = dict(payload)
             dialog.destroy()
             self.refresh_projects()
             self.tree.selection_set(payload["project_id"])
@@ -1111,6 +1117,8 @@ class WeddingEditorWindow:
             messagebox.showerror("Loyiha profili topilmadi", str(exc), parent=self.root)
             return
         self.active_profile_id = profile.profile_id
+        self.active_project_path = folder
+        self.active_project_payload = dict(payload)
         self.active.configure(
             text=(
                 f"Faol loyiha: {payload.get('title', folder.name)}\\n"
@@ -1125,6 +1133,13 @@ class WeddingEditorWindow:
 
     def select_media_index(self) -> None:
         """Select the original media folder and generate its index automatically."""
+        if self.active_project_path is None or self.active_project_payload is None:
+            messagebox.showwarning(
+                "Avval loyiha oching",
+                "Media papkasini biriktirishdan oldin yangi loyiha yarating yoki mavjud loyihani oching.",
+                parent=self.root,
+            )
+            return
         selected = filedialog.askdirectory(
             parent=self.root,
             title="Original foto, video va audio joylashgan papkani tanlang",
@@ -1140,7 +1155,7 @@ class WeddingEditorWindow:
             self.policy = self.policy.with_source_root(source_root)
             if self.policy.role_of(source_root) is not PathRole.SOURCE:
                 raise ValueError("Tanlangan papka SOURCE sifatida himoyalanmadi.")
-            index_dir = self.policy.output_root / "media-indexes"
+            index_dir = self.active_project_path / "media-indexes"
             index_dir.mkdir(parents=True, exist_ok=True)
             stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
             index_path = index_dir / f"media-index-{stamp}.json"
