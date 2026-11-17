@@ -275,3 +275,21 @@ After confirming these settings, rerun one small Ubuntu workflow first. If it re
 - Removed the duplicate Cloud API test job from `desktop-python-tests.yml`.
 - Keep the real-test branch isolated; do not merge to production or deploy Supabase/Render while runner-level CI is unresolved.
 - Release decision remains `HOLD`; no EXE/ZIP artifact has been verified.
+
+## 2026-11-17 follow-up: kod darajasidagi tuzatishlar (test natijasi hali olinmagan)
+
+Foydalanuvchi talabi bo‘yicha release/acceptance tekshiruvlari keyinga surildi; avval aniqlangan ichki kamchiliklar tuzatilmoqda.
+
+### CI takroriy ishlarini qisqartirish
+- `.github/workflows/desktop-python-tests.yml` ichidagi takroriy Cloud API job avval olib tashlangan.
+- `.github/workflows/desktop-integration-tests.yml` ichidagi takroriy Cloud API job ham olib tashlandi. Cloud API uchun PostgreSQL migratsiyalarini ham tekshiradigan mustaqil `cloud-api-tests.yml` saqlanadi.
+- `.github/workflows/web-checks.yml` real-sinov branchida alohida trigger olmaydi; web lint/type/build uchun `web-quality.yml` yagona branch-trigger workflow bo‘lib qoladi.
+- GitHub Actions hosted runner muammosi sabab ushbu workflow o‘zgarishlari bajarilganini hali tasdiqlab bo‘lmaydi.
+
+### Cloud task metadata xavfsizligi
+- `cloud-api/app/api/tasks.py` metadata tekshiruvi chuqurlik, obyekt/list hajmi, kalit va matn uzunligi, JSON-compatible turlar va finite sonlar bilan chegaralandi.
+- NaN va Infinity qiymatlari qat'iy rad etiladi; JSON serializatsiyasi `allow_nan=False` bilan bajariladi.
+- Task input va result uchun 64 KB limit bir xil qo‘llanadi.
+- `cloud-api/tests/test_task_safety.py` ga NaN/Infinity, haddan tashqari nesting, katta list/matn va task result NaN holatlari uchun regressiya testlari qo‘shildi.
+
+**Holat:** kod va test fayllari branchga yozildi. CI runnerlar jobni ishga tushirmagani sabab testlar hali PASS deb belgilanmagan. Bu follow-up real kod tuzatishi, lekin to‘liq tizimdagi qolgan P0/P1 funksional integratsiyalar (Desktop Cloud Worker, Wedding AI desktop oqimi, Cloud API production DB konfiguratsiyasi, account billing/reporting va real Premiere acceptance) hali ochiq.
