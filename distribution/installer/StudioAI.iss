@@ -23,7 +23,7 @@ UninstallDisplayIcon={app}\StudioAI.exe
 ShowLanguageDialog=yes
 
 [Languages]
-Name: "uz"; MessagesFile: "Uzbek.isl"
+Name: "uz"; MessagesFile: "compiler:Default.isl,Uzbek.isl"
 Name: "en"; MessagesFile: "compiler:Default.isl"
 Name: "ru"; MessagesFile: "compiler:Languages\Russian.isl"
 
