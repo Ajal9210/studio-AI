@@ -2,9 +2,11 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
+from wedding_editor.core.config import AppConfig
 from wedding_editor.core.policy import build_policy
 from wedding_editor.gui_media import (
     _read_media_index,
@@ -69,3 +71,70 @@ def test_create_media_index_never_overwrites_existing_index(tmp_path: Path) -> N
         create_media_index(source, index_path, policy)
 
     assert index_path.read_text(encoding="utf-8") == "keep"
+
+
+
+def test_create_media_index_uses_pinned_ffprobe_metadata(tmp_path: Path) -> None:
+    source = tmp_path / "source"
+    output = tmp_path / "output"
+    tools = tmp_path / "tools"
+    source.mkdir()
+    output.mkdir()
+    tools.mkdir()
+    (source / "clip.mp4").write_bytes(b"clip")
+    config = AppConfig(
+        project_root=tmp_path,
+        source_roots=(source,),
+        output_root=output,
+        tools_dir=tools,
+    )
+    policy = build_policy(sources=(source,), output_root=output, tools_dir=tools)
+    probe_payload = {
+        "format": {
+            "filename": str(source / "clip.mp4"),
+            "format_name": "mov,mp4",
+            "duration": "12.5",
+            "size": "4",
+            "bit_rate": "1000",
+        },
+        "streams": [
+            {
+                "index": 0,
+                "codec_type": "video",
+                "codec_name": "h264",
+                "width": 1920,
+                "height": 1080,
+            },
+            {
+                "index": 1,
+                "codec_type": "audio",
+                "codec_name": "aac",
+                "sample_rate": "48000",
+                "channels": 2,
+                "duration": "12.5",
+            },
+        ],
+    }
+    calls: list[list[str]] = []
+
+    def fake_runner(_exe, args, **kwargs):
+        calls.append(args)
+        assert kwargs["input_paths"] == [source / "clip.mp4"]
+        return SimpleNamespace(returncode=0, stdout=json.dumps(probe_payload), stderr="")
+
+    index_path = output / "index.json"
+    create_media_index(
+        source,
+        index_path,
+        policy,
+        config=config,
+        runner=fake_runner,
+        pinned_loader=lambda _path: object(),
+    )
+
+    payload = _read_media_index(index_path, policy)
+    record = payload["files"][0]
+    assert record["duration_seconds"] == "12.5"
+    assert len(record["streams"]) == 2
+    assert record["streams"][1]["sample_rate"] == "48000"
+    assert calls and calls[0][0] == "-v"
