@@ -1,6 +1,6 @@
 # Wedding AI implementation phase
 
-Status: Phase opened; implementation and acceptance testing pending
+Status: WAI-1 contract and 20-stage scenario foundation implemented; semantic classifier, story planner integration, benchmark execution and Premiere validation pending
 Product: Studio AI
 Profile ID: `wedding_cinematic`
 Scope: Wedding-specific creative intelligence on the shared Studio AI AI Core
@@ -104,3 +104,22 @@ Wedding AI is not complete until:
 8. Run synthetic benchmarks, then request a separately approved real-workstation test.
 
 This phase does not change the product boundary: Premiere is the creative workspace, Desktop is the background helper, and complete activity/usage/payment reporting belongs in the website personal account.
+
+
+## 9. Verified implementation progress (2026-11-17)
+
+### Implemented in the beta branch
+- `configs/wedding_montage_scenario.yaml`: the approved 20-stage Uzbek wedding montage scenario is represented as versioned machine-readable configuration, including separate interview/congratulation speech rules and source-protection defaults.
+- `src/wedding_editor/wedding_scenario.py`: validates the exact 20-stage order and creates a review board without assigning shots to scenes prematurely.
+- `src/wedding_editor/analysis/wedding_events.py`: defines versioned event labels, source-frame ranges, evidence references, confidence and explicit observed/uncertain/unknown states.
+- `tests/unit/test_wedding_scenario_runtime.py` and `tests/unit/test_wedding_events.py`: add contract tests for ordering, evidence, uncertainty, duplicate IDs, media bounds and non-fabricated shot assignment.
+
+### Not yet implemented or verified
+- A semantic video/audio classifier that assigns event labels to real footage.
+- Speech recognition, speaker segmentation and subtitle timing connected to the Wedding pipeline.
+- Story-planner decisions and wedding-aware EDL generation using the 20 stages.
+- Measured multicamera sync and wedding benchmark results.
+- End-to-end Premiere import and manual review on a supported workstation.
+
+### CI status
+GitHub Actions runs triggered by the current beta commits reported failures across existing workflow jobs. The connector returned no step-level logs, so the failures cannot yet be attributed to the Wedding changes or unrelated runner/workflow setup. No test suite is claimed as passing until the failure cause is inspected and a green run is recorded.
