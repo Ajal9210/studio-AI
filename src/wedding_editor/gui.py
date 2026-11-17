@@ -282,8 +282,7 @@ class WeddingEditorWindow:
             "3. Loyiha ichida kerakli ishni tanlang. Studio AI tahlil va tayyorlash bosqichlarini avtomatlashtiradi.\n\n"
             "4. «AI montaj» va eksport imkoniyatlari mavjud, lekin to‘liq semantik AI montaj, "
             "professional rang korreksiyasi va avtomatik transitionlar hali yakunlanmagan.\n\n"
-            "5. Muammo bo‘lsa, «Tizimni tekshirish»ni ishga tushiring. Cloud hisobiga "
-            "ulangan bo‘lsangiz, GUI xatolari maxfiy ma’lumotlarsiz Admin Error Center’ga yuboriladi.\n\n"
+            "5. Muammo yuz bersa, texnik hisobot avtomatik yaratiladi va internet tiklanganda Cloud Error Center’ga yuboriladi. JSON faylni izlash yoki qo‘lda yuborish shart emas.\n\n"
             "Asl foto, video va audio fayllar o‘zgartirilmaydi. Natijalar faqat tanlangan "
             "output papkasiga yoziladi.",
             parent=self.root,
