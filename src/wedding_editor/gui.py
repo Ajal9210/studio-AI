@@ -23,6 +23,7 @@ from .cloud.connector import (
     CloudConfig,
     CloudConnector,
     CloudConnectorError,
+    DEFAULT_CLOUD_API_URL,
     desktop_capabilities,
 )
 from .cloud.session import CloudSessionStore, TokenStoreError
@@ -44,6 +45,7 @@ from .gui_media import (
     _resolve_indexed_source,
     build_video_choices,
     count_video_records,
+    create_media_index,
     summarize_media_index,
 )
 from .gui_project import (
@@ -703,7 +705,7 @@ class WeddingEditorWindow:
             initial_error = ""
         base_url_var = tk.StringVar(
             master=dialog,
-            value=str(saved.get("base_url") or os.environ.get("STUDIO_AI_CLOUD_URL", "")),
+            value=str(saved.get("base_url") or os.environ.get("STUDIO_AI_CLOUD_URL", DEFAULT_CLOUD_API_URL) or DEFAULT_CLOUD_API_URL),
         )
         email_var = tk.StringVar(master=dialog)
         password_var = tk.StringVar(master=dialog)
@@ -722,7 +724,6 @@ class WeddingEditorWindow:
             entry = ttk.Entry(panel, textvariable=variable, width=58, show="*" if secret else "")
             entry.pack(fill="x", pady=(4, 10))
 
-        field("Cloud API manzili (HTTPS talab qilinadi, localhost bundan mustasno)", base_url_var)
         field("Email", email_var)
         field("Parol (faqat kirish vaqtida ishlatiladi)", password_var, secret=True)
         tk.Label(
@@ -971,26 +972,41 @@ class WeddingEditorWindow:
         )
 
     def select_media_index(self) -> None:
-        selected = filedialog.askopenfilename(
+        """Select the original media folder and generate its index automatically."""
+        if not self.policy.sources:
+            messagebox.showerror(
+                "Manba papkasi sozlanmagan",
+                "Studio AI sozlamalarida SOURCE papkasini belgilang. Original media shu joyda qoladi.",
+                parent=self.root,
+            )
+            return
+        selected = filedialog.askdirectory(
             parent=self.root,
-            title="Media indeksini tanlang",
-            initialdir=str(self.policy.output_root),
-            filetypes=[("Media index JSON", "*.json")],
+            title="Original foto, video va audio joylashgan papkani tanlang",
+            initialdir=str(self.policy.sources[0]),
+            mustexist=True,
         )
         if not selected:
             return
         try:
-            index_path = Path(selected)
+            source_root = Path(selected).resolve(strict=True)
+            if self.policy.role_of(source_root) is not PathRole.SOURCE:
+                raise ValueError("Tanlangan papka ruxsat etilgan SOURCE papkasi ichida emas.")
+            index_dir = self.policy.output_root / "media-indexes"
+            index_dir.mkdir(parents=True, exist_ok=True)
+            stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+            index_path = index_dir / f"media-index-{stamp}.json"
+            counts = create_media_index(source_root, index_path, self.policy)
             summary = summarize_media_index(index_path, self.policy)
             payload = _read_media_index(index_path, self.policy)
         except (OSError, ValueError, WeddingEditorError) as exc:
-            messagebox.showerror("Media indeksi o'qilmadi", str(exc), parent=self.root)
+            messagebox.showerror("Media papkasi tahlil qilinmadi", str(exc), parent=self.root)
+            self._report_safe_diagnostic("MEDIA_INDEX_FAILED", "media_index", exc)
             return
 
         files = payload["files"]
         assert isinstance(files, list)
         choices = build_video_choices(files)
-
         self.media_index_path = index_path
         self.render_job_manifest_path = None
         self.render_job_button.configure(state="disabled")
@@ -1001,7 +1017,7 @@ class WeddingEditorWindow:
         if choices:
             self.video_combo.current(0)
         else:
-            self.video_combo.set("Indeksda video klip topilmadi")
+            self.video_combo.set("Video fayl topilmadi")
         self.preview_path = None
         self.preview_status.configure(text="Eksport hali bajarilmagan.")
         duration = int(summary["video_duration_seconds"])
@@ -1009,16 +1025,17 @@ class WeddingEditorWindow:
         minutes, seconds = divmod(remainder, 60)
         self.media_status.configure(
             text=(
-                f"Indeks ko'rildi: {summary['total']} yozuv | "
-                f"{summary['videos']} video | {summary['photos']} rasm | "
-                f"{summary['audio']} audio"
+                f"Avtomatik indeks tayyor: {counts['total']} fayl | "
+                f"{counts['videos']} video | {counts['photos']} rasm | "
+                f"{counts['audio']} audio"
             )
         )
         messagebox.showinfo(
-            "Media indeksi tayyor",
-            f"Video davomiyligi: {hours:02d}:{minutes:02d}:{seconds:02d}\n"
-            f"Tanlash mumkin bo'lgan video: {len(choices)} ta.\n"
-            "Hozircha media fayllari ochilmadi.",
+            "Media papkasi tayyor",
+            f"{counts['total']} ta media fayl topildi.\n"
+            f"Video: {counts['videos']} | Rasm: {counts['photos']} | Audio: {counts['audio']}\n"
+            f"Indeks: {index_path}\n\n"
+            "Original fayllar o‘zgartirilmadi va Cloud’ga yuklanmadi.",
             parent=self.root,
         )
 
