@@ -7,6 +7,7 @@ on:
       - work/phase-1-integration-candidate
       - work/phase-2-staff-security
       - work/phase-4-web-cloud-workspace
+      - beta/windows-desktop-distribution
 
   pull_request:
     branches:
