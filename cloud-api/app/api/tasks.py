@@ -32,6 +32,18 @@ LOCAL_PATH = re.compile(
     r"|cr3|nef|arw|raf|braw|r3d|exr|dpx|prores)(?![A-Za-z0-9])",
     re.IGNORECASE,
 )
+
+
+def _normalize_metadata_key(key: object) -> str:
+    spaced = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", str(key).strip())
+    return re.sub(r"[^a-z0-9]+", "_", spaced.lower()).strip("_")
+
+
+def _is_forbidden_metadata_key(key: object) -> bool:
+    normalized = _normalize_metadata_key(key)
+    return normalized in FORBIDDEN_OPTION_KEYS or normalized.endswith(SENSITIVE_KEY_SUFFIXES)
+
+
 MAX_RESULT_BYTES = 64 * 1024
 WORKER_LEASE = timedelta(minutes=10)
 REQUIRED_CAPABILITY = {
