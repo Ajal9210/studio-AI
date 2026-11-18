@@ -1,6 +1,6 @@
 # Pinned FFmpeg build — loyiha ichida, tizimdagi versiyaga bog'lanmaydi.
 version: 9.0.2-essentials_build
-source: https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip
+source: https://www.gyan.dev/ffmpeg/builds/packages/ffmpeg-9.0.2-essentials_build.zip
 pinned_at_utc: 2026-11-13
 
 binaries:
