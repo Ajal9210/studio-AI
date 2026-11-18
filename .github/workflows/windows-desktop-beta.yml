@@ -30,7 +30,7 @@ jobs:
         shell: pwsh
         run: |
           $archive = Join-Path $env:RUNNER_TEMP "ffmpeg.zip"
-          Invoke-WebRequest -Uri "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip" -OutFile $archive
+          Invoke-WebRequest -Uri "https://www.gyan.dev/ffmpeg/builds/packages/ffmpeg-9.0.2-essentials_build.zip" -OutFile $archive
           $extract = Join-Path $env:RUNNER_TEMP "ffmpeg"
           Expand-Archive -Path $archive -DestinationPath $extract -Force
           $bin = Get-ChildItem -Path $extract -Directory -Recurse | Where-Object { (Test-Path (Join-Path $_.FullName "ffmpeg.exe")) -and (Test-Path (Join-Path $_.FullName "ffprobe.exe")) } | Select-Object -First 1
