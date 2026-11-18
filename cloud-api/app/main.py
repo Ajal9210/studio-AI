@@ -32,6 +32,7 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "PATCH"],
     allow_headers=["Authorization", "Content-Type"],
+    expose_headers=["Retry-After"],
 )
 app.include_router(health_router, prefix=settings.api_prefix)
 app.include_router(licenses_router, prefix=settings.api_prefix)
