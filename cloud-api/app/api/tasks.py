@@ -15,11 +15,32 @@ from app.models import CloudTask, Device
 router = APIRouter(prefix="/tasks", tags=["cloud tasks"])
 FORBIDDEN_OPTION_KEYS = {
     "file_path", "media_path", "absolute_path", "filename", "file_name",
-    "media_bytes", "file_bytes", "binary", "thumbnail", "project_file",
+    "filepath", "media_bytes", "file_bytes", "binary", "thumbnail", "project_file",
     "source_path", "output_path", "local_path", "relative_path", "folder_path",
-    "directory", "file_uri", "media_uri", "source_uri", "local_uri",
+    "directory", "file_uri", "media_uri", "source_uri", "local_uri", "path",
 }
-LOCAL_PATH = re.compile(r"[A-Za-z]:[\\/]|\\\\|/(?:Users|home|mnt|Volumes)/", re.IGNORECASE)
+SENSITIVE_KEY_SUFFIXES = (
+    "_path", "_file", "_filename", "_uri", "_directory", "_folder", "_bytes",
+)
+LOCAL_PATH = re.compile(
+    r"\\bfile:|\\\\\\\\|(?<![A-Za-z0-9+.-])[A-Za-z]:[\\\\/]"
+    r"|/(?:Users|home|mnt|Volumes|private|var|tmp|opt|root|srv|media)/"
+    r"|(?<![A-Za-z0-9._])\\.\\.?[\\\\/]|(?<![A-Za-z0-9])~[\\\\/]"
+    r"|\\.(?:mp4|m4v|mov|mts|mxf|avi|mkv|webm|wav|mp3|aac|flac|aiff|aif"
+    r"|prproj|prtextstyle|aep|aepx|psd|png|jpe?g|tiff?|heic|heif|dng|cr2"
+    r"|cr3|nef|arw|raf|braw|r3d|exr|dpx|prores)(?![A-Za-z0-9])",
+    re.IGNORECASE,
+)
+
+
+def _normalize_metadata_key(key: object) -> str:
+    spaced = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", str(key).strip())
+    return re.sub(r"[^a-z0-9]+", "_", spaced.lower()).strip("_")
+
+
+def _is_forbidden_metadata_key(key: object) -> bool:
+    normalized = _normalize_metadata_key(key)
+    return normalized in FORBIDDEN_OPTION_KEYS or normalized.endswith(SENSITIVE_KEY_SUFFIXES)
 MAX_RESULT_BYTES = 64 * 1024
 WORKER_LEASE = timedelta(minutes=10)
 REQUIRED_CAPABILITY = {
@@ -42,8 +63,7 @@ def _validate_metadata(value: Any) -> None:
             for key, child in item.items():
                 if not isinstance(key, str) or len(key) > 128:
                     raise ValueError("Task metadata keys must be short strings.")
-                normalized = re.sub(r"[^a-z0-9]+", "_", key.lower()).strip("_")
-                if normalized in FORBIDDEN_OPTION_KEYS:
+                if _is_forbidden_metadata_key(key):
                     raise ValueError("Local file and media references are not accepted.")
                 walk(child, depth + 1)
         elif isinstance(item, list):
