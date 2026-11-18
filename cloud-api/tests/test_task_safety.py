@@ -185,6 +185,10 @@ def test_claim_rejects_device_owned_by_another_user(api):
         {"file_path": "C:\\Users\\person\\video.mp4"},
         {"nested": {"source_path": "/home/person/video.mp4"}},
         {"media": ["\\\\server\\share\\clip.mov"]},
+        {"filePath": "C:\\Media\\clip.mp4"},
+        {"path": "../clips/clip.mov"},
+        {"nested": {"sourcePath": "private/video.mov"}},
+        {"video": "IMG_0042.mov"},
     ],
 )
 def test_create_rejects_local_media_references(api, options):
@@ -193,7 +197,16 @@ def test_create_rejects_local_media_references(api, options):
     assert response.status_code == 422
 
 
-@pytest.mark.parametrize("prompt", ["C:\\Users\\person\\video.mp4", "/Users/person/clip.mov"])
+@pytest.mark.parametrize(
+    "prompt",
+    [
+        "C:\\Users\\person\\video.mp4",
+        "/Users/person/clip.mov",
+        "file:///C:/Media/clip.mp4",
+        "./relative/clip.mp4",
+        "IMG_0042.mov",
+    ],
+)
 def test_create_rejects_local_paths_in_prompt(api, prompt):
     client, *_ = api
     response = create_task(client, prompt=prompt)
