@@ -1,7 +1,8 @@
-"""Persistent per-identity rate limiting for authentication endpoints.
+"""Persistent per-identity rate limiting for sensitive Cloud API endpoints.
 
-No client IP is trusted here. Render's proxy trust boundary must be explicitly
-configured before an IP-based bucket can be safely enabled.
+Buckets are scoped to an account or verification-token identity. No client IP
+is trusted here; Render's proxy trust boundary must be explicitly configured
+before an IP-based bucket can be safely enabled.
 """
 from datetime import datetime, timedelta, timezone
 import hashlib
@@ -30,7 +31,11 @@ def enforce_auth_rate_limit(
     limit: int = 10,
     window_seconds: int = 900,
 ) -> None:
-    """Atomically consume a bucket scoped to an account or verification token."""
+    """Atomically consume a bucket scoped to an account or verification token.
+
+    This helper is shared by auth, task-creation and device-management routes.
+    """
+
     now = datetime.now(timezone.utc)
     cutoff = now - timedelta(seconds=window_seconds)
     table = AuthRateLimit.__table__
