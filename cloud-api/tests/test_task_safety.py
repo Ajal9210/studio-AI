@@ -84,6 +84,17 @@ def create_task(client, **overrides):
     return client.post("/api/v1/tasks", json=payload)
 
 
+def test_task_creation_uses_persistent_account_rate_limit(api):
+    client, *_ = api
+    for _ in range(60):
+        response = create_task(client)
+        assert response.status_code == 201, response.text
+
+    limited = create_task(client)
+    assert limited.status_code == 429
+    assert limited.headers.get("retry-after") == "60"
+
+
 def test_create_and_claim_unassigned_task_once(api):
     client, factory, user_id, _, device_key, _ = api
     created = create_task(client)
