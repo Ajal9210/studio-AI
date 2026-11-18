@@ -55,7 +55,6 @@ def register_device(
     db: Session = Depends(get_db),
 ):
     user = current_user(authorization, session_cookie, db)
-    enforce_auth_rate_limit(db, "devices.heartbeat", user.id, limit=240, window_seconds=60)
     enforce_auth_rate_limit(db, "devices.register", user.id, limit=30, window_seconds=60)
     if sorted(set(payload.capabilities) - ALLOWED_CAPABILITIES):
         raise HTTPException(status_code=422, detail="Unsupported device capability.")
@@ -93,6 +92,7 @@ def heartbeat(
     db: Session = Depends(get_db),
 ):
     user = current_user(authorization, session_cookie, db)
+    enforce_auth_rate_limit(db, "devices.heartbeat", user.id, limit=240, window_seconds=60)
     device = db.scalar(select(Device).where(
         Device.user_id == user.id, Device.device_key == payload.device_id
     ))
