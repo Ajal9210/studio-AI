@@ -496,6 +496,23 @@ class WeddingEditorWindow:
                 padx=13,
                 pady=11,
             ).pack(fill="x", padx=9, pady=2)
+        tk.Label(
+            sidebar, text="BOSHQARUV", bg=surface, fg=muted,
+            font=("Segoe UI", 8, "bold")
+        ).pack(anchor="w", padx=16, pady=(12, 6))
+        for label, command in (
+            ("Umumiy ko‘rinish", self._show_overview),
+            ("Diagnostika markazi", self.diagnose),
+            ("Integratsiyalar", self.open_cloud_dialog),
+            ("Sozlamalar", self._show_settings),
+        ):
+            tk.Button(
+                sidebar, text=label, command=command,
+                bg=surface, fg=text, activebackground="#30466f",
+                activeforeground="#ffffff", relief="flat", bd=0,
+                anchor="w", padx=13, pady=9,
+                font=("Segoe UI", 9), cursor="hand2",
+            ).pack(fill="x", padx=9, pady=2)
         tk.Frame(sidebar, bg=border, height=1).pack(fill="x", padx=14, pady=14)
         tk.Label(
             sidebar, text=translate("security", self.language), bg=surface, fg=muted, font=("Segoe UI", 8, "bold")
@@ -709,6 +726,111 @@ class WeddingEditorWindow:
         tk.Label(
             footer, text=f"NATIJA: {self.policy.output_root}", bg=bg, fg=muted, font=("Segoe UI", 8)
         ).pack(side="right")
+
+    def _show_overview(self) -> None:
+        """Show a truthful overview based only on the current Desktop session."""
+        window = tk.Toplevel(self.root)
+        window.title("Studio AI | Umumiy ko‘rinish")
+        window.configure(bg="#0b0b13")
+        window.geometry("760x520")
+        window.minsize(680, 460)
+        window.transient(self.root)
+        bg, surface, muted, accent = "#0b0b13", "#151522", "#a6a1b5", "#b18aff"
+        tk.Label(
+            window, text="STUDIO AI  /  BOSHQARUV MARKAZI",
+            bg=bg, fg=accent, font=("Segoe UI", 9, "bold"),
+        ).pack(anchor="w", padx=24, pady=(22, 4))
+        tk.Label(
+            window, text="Umumiy ko‘rinish", bg=bg, fg="#f3f0fb",
+            font=("Segoe UI", 22, "bold"),
+        ).pack(anchor="w", padx=24)
+        tk.Label(
+            window,
+            text="Holat faqat hozirgi Desktop sessiyasida mavjud ma’lumotlardan tuzildi.",
+            bg=bg, fg=muted, font=("Segoe UI", 9),
+        ).pack(anchor="w", padx=24, pady=(4, 18))
+        try:
+            cloud_token = self.cloud_session_store.load_token()
+        except TokenStoreError:
+            cloud_token = None
+        active_project = (
+            self.active_project_path.name if self.active_project_path else "Tanlanmagan"
+        )
+        process_state = (
+            "Jarayon bajarilmoqda" if self.rendering or self.auto_running
+            else "Faol jarayon yo‘q"
+        )
+        cards = (
+            ("LOYIHALAR", str(len(self.projects)), "Ro‘yxatdagi lokal loyihalar"),
+            ("FAOL LOYIHA", active_project, "Joriy tanlangan loyiha"),
+            ("JARAYON", process_state, "Render va AI pipeline holati"),
+            ("CLOUD", "Ulangan sessiya" if cloud_token else "Ulanmagan", "Hisob sessiyasi"),
+            ("PREMIERE BRIDGE", "Faol" if self.premiere_bridge is not None else "Ishga tushirilmagan",
+             "Lokal integratsiya holati"),
+            ("DIAGNOSTIKA", "Tekshirilmagan", "Yangi tekshiruvni Diagnostika bo‘limidan boshlang"),
+        )
+        grid = tk.Frame(window, bg=bg)
+        grid.pack(fill="both", expand=True, padx=24)
+        for index, (heading, value, detail) in enumerate(cards):
+            card = tk.Frame(grid, bg=surface, padx=16, pady=14)
+            card.grid(row=index // 2, column=index % 2, sticky="nsew", padx=6, pady=6)
+            tk.Label(card, text=heading, bg=surface, fg=accent,
+                     font=("Segoe UI", 8, "bold")).pack(anchor="w")
+            tk.Label(card, text=value, bg=surface, fg="#f3f0fb",
+                     font=("Segoe UI", 13, "bold"), wraplength=285,
+                     justify="left").pack(anchor="w", pady=(8, 4))
+            tk.Label(card, text=detail, bg=surface, fg=muted,
+                     font=("Segoe UI", 8), wraplength=285,
+                     justify="left").pack(anchor="w")
+        for column in range(2):
+            grid.grid_columnconfigure(column, weight=1)
+        for row in range(3):
+            grid.grid_rowconfigure(row, weight=1)
+        actions = tk.Frame(window, bg=bg)
+        actions.pack(fill="x", padx=24, pady=18)
+        ttk.Button(
+            actions, text="Diagnostikani ishga tushirish",
+            command=lambda: (window.destroy(), self.diagnose()),
+        ).pack(side="left")
+        ttk.Button(
+            actions, text="Loyihalarni yangilash",
+            command=lambda: (self.refresh_projects(), window.destroy()),
+        ).pack(side="left", padx=8)
+        ttk.Button(actions, text="Yopish", command=window.destroy).pack(side="right")
+
+    def _show_settings(self) -> None:
+        """Expose existing Desktop preferences and account actions."""
+        window = tk.Toplevel(self.root)
+        window.title("Studio AI | Sozlamalar")
+        window.configure(bg="#151522")
+        window.resizable(False, False)
+        window.transient(self.root)
+        panel = tk.Frame(window, bg="#151522", padx=22, pady=20)
+        panel.pack(fill="both", expand=True)
+        tk.Label(panel, text="SOZLAMALAR", bg="#151522", fg="#b18aff",
+                 font=("Segoe UI", 9, "bold")).pack(anchor="w")
+        tk.Label(panel, text="Desktop afzalliklari", bg="#151522", fg="#f3f0fb",
+                 font=("Segoe UI", 17, "bold")).pack(anchor="w", pady=(4, 16))
+        tk.Label(panel, text="Interfeys tili", bg="#151522", fg="#c8c3d4").pack(anchor="w")
+        language_var = tk.StringVar(master=window, value=language_label(self.language))
+        language_box = ttk.Combobox(
+            panel, textvariable=language_var,
+            values=[language_label(code) for code in available_languages()],
+            state="readonly", width=28,
+        )
+        language_box.pack(fill="x", pady=(5, 14))
+
+        def apply_language() -> None:
+            self.language_var.set(language_var.get())
+            self.change_language()
+            window.destroy()
+
+        ttk.Button(panel, text="Tilni saqlash", command=apply_language).pack(fill="x", pady=4)
+        ttk.Button(
+            panel, text="Cloud hisob sozlamalari",
+            command=lambda: (window.destroy(), self.open_cloud_dialog()),
+        ).pack(fill="x", pady=4)
+        ttk.Button(panel, text="Qo‘llanma", command=self.show_guide).pack(fill="x", pady=4)
 
     def _cloud_heartbeat_tick(self) -> None:
         """Refresh the registered device heartbeat without reading local media."""
