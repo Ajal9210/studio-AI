@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.api.auth import _current_session, SESSION_COOKIE
 from app.core.database import get_db
+from app.core.rate_limit import enforce_auth_rate_limit
 from app.models import CloudTask, Device
 
 router = APIRouter(prefix="/tasks", tags=["cloud tasks"])
@@ -200,6 +201,7 @@ def create_task(
     db: Session = Depends(get_db),
 ):
     user = current_user(authorization, session_cookie, db)
+    enforce_auth_rate_limit(db, "tasks.create", user.id, limit=60, window_seconds=60)
     device = _owned_device(db, user.id, payload.device_id) if payload.device_id else None
     task = CloudTask(
         user_id=user.id,
