@@ -1,5 +1,5 @@
 #define MyAppName "Studio AI"
-#define MyAppVersion "0.0.1"
+#define MyAppVersion "0.0.1.1"
 #define MyAppPublisher "Karimov Production"
 
 [Setup]
