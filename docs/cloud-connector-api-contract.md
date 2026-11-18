@@ -35,13 +35,34 @@ allowlisted set of feature identifiers. Task payloads may contain prompt text,
 creative profile, task type and user-selected options. They must not contain
 absolute paths, filenames, media bytes, EXIF metadata or project documents.
 
+### Metadata privacy rules (Desktop + Cloud API)
+
+The Desktop connector and Cloud API independently enforce the same rules.
+Update both validators and their regression tests together.
+
+1. Normalize metadata keys before matching. CamelCase/PascalCase and
+   punctuation are converted to snake_case (filePath becomes file_path).
+   Reject known file/media fields and keys ending in _path, _file,
+   _filename, _uri, _directory, _folder or _bytes. Safe keys such as
+   file_size and source_media_policy remain allowed.
+2. Reject string values containing file: URIs, UNC shares, Windows drive
+   paths, POSIX home/system paths, relative paths (./, ../, ~/), and
+   known media/project filename extensions such as .mp4, .mov, .mxf,
+   .wav, .prproj, .aep and .jpg.
+3. Continue allowing normal web URLs and ordinary creative prose. These
+   checks are designed to block local filesystem references, not general text.
+
 ## Security requirements
 
 - HTTPS is mandatory outside loopback development.
 - Verify the bearer session on every request and scope every resource to its
 authenticated user.
 - Enforce device ownership, per-user task ownership and request-size limits.
-- Apply rate limits to device registration, heartbeat and task creation.
+- Apply persistent PostgreSQL/SQLite-backed per-account rate limits:
+  device registration (30/minute), heartbeat (240/minute), task creation
+  (60/minute), registration (5/15 minutes), email verification (10/15 minutes),
+  and browser/Desktop login (10/15 minutes). Limited responses return HTTP 429
+  with Retry-After; browser clients may read that header through CORS.
 - Store token digests, never raw long-lived tokens.
 - Log event IDs and status transitions, not prompts or local file paths.
 - Cancellation is a request; local workers stop only at safe checkpoints.
