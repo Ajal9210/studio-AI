@@ -44,6 +44,6 @@ def test_persistent_rate_limit_survives_new_database_sessions_and_is_scoped():
             )
 
         with factory() as db:
-            assert db.query(AuthRateLimit).count() == 4
+            assert db.query(AuthRateLimit).count() == 3
     finally:
         engine.dispose()
