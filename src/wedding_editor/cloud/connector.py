@@ -290,6 +290,8 @@ class CloudConnector:
 
     @staticmethod
     def _metadata_only(value: Mapping[str, Any]) -> dict[str, Any]:
+        # Keep this boundary aligned with DesktopCloudWorker._validate_metadata:
+        # field aliases must not bypass the no-path/no-media contract.
         forbidden = {
             "file_path",
             "media_path",
@@ -304,6 +306,13 @@ class CloudConnector:
             "source_path",
             "output_path",
             "local_path",
+            "relative_path",
+            "folder_path",
+            "directory",
+            "file_uri",
+            "media_uri",
+            "source_uri",
+            "local_uri",
         }
 
         def validate(item: Any, depth: int = 0) -> Any:
@@ -312,21 +321,27 @@ class CloudConnector:
             if isinstance(item, Mapping):
                 result: dict[str, Any] = {}
                 for key, child in item.items():
-                    clean_key = str(key)
-                    if clean_key.lower() in forbidden:
+                    if not isinstance(key, str):
+                        raise CloudConnectorError("Cloud natijasi kalitlari matn bo'lishi kerak.")
+                    clean_key = key[:128]
+                    normalized_key = re.sub(
+                        r"[^a-z0-9]+", "_", clean_key.lower()
+                    ).strip("_")
+                    if normalized_key in forbidden:
                         raise CloudConnectorError(
                             "Cloud natijasiga lokal fayl maydonlari kiritilmaydi."
                         )
-                    result[clean_key[:128]] = validate(child, depth + 1)
+                    result[clean_key] = validate(child, depth + 1)
                 return result
             if isinstance(item, (list, tuple)):
                 if len(item) > 1000:
                     raise CloudConnectorError("Cloud natijasidagi ro'yxat juda katta.")
                 return [validate(child, depth + 1) for child in item]
             if isinstance(item, str):
-                if re.match(
-                    r"^(?:[A-Za-z]:[\\\\/]|\\\\\\\\|/(?:Users|home|mnt|Volumes)/)",
-                    item.strip(),
+                text = item.strip()
+                if re.match(r"^file:(?://)?", text, re.I) or re.match(
+                    r"^(?:[A-Za-z]:[\\/]|\\\\|/(?:Users|home|mnt|Volumes)/)",
+                    text,
                     re.I,
                 ):
                     raise CloudConnectorError(

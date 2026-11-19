@@ -298,3 +298,52 @@ def test_cloud_api_discovery_falls_back_to_pinned_endpoint(monkeypatch):
     monkeypatch.delenv("STUDIO_AI_CLOUD_URL", raising=False)
     with patch("urllib.request.urlopen", side_effect=OSError("offline")):
         assert CloudConnector.discover_base_url() == DEFAULT_CLOUD_API_URL
+
+@pytest.mark.parametrize(
+    "metadata",
+    [
+        {"relative_path": "clip.mp4"},
+        {"Relative Path": "clip.mp4"},
+        {"source-path": "../private/clip.mp4"},
+        {"file URI": "file:///private/clip.mp4"},
+        {"nested": {"media-uri": "file://server/share/clip.mp4"}},
+        {"Folder Path": "../private"},
+        {"Directory": "private"},
+        {"file-name": "clip.mp4"},
+    ],
+)
+def test_complete_task_rejects_normalized_local_file_keys_before_network_call(metadata):
+    connector = CloudConnector(CloudConfig("https://cloud.example", "token"))
+    with patch("urllib.request.urlopen") as open_url:
+        with pytest.raises(CloudConnectorError):
+            connector.complete_task("task_123", "desktop-worker-0001", metadata)
+    open_url.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "file:///C:/Users/private/clip.mp4",
+        "file://server/share/clip.mp4",
+        r"C:\Users\private\clip.mp4",
+        r"\\server\share\clip.mp4",
+        "/home/private/clip.mp4",
+    ],
+)
+def test_complete_task_rejects_local_paths_and_file_uris_before_network_call(value):
+    connector = CloudConnector(CloudConfig("https://cloud.example", "token"))
+    with patch("urllib.request.urlopen") as open_url:
+        with pytest.raises(CloudConnectorError):
+            connector.complete_task(
+                "task_123", "desktop-worker-0001", {"summary": value}
+            )
+    open_url.assert_not_called()
+
+
+def test_complete_task_rejects_non_string_metadata_keys_before_network_call():
+    connector = CloudConnector(CloudConfig("https://cloud.example", "token"))
+    with patch("urllib.request.urlopen") as open_url:
+        with pytest.raises(CloudConnectorError):
+            connector.complete_task("task_123", "desktop-worker-0001", {1: "not-json-schema"})
+    open_url.assert_not_called()
+
