@@ -299,6 +299,7 @@ def test_cloud_api_discovery_falls_back_to_pinned_endpoint(monkeypatch):
     with patch("urllib.request.urlopen", side_effect=OSError("offline")):
         assert CloudConnector.discover_base_url() == DEFAULT_CLOUD_API_URL
 
+
 @pytest.mark.parametrize(
     "metadata",
     [
@@ -312,7 +313,9 @@ def test_cloud_api_discovery_falls_back_to_pinned_endpoint(monkeypatch):
         {"file-name": "clip.mp4"},
     ],
 )
-def test_complete_task_rejects_normalized_local_file_keys_before_network_call(metadata):
+def test_complete_task_rejects_normalized_local_file_keys_before_network_call(
+    metadata,
+):
     connector = CloudConnector(CloudConfig("https://cloud.example", "token"))
     with patch("urllib.request.urlopen") as open_url:
         with pytest.raises(CloudConnectorError):
@@ -344,6 +347,8 @@ def test_complete_task_rejects_non_string_metadata_keys_before_network_call():
     connector = CloudConnector(CloudConfig("https://cloud.example", "token"))
     with patch("urllib.request.urlopen") as open_url:
         with pytest.raises(CloudConnectorError):
-            connector.complete_task("task_123", "desktop-worker-0001", {1: "not-json-schema"})
+            connector.complete_task(
+                "task_123", "desktop-worker-0001", {1: "not-json-schema"}
+            )
     open_url.assert_not_called()
 
