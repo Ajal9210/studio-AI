@@ -24,7 +24,7 @@ SUPPORTED_TASK_TYPES = frozenset(
 _TASK_ID = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
 _PROFILE = re.compile(r"^[A-Za-z0-9_-]{2,64}$")
 _LOCAL_PATH = re.compile(r"^(?:[A-Za-z]:[\\/]|\\\\|/(?:Users|home|mnt|Volumes)/)", re.I)
-_FILE_URI = re.compile(r"(?i)\\bfile:(?://)?")
+_FILE_URI = re.compile(r"(?i)\bfile:(?://)?")
 _FORBIDDEN_KEYS = frozenset(
     {
         "file_path", "media_path", "absolute_path", "filename", "file_name",
