@@ -6,7 +6,6 @@ import os
 from pathlib import Path
 
 import psycopg
-from psycopg import sql
 
 ROOT = Path(__file__).resolve().parents[1]
 MIGRATIONS = (
