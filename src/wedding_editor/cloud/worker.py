@@ -24,6 +24,7 @@ SUPPORTED_TASK_TYPES = frozenset(
 _TASK_ID = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
 _PROFILE = re.compile(r"^[A-Za-z0-9_-]{2,64}$")
 _LOCAL_PATH = re.compile(r"^(?:[A-Za-z]:[\\/]|\\\\|/(?:Users|home|mnt|Volumes)/)", re.I)
+_FILE_URI = re.compile(r"(?i)\\bfile:(?://)?")
 _FORBIDDEN_KEYS = frozenset(
     {
         "file_path", "media_path", "absolute_path", "filename", "file_name",
@@ -125,7 +126,7 @@ def _validate_metadata(value: Mapping[str, Any]) -> dict[str, Any]:
                 if not isinstance(key, str):
                     raise WorkerProtocolError("Task result keys must be strings.")
                 normalized = re.sub(r"[^a-z0-9]+", "_", key.lower()).strip("_")
-                if normalized in _FORBIDDEN_KEYS:
+                if normalized in _FORBIDDEN_KEYS or normalized.endswith(("_path", "_filename", "_file_name", "_uri")):
                     raise WorkerProtocolError("Local file fields are not allowed in Cloud results.")
                 clean[key[:128]] = visit(child, depth + 1)
             return clean
@@ -134,7 +135,7 @@ def _validate_metadata(value: Mapping[str, Any]) -> dict[str, Any]:
                 raise WorkerProtocolError("Task result list is too large.")
             return [visit(child, depth + 1) for child in item]
         if isinstance(item, str):
-            if _LOCAL_PATH.search(item.strip()):
+            if _LOCAL_PATH.search(item.strip()) or _FILE_URI.search(item):
                 raise WorkerProtocolError("Local paths are not allowed in Cloud results.")
             if len(item) > 16_384:
                 raise WorkerProtocolError("Task result text is too long.")

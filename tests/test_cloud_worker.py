@@ -161,6 +161,11 @@ def test_cancel_request_is_cooperative_and_terminal():
         {"nested": {"file_name": "clip.mp4"}},
         {"value": "/Users/person/video.mp4"},
         {"bytes": b"media"},
+        {"asset_path": "synthetic-clip"},
+        {"media_filename": "synthetic-clip.mp4"},
+        {"reference": "file:///Users/test-user/synthetic-clip.mp4"},
+        {"reference": "file://C:/Users/test-user/synthetic-clip.mp4"},
+        {"reference": "FILE:/home/test-user/synthetic-clip.wav"},
     ],
 )
 def test_local_paths_and_media_payloads_never_reach_cloud(bad_result):
