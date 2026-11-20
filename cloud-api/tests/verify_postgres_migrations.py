@@ -17,6 +17,7 @@ MIGRATIONS = (
     "0004_support_conversations.sql",
     "0005_auth_rate_limits.sql",
     "0006_restrict_rls_auto_enable_rpc.sql",
+    "0007_desktop_error_reports.sql",
 )
 
 EXPECTED_COLUMNS = {
@@ -26,6 +27,10 @@ EXPECTED_COLUMNS = {
     "support_conversations": {"id", "user_id", "status", "updated_at"},
     "support_messages": {"id", "conversation_id", "sender_user_id", "body"},
     "auth_rate_limits": {"key_hash", "window_started_at", "request_count"},
+    "error_reports": {
+        "id", "user_id", "app_version", "platform", "error_code",
+        "safe_message", "action", "fingerprint", "created_at",
+    },
 }
 
 
@@ -93,6 +98,9 @@ def main() -> None:
                 "ix_users_role",
                 "ix_support_conversations_updated_at",
                 "ix_auth_rate_limits_window_started_at",
+                "ix_error_reports_user_id",
+                "ix_error_reports_created_at",
+                "ix_error_reports_fingerprint",
             }
             missing_indexes = required_indexes - indexes
             if missing_indexes:
