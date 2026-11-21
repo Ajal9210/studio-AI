@@ -341,7 +341,7 @@ class CloudConnector:
                 return [validate(child, depth + 1) for child in item]
             if isinstance(item, str):
                 text = item.strip()
-                if re.search(r"\\bfile:(?://)?", item, re.I) or re.match(
+                if re.search(r"\bfile:(?://)?", item, re.I) or re.match(
                     r"^(?:[A-Za-z]:[\\/]|\\\\|/(?:Users|home|mnt|Volumes)/)",
                     text,
                     re.I,
