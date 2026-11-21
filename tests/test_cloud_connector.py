@@ -311,6 +311,11 @@ def test_cloud_api_discovery_falls_back_to_pinned_endpoint(monkeypatch):
         {"Folder Path": "../private"},
         {"Directory": "private"},
         {"file-name": "clip.mp4"},
+        {"asset_path": "clip.mp4"},
+        {"media_filename": "clip.mp4"},
+        {"source_file_name": "clip.mp4"},
+        {"export_uri": "studio-export"},
+        {"nested": {"preview_output_path": "preview.mp4"}},
     ],
 )
 def test_complete_task_rejects_normalized_local_file_keys_before_network_call(
@@ -331,6 +336,7 @@ def test_complete_task_rejects_normalized_local_file_keys_before_network_call(
         r"C:\Users\private\clip.mp4",
         r"\\server\share\clip.mp4",
         "/home/private/clip.mp4",
+        "safe-prefix file:///private/clip.mp4",
     ],
 )
 def test_complete_task_rejects_local_paths_and_file_uris_before_network_call(value):
