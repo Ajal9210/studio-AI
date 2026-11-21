@@ -327,7 +327,9 @@ class CloudConnector:
                     normalized_key = re.sub(
                         r"[^a-z0-9]+", "_", clean_key.lower()
                     ).strip("_")
-                    if normalized_key in forbidden:
+                    if normalized_key in forbidden or normalized_key.endswith(
+                        ("_path", "_filename", "_file_name", "_uri")
+                    ):
                         raise CloudConnectorError(
                             "Cloud natijasiga lokal fayl maydonlari kiritilmaydi."
                         )
@@ -339,7 +341,7 @@ class CloudConnector:
                 return [validate(child, depth + 1) for child in item]
             if isinstance(item, str):
                 text = item.strip()
-                if re.match(r"^file:(?://)?", text, re.I) or re.match(
+                if re.search(r"\\bfile:(?://)?", item, re.I) or re.match(
                     r"^(?:[A-Za-z]:[\\/]|\\\\|/(?:Users|home|mnt|Volumes)/)",
                     text,
                     re.I,
