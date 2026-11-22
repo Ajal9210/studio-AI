@@ -1,0 +1,106 @@
+from __future__ import annotations
+
+import threading
+
+import pytest
+
+from wedding_editor.cloud.lifecycle import CloudWorkerLifecycle
+
+
+class FakeWorker:
+    def __init__(self, *, enabled: bool = True, stoppable: bool = True) -> None:
+        self.enabled = enabled
+        self.stoppable = stoppable
+        self.started = threading.Event()
+        self.release = threading.Event()
+
+    def run_forever(self) -> None:
+        self.started.set()
+        self.release.wait()
+
+    def stop(self) -> None:
+        if self.stoppable:
+            self.release.set()
+
+
+def test_start_fails_closed_when_license_is_inactive() -> None:
+    factory_calls: list[bool] = []
+    lifecycle = CloudWorkerLifecycle(
+        lambda: factory_calls.append(True) or FakeWorker(),
+        lambda: False,
+    )
+
+    assert lifecycle.start() == "not_entitled"
+    assert factory_calls == [True]
+    assert lifecycle.running is False
+
+
+def test_entitlement_exception_fails_closed() -> None:
+    def broken_check() -> bool:
+        raise RuntimeError("sensitive diagnostic text")
+
+    lifecycle = CloudWorkerLifecycle(lambda: FakeWorker(), broken_check)
+
+    assert lifecycle.start() == "not_entitled"
+    assert lifecycle.running is False
+
+
+def test_empty_handler_registry_never_starts_or_checks_entitlement() -> None:
+    worker = FakeWorker(enabled=False)
+
+    def unexpected_entitlement_check() -> bool:
+        raise AssertionError("license check must wait until a handler is registered")
+
+    lifecycle = CloudWorkerLifecycle(lambda: worker, unexpected_entitlement_check)
+
+    assert lifecycle.start() == "no_handlers"
+    assert worker.started.is_set() is False
+    assert lifecycle.running is False
+
+
+def test_missing_session_configuration_does_not_start() -> None:
+    lifecycle = CloudWorkerLifecycle(lambda: None, lambda: True)
+
+    assert lifecycle.start() == "not_configured"
+    assert lifecycle.running is False
+
+
+def test_worker_starts_once_and_stops_before_session_teardown() -> None:
+    worker = FakeWorker()
+    lifecycle = CloudWorkerLifecycle(lambda: worker, lambda: True)
+
+    assert lifecycle.start() == "started"
+    assert worker.started.wait(1.0)
+    assert lifecycle.running is True
+    assert lifecycle.start() == "already_running"
+    assert lifecycle.stop(timeout_seconds=1.0) is True
+    assert lifecycle.running is False
+
+
+def test_unresponsive_worker_blocks_logout_until_it_exits() -> None:
+    worker = FakeWorker(stoppable=False)
+    lifecycle = CloudWorkerLifecycle(lambda: worker, lambda: True)
+
+    assert lifecycle.start() == "started"
+    assert worker.started.wait(1.0)
+    assert lifecycle.stop(timeout_seconds=0.01) is False
+    assert lifecycle.running is True
+
+    worker.release.set()
+    assert lifecycle.stop(timeout_seconds=1.0) is True
+    assert lifecycle.running is False
+
+
+def test_factory_exception_is_reported_without_exposing_details() -> None:
+    def broken_factory() -> FakeWorker:
+        raise RuntimeError("C:/Users/private/token.txt")
+
+    lifecycle = CloudWorkerLifecycle(broken_factory, lambda: True)
+
+    assert lifecycle.start() == "not_configured"
+    assert lifecycle.running is False
+
+
+def test_invalid_join_timeout_is_rejected() -> None:
+    with pytest.raises(ValueError):
+        CloudWorkerLifecycle(lambda: None, lambda: True, join_timeout_seconds=61.0)
