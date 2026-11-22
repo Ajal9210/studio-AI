@@ -812,6 +812,90 @@ def test_on_close_blocks_while_working(
     assert _dialogs_on(window).last[0] == "warning"
 
 
+def test_cloud_worker_requires_active_cloud_and_signed_license(
+    window: WeddingEditorWindow, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from types import SimpleNamespace
+
+    window.cloud_session_store = SimpleNamespace(
+        load_settings=lambda: {"base_url": "https://cloud.example"},
+        load_token=lambda: "test-token",
+    )
+
+    class FakeConnector:
+        subscription_status = "active"
+
+        def __init__(self, _config: object) -> None:
+            pass
+
+        def get_license(self) -> dict[str, str]:
+            return {"subscription_status": self.subscription_status}
+
+    class FakeRuntime:
+        state = "active"
+        can_start_jobs = True
+
+        def status(self) -> SimpleNamespace:
+            return SimpleNamespace(state=self.state, can_start_jobs=self.can_start_jobs)
+
+    runtime = FakeRuntime()
+    monkeypatch.setattr(gui, "CloudConnector", FakeConnector)
+    monkeypatch.setattr(gui, "_create_license_runtime", lambda: runtime)
+
+    assert window._cloud_worker_license_active() is True
+    runtime.can_start_jobs = False
+    assert window._cloud_worker_license_active() is False
+    runtime.can_start_jobs = True
+    FakeConnector.subscription_status = "past_due"
+    assert window._cloud_worker_license_active() is False
+
+
+def test_build_cloud_worker_stays_dormant_until_handlers_are_registered(
+    window: WeddingEditorWindow, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from types import SimpleNamespace
+
+    window.cloud_session_store = SimpleNamespace(
+        load_settings=lambda: {
+            "base_url": "https://cloud.example",
+            "device_id": "desktop-test-0001",
+        },
+        load_token=lambda: "test-token",
+    )
+
+    class FakeConnector:
+        def __init__(self, _config: object) -> None:
+            pass
+
+    monkeypatch.setattr(gui, "CloudConnector", FakeConnector)
+
+    worker = window._build_cloud_worker()
+
+    assert worker is not None
+    assert worker.enabled is False
+
+
+def test_on_close_keeps_window_open_when_cloud_worker_does_not_stop(
+    window: WeddingEditorWindow, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    destroyed: list[bool] = []
+    monkeypatch.setattr(window.root, "destroy", lambda: destroyed.append(True))
+    bridge = FakeBridge()
+    window.premiere_bridge = bridge  # type: ignore[assignment]
+
+    class BlockedLifecycle:
+        def stop(self) -> bool:
+            return False
+
+    window.cloud_worker_lifecycle = BlockedLifecycle()  # type: ignore[assignment]
+    window.on_close()
+
+    assert destroyed == []
+    assert bridge.stopped is False
+    assert _dialogs_on(window).last[0] == "warning"
+    assert "Cloud vazifasi davom etmoqda" in str(_dialogs_on(window).last[1][0])
+
+
 def test_on_close_stops_bridge_and_destroys(
     window: WeddingEditorWindow, monkeypatch: pytest.MonkeyPatch
 ) -> None:
