@@ -28,7 +28,9 @@ from .cloud.connector import (
     DEFAULT_CLOUD_API_URL,
     desktop_capabilities,
 )
+from .cloud.lifecycle import CloudWorkerLifecycle
 from .cloud.session import CloudSessionStore, TokenStoreError
+from .cloud.worker import DesktopCloudWorker, TaskHandler
 from .core.config import AppConfig, load_config
 from .core.creative_profiles import (
     CreativeProfile,
@@ -166,6 +168,12 @@ class WeddingEditorWindow:
         self.auto_thread: threading.Thread | None = None
         self.premiere_bridge: PremiereBridge | None = None
         self.cloud_session_store = CloudSessionStore()
+        # No task handler is enabled until its metadata-only contract has regression tests.
+        self.cloud_task_handlers: dict[str, TaskHandler] = {}
+        self.cloud_worker_lifecycle = CloudWorkerLifecycle(
+            worker_factory=self._build_cloud_worker,
+            entitlement_check=self._cloud_worker_license_active,
+        )
         root.report_callback_exception = self._handle_tk_callback_exception
         root.protocol("WM_DELETE_WINDOW", self.on_close)
         root.title("Studio AI")
@@ -816,6 +824,44 @@ class WeddingEditorWindow:
                    command=lambda: (window.destroy(), self.open_cloud_dialog())).pack(fill="x", pady=4)
         ttk.Button(panel, text="Qo‘llanma", command=self.show_guide).pack(fill="x", pady=4)
 
+    def _cloud_worker_license_active(self) -> bool:
+        """Require both the Cloud subscription and the signed local device entitlement."""
+        try:
+            settings = self.cloud_session_store.load_settings()
+            token = self.cloud_session_store.load_token()
+            base_url = str(settings.get("base_url") or "").strip()
+            if not token or not base_url:
+                return False
+            cloud_license = CloudConnector(CloudConfig(base_url, token)).get_license()
+            if str(cloud_license.get("subscription_status") or "").lower() != "active":
+                return False
+            decision = _create_license_runtime().status()
+            return decision.state == "active" and decision.can_start_jobs
+        except Exception:
+            # Missing credentials, expired licenses and Cloud errors all deny task execution.
+            return False
+
+    def _build_cloud_worker(self) -> DesktopCloudWorker | None:
+        """Build a metadata-only worker from the current saved session, without starting it."""
+        try:
+            settings = self.cloud_session_store.load_settings()
+            token = self.cloud_session_store.load_token()
+        except TokenStoreError:
+            return None
+        base_url = str(settings.get("base_url") or "").strip()
+        device_id = str(settings.get("device_id") or "").strip()
+        if not token or not base_url or not device_id:
+            return None
+        try:
+            connector = CloudConnector(CloudConfig(base_url, token))
+            return DesktopCloudWorker(
+                connector,
+                device_id,
+                handlers=self.cloud_task_handlers,
+            )
+        except (CloudConnectorError, ValueError):
+            return None
+
     def _cloud_heartbeat_tick(self) -> None:
         """Refresh the registered device heartbeat without reading local media."""
         try:
@@ -1055,8 +1101,26 @@ class WeddingEditorWindow:
                             "diagnostics_upload_consent": diagnostics_upload_consent,
                         }
                     )
+                    worker_status = self.cloud_worker_lifecycle.start()
+                    worker_messages = {
+                        "started": "Cloud fon vazifalari ishga tushdi.",
+                        "already_running": "Cloud fon vazifalari allaqachon ishlayapti.",
+                        "not_entitled": (
+                            "Faol Cloud obunasi va qurilmaga bog'langan imzolangan "
+                            "litsenziya tasdiqlanmadi; fon vazifalari ishga tushmadi."
+                        ),
+                        "no_handlers": (
+                            "Fon vazifalari hozircha o'chiq: xavfsiz task handlerlar "
+                            "hali ro'yxatdan o'tkazilmagan."
+                        ),
+                        "not_configured": "Fon vazifalari uchun sessiya sozlamalari mavjud emas.",
+                        "start_failed": "Cloud fon vazifalarini ishga tushirib bo'lmadi.",
+                    }
                     self._flush_diagnostic_queue(base_url, access_token)
-                    message = "Ulandi. Qurilma hisobingizga ro'yxatdan o'tdi."
+                    message = (
+                        "Ulandi. Qurilma hisobingizga ro'yxatdan o'tdi. "
+                        + worker_messages[worker_status]
+                    )
                     success = True
                 except (CloudConnectorError, TokenStoreError, OSError, ValueError) as exc:
                     message, success = str(exc), False
@@ -1072,6 +1136,10 @@ class WeddingEditorWindow:
                     access_token = self.cloud_session_store.load_token()
                     settings = self.cloud_session_store.load_settings()
                     logout_url = str(settings.get("base_url") or CloudConnector.discover_base_url())
+                    if not self.cloud_worker_lifecycle.stop():
+                        raise CloudConnectorError(
+                            "Cloud fon vazifasi xavfsiz to'xtamadi; sessiya bekor qilinmadi."
+                        )
                     if access_token and logout_url:
                         CloudConnector(CloudConfig(logout_url, access_token)).logout()
                     self.cloud_session_store.clear_token()
@@ -2069,6 +2137,13 @@ class WeddingEditorWindow:
                 "Jarayon davom etmoqda",
                 "Eksport yoki AI montaj tugamaguncha dastur oynasini yoping demaymiz. "
                 "Bu ishchi jarayonni xavfsiz yakunlash uchun kerak.",
+                parent=self.root,
+            )
+            return
+        if not self.cloud_worker_lifecycle.stop():
+            messagebox.showwarning(
+                "Cloud vazifasi davom etmoqda",
+                "Cloud fon vazifasi xavfsiz to'xtamadi. Oyna ochiq qoldirildi.",
                 parent=self.root,
             )
             return
