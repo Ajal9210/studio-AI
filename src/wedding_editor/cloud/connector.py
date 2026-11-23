@@ -222,7 +222,10 @@ class CloudConnector:
         return self._request("GET", f"/tasks?limit={limit}")
 
     def claim_task(
-        self, device_id: str, supported_task_types: list[str] | None = None
+        self,
+        device_id: str,
+        supported_task_types: list[str] | None = None,
+        supported_profiles: list[str] | None = None,
     ) -> dict[str, Any]:
         self._validate_device_id(device_id)
         payload: dict[str, Any] = {"device_id": device_id}
@@ -237,6 +240,18 @@ class CloudConnector:
             ):
                 raise CloudConnectorError("Qo'llab-quvvatlanadigan vazifa turlari noto'g'ri.")
             payload["supported_task_types"] = list(supported_task_types)
+        if supported_profiles is not None:
+            if (
+                not 1 <= len(supported_profiles) <= 8
+                or any(
+                    not isinstance(item, str)
+                    or not re.fullmatch(r"[A-Za-z0-9_-]{2,64}", item)
+                    for item in supported_profiles
+                )
+                or len(supported_profiles) != len(set(supported_profiles))
+            ):
+                raise CloudConnectorError("Qo'llab-quvvatlanadigan profil ro'yxati noto'g'ri.")
+            payload["supported_profiles"] = list(supported_profiles)
         return self._request("POST", "/tasks/claim", payload)
 
     def complete_task(

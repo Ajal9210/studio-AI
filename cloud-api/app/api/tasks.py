@@ -72,12 +72,24 @@ class TaskClaimRequest(BaseModel):
     supported_task_types: list[
         Literal["creative_plan", "media_analysis", "storyboard", "script", "audio_analysis"]
     ] | None = Field(default=None, min_length=1, max_length=5)
+    supported_profiles: list[str] | None = Field(default=None, min_length=1, max_length=8)
 
     @field_validator("supported_task_types")
     @classmethod
     def reject_duplicate_task_types(cls, value: list[str] | None) -> list[str] | None:
         if value is not None and len(value) != len(set(value)):
             raise ValueError("Supported task types must be unique.")
+        return value
+
+    @field_validator("supported_profiles")
+    @classmethod
+    def validate_supported_profiles(cls, value: list[str] | None) -> list[str] | None:
+        if value is None:
+            return None
+        if len(value) != len(set(value)):
+            raise ValueError("Supported profiles must be unique.")
+        if any(not re.fullmatch(r"[A-Za-z0-9_-]{2,64}", item) for item in value):
+            raise ValueError("Supported profiles must be valid profile identifiers.")
         return value
 
 
@@ -248,6 +260,10 @@ def claim_task(
         item for item in candidates
         if (
             (payload.supported_task_types is None or item.task_type in payload.supported_task_types)
+            and (
+                payload.supported_profiles is None
+                or item.profile in payload.supported_profiles
+            )
             and (
                 REQUIRED_CAPABILITY.get(item.task_type) is None
                 or REQUIRED_CAPABILITY[item.task_type] in (device.capabilities or [])

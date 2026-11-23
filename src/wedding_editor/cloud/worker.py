@@ -39,7 +39,10 @@ class WorkerConnector(Protocol):
     """Small connector surface required by the worker."""
 
     def claim_task(
-        self, device_id: str, supported_task_types: list[str] | None = None
+        self,
+        device_id: str,
+        supported_task_types: list[str] | None = None,
+        supported_profiles: list[str] | None = None,
     ) -> dict[str, Any]: ...
 
     def get_task(self, task_id: str) -> dict[str, Any]: ...
@@ -167,6 +170,7 @@ class DesktopCloudWorker:
         *,
         poll_interval: float = 10.0,
         max_backoff: float = 120.0,
+        supported_profiles: list[str] | None = None,
         stop_event: threading.Event | None = None,
         wait: Callable[[float], bool] | None = None,
     ) -> None:
@@ -179,9 +183,23 @@ class DesktopCloudWorker:
         unknown = set(handlers) - SUPPORTED_TASK_TYPES
         if unknown:
             raise ValueError("Handler registry contains unsupported task types.")
+        if handlers and not supported_profiles:
+            raise ValueError("A non-empty supported profile allowlist is required.")
+        if supported_profiles is not None and (
+            not 1 <= len(supported_profiles) <= 8
+            or any(
+                not isinstance(item, str) or not _PROFILE.fullmatch(item)
+                for item in supported_profiles
+            )
+            or len(supported_profiles) != len(set(supported_profiles))
+        ):
+            raise ValueError("Invalid supported profile allowlist.")
         self._connector = connector
         self._device_id = device_id
         self._handlers = dict(handlers)
+        self._supported_profiles = (
+            tuple(sorted(supported_profiles)) if supported_profiles is not None else None
+        )
         self._poll_interval = poll_interval
         self._max_backoff = max_backoff
         self._stop_event = stop_event or threading.Event()
@@ -203,7 +221,11 @@ class DesktopCloudWorker:
 
         supported = sorted(self._handlers)
         try:
-            response = self._connector.claim_task(self._device_id, supported)
+            response = self._connector.claim_task(
+                self._device_id,
+                supported,
+                list(self._supported_profiles) if self._supported_profiles is not None else None,
+            )
         except CloudConnectorError:
             return WorkerCycleResult("retry")
         task = response.get("task") if isinstance(response, Mapping) else None

@@ -18,6 +18,7 @@ class FakeConnector:
     def __init__(self, task: dict[str, Any] | None = None) -> None:
         self.task = task
         self.claimed_types: list[str] | None = None
+        self.claimed_profiles: list[str] | None = None
         self.completed: list[tuple[str, str, Mapping[str, Any]]] = []
         self.failed: list[tuple[str, str, str]] = []
         self.get_task_calls = 0
@@ -25,19 +26,26 @@ class FakeConnector:
         self.complete_error = False
 
     def claim_task(
-        self, device_id: str, supported_task_types: list[str] | None = None
+        self,
+        device_id: str,
+        supported_task_types: list[str] | None = None,
+        supported_profiles: list[str] | None = None,
     ) -> dict[str, Any]:
         self.claimed_types = supported_task_types
+        self.claimed_profiles = supported_profiles
         if self.claim_error:
             raise CloudConnectorError("offline")
         if self.task is None:
             return {"task": None}
         task_type = self.task.get("task_type")
+        profile = self.task.get("profile")
         if (
             supported_task_types
             and isinstance(task_type, str)
             and task_type not in supported_task_types
         ):
+            return {"task": None}
+        if supported_profiles and profile not in supported_profiles:
             return {"task": None}
         task = dict(self.task)
         self.task["status"] = "running"
@@ -91,6 +99,7 @@ def worker(
     handlers: Mapping[str, Any] | None = None,
     **kwargs: Any,
 ) -> DesktopCloudWorker:
+    kwargs.setdefault("supported_profiles", ["wedding_v1"])
     return DesktopCloudWorker(
         connector,
         "desktop-worker-0001",
@@ -112,6 +121,7 @@ def test_worker_claims_only_registered_types_and_completes_metadata():
     result = worker(connector).run_once()
     assert result.status == "completed"
     assert connector.claimed_types == ["script"]
+    assert connector.claimed_profiles == ["wedding_v1"]
     assert connector.completed == [
         ("task_123", "desktop-worker-0001", {"summary": "Outline ready"})
     ]
@@ -123,6 +133,35 @@ def test_worker_does_not_claim_unregistered_task_type():
     assert result.status == "idle"
     assert connector.claimed_types == ["script"]
     assert connector.completed == []
+
+
+def test_worker_does_not_claim_unregistered_profile():
+    connector = FakeConnector(task(profile="event_documentary"))
+    result = worker(connector).run_once()
+    assert result.status == "idle"
+    assert connector.claimed_profiles == ["wedding_v1"]
+    assert connector.completed == []
+
+
+def test_worker_requires_profiles_for_enabled_handlers():
+    connector = FakeConnector()
+    with pytest.raises(ValueError, match="profile allowlist"):
+        DesktopCloudWorker(connector, "desktop-worker-0001", {"script": handler})
+
+
+@pytest.mark.parametrize(
+    "profiles",
+    [[], ["wedding_v1", "wedding_v1"], ["bad profile"], ["x"]],
+)
+def test_worker_rejects_invalid_profile_allowlists(profiles):
+    connector = FakeConnector()
+    with pytest.raises(ValueError):
+        DesktopCloudWorker(
+            connector,
+            "desktop-worker-0001",
+            {"script": handler},
+            supported_profiles=profiles,
+        )
 
 
 def test_handler_exception_is_reported_without_exception_details():

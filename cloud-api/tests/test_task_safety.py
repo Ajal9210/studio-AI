@@ -141,6 +141,25 @@ def test_claim_supported_type_is_selected_without_blocking_older_unsupported_tas
         assert db.get(CloudTask, unsupported_id).status == "queued"
 
 
+def test_claim_supported_profile_is_selected_without_blocking_older_profile(api):
+    client, factory, _, _, device_key, _ = api
+    unsupported_id = create_task(client, profile="event_documentary").json()["id"]
+    supported_id = create_task(client, profile="wedding_cinematic").json()["id"]
+
+    response = client.post(
+        "/api/v1/tasks/claim",
+        json={
+            "device_id": device_key,
+            "supported_task_types": ["creative_plan"],
+            "supported_profiles": ["wedding_cinematic"],
+        },
+    )
+    assert response.status_code == 200
+    assert response.json()["task"]["id"] == supported_id
+    with factory() as db:
+        assert db.get(CloudTask, unsupported_id).status == "queued"
+
+
 @pytest.mark.parametrize(
     "supported_task_types",
     [[], ["unknown_task"], ["script", "script"]],
@@ -152,6 +171,37 @@ def test_claim_rejects_empty_unknown_or_duplicate_supported_types(api, supported
         json={"device_id": "device-owner-0001", "supported_task_types": supported_task_types},
     )
     assert response.status_code == 422
+
+
+@pytest.mark.parametrize(
+    "supported_profiles",
+    [
+        [],
+        ["wedding_cinematic", "wedding_cinematic"],
+        ["bad profile"],
+        ["x"],
+        ["a" * 65],
+        [f"profile_{index}" for index in range(9)],
+    ],
+)
+def test_claim_rejects_empty_duplicate_or_invalid_supported_profiles(api, supported_profiles):
+    client, *_ = api
+    response = client.post(
+        "/api/v1/tasks/claim",
+        json={"device_id": "device-owner-0001", "supported_profiles": supported_profiles},
+    )
+    assert response.status_code == 422
+
+
+def test_claim_without_supported_profiles_preserves_profile_agnostic_behavior(api):
+    client, *_ = api
+    task_id = create_task(client, profile="event_documentary").json()["id"]
+    response = client.post(
+        "/api/v1/tasks/claim",
+        json={"device_id": "device-owner-0001", "supported_task_types": ["creative_plan"]},
+    )
+    assert response.status_code == 200
+    assert response.json()["task"]["id"] == task_id
 
 
 def test_claim_without_supported_types_preserves_legacy_behavior(api):
