@@ -294,3 +294,45 @@ def test_gui_queues_generated_premiere_timeline_without_manifest_picker(
 
     assert calls == [(str(xml), True, tmp_path / "media")]
     assert "Premiere paneli navbatiga qo'shildi" in window.preview_status.text
+
+
+
+def test_gui_saves_manual_timeline_checkpoint_without_running_ai(tmp_path: Path) -> None:
+    from wedding_editor.premiere_project_store import PremiereProjectStore
+    from wedding_editor.premiere_qc import SNAPSHOT_SCHEMA
+
+    output = tmp_path / "output"
+    output.mkdir()
+    window = _window(SimpleNamespace(output_root=output))
+    window.config = SimpleNamespace(output_root=output)
+    snapshot = {
+        "schema": SNAPSHOT_SCHEMA,
+        "status": "read",
+        "read_only": True,
+        "project_modified": False,
+        "source_media_modified": False,
+        "project": {"path": "C:/Project/Edit.prproj", "name": "Edit"},
+        "sequence": {"name": "Timeline", "sequence_id": "sequence-1"},
+        "video_tracks": [{
+            "index": 0,
+            "clip_count": 1,
+            "clips": [{
+                "name": "clip",
+                "start_seconds": 0,
+                "end_seconds": 2,
+                "in_seconds": 0,
+                "out_seconds": 2,
+                "media_path": "C:/Project/Media/clip.mp4",
+            }],
+        }],
+        "audio_tracks": [],
+    }
+
+    window._save_premiere_version(snapshot)
+
+    history = PremiereProjectStore(output / "premiere-project-history.sqlite3")
+    versions = history.list_versions(sequence_id="sequence-1")
+    assert len(versions) == 1
+    assert versions[0]["version_number"] == 1
+    assert "versiyasi 1 lokal saqlandi" in window.preview_status.text
+    assert not hasattr(window, "auto_thread")
