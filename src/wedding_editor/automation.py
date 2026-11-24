@@ -281,9 +281,9 @@ def run_auto_pipeline(
         if record is None:
             raise MediaError(f"EDL media ID indexda topilmadi: {media_id}")
         media = build_media_file(record)
-        source_path = (source_root / media.path).resolve(strict=True)
-        if policy.role_of(source_path) is not PathRole.SOURCE or not source_path.is_file():
-            raise MediaError(f"Manba fayli SOURCE chegarasidan tashqarida: {media.path}")
+        source_path = resolve_index_record_path(
+            record, source_root=source_root, policy=policy
+        )
         media_paths[media_id] = str(source_path)
         media_durations[media_id] = media.duration_frames
         audio_streams[media_id] = _audio_streams_from_record(record)
