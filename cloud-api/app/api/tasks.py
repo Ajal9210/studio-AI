@@ -11,7 +11,10 @@ from sqlalchemy.orm import Session
 from app.api.auth import _current_session, SESSION_COOKIE
 from app.core.database import get_db
 from app.models import CloudTask, Device
-from app.api.wedding_task_contract import validate_wedding_task_contract
+from app.api.wedding_task_contract import (
+    validate_wedding_task_contract,
+    validate_wedding_task_result,
+)
 
 router = APIRouter(prefix="/tasks", tags=["cloud tasks"])
 FORBIDDEN_OPTION_KEYS = {
@@ -330,6 +333,13 @@ def complete_task(
         return {"completed": False, "task": task_payload(task)}
     if task.status != "running" or not _lease_is_active(task, datetime.now(timezone.utc)):
         raise HTTPException(status_code=409, detail="Task is not in an active lease.")
+    try:
+        validate_wedding_task_result(task.task_type, task.profile, payload.result)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail="Wedding task result does not match the approved review-plan contract.",
+        ) from exc
     task.result = payload.result
     task.status = "completed"
     task.lease_expires_at = None
