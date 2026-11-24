@@ -44,6 +44,7 @@ class PremiereBridge:
         source_root: Path | None = None,
         token: str | None = None,
         entitlement_check: Callable[[], bool] | None = None,
+        inspection_handler: Callable[[dict[str, Any]], None] | None = None,
     ) -> None:
         self.output_root = output_root.resolve(strict=True)
         self.source_root = source_root.resolve(strict=True) if source_root is not None else None
@@ -57,6 +58,7 @@ class PremiereBridge:
             raise PremiereBridgeError("Output root must be an existing directory.")
         self.token = token or secrets.token_urlsafe(32)
         self._entitlement_check = entitlement_check
+        self._inspection_handler = inspection_handler
         self._commands: queue.Queue[dict[str, Any]] = queue.Queue(maxsize=self.MAX_PENDING_COMMANDS)
         self._issued_commands: set[str] = set()
         self._commands_by_id: dict[str, dict[str, Any]] = {}
@@ -243,6 +245,8 @@ class PremiereBridge:
                         sequence = snapshot.get("sequence", {})
                         clip_count = sum(track.get("clip_count", 0) for track in snapshot.get("video_tracks", []) + snapshot.get("audio_tracks", []))
                         self._send(201, {"inspection": {"schema": "studio-ai-premiere-inspection-receipt/1", "status": "stored_locally", "sequence_name": sequence.get("name"), "clip_count": clip_count}})
+                        if bridge._inspection_handler is not None:
+                            bridge._inspection_handler(snapshot)
                     elif route == "/preflight":
                         raw_manifest = payload.get("manifest_path")
                         if not isinstance(raw_manifest, str) or not raw_manifest.strip():
