@@ -138,3 +138,45 @@ def test_create_media_index_uses_pinned_ffprobe_metadata(tmp_path: Path) -> None
     assert len(record["streams"]) == 2
     assert record["streams"][1]["sample_rate"] == "48000"
     assert calls and calls[0][0] == "-v"
+
+
+
+def test_create_media_index_can_be_limited_to_premiere_referenced_files(tmp_path: Path) -> None:
+    source = tmp_path / "source"
+    output = tmp_path / "output"
+    source.mkdir()
+    output.mkdir()
+    selected = source / "selected.mp4"
+    unrelated = source / "unrelated.mp4"
+    selected.write_bytes(b"selected")
+    unrelated.write_bytes(b"unrelated")
+    policy = build_policy(sources=(source,), output_root=output)
+
+    counts = create_media_index(
+        source,
+        output / "selected-index.json",
+        policy,
+        selected_paths={selected},
+    )
+
+    payload = _read_media_index(output / "selected-index.json", policy)
+    assert counts == {"videos": 1, "photos": 0, "audio": 0, "total": 1}
+    assert [item["relative_path"] for item in payload["files"]] == ["selected.mp4"]
+
+
+def test_create_media_index_rejects_selected_media_outside_source(tmp_path: Path) -> None:
+    source = tmp_path / "source"
+    outside = tmp_path / "outside.mp4"
+    output = tmp_path / "output"
+    source.mkdir()
+    output.mkdir()
+    outside.write_bytes(b"outside")
+    policy = build_policy(sources=(source,), output_root=output)
+
+    with pytest.raises(ValueError, match="inside the approved SOURCE"):
+        create_media_index(
+            source,
+            output / "bad-index.json",
+            policy,
+            selected_paths={outside},
+        )
