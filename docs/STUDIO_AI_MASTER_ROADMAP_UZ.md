@@ -245,3 +245,37 @@ Ushbu reja yaratilganidan keyingi birinchi kod o‘zgarishlari:
 - Foydalanuvchi tahrirlarini farqlash va doimiy saqlash hali bajarilmagan.
 
 **Keyingi texnik vazifa:** Premiere snapshot'dan lokal, xavfsiz media ingest/analysis job yaratish. Premiere'dan olingan media konteksti foydalanuvchidan alohida file path yoki media papkasi so‘ramasdan Desktop ichida qayta ishlanishi kerak. Media manzillari Cloud'ga yuborilmaydi. Shundan so‘ng AI montaj qarorlari yangi Premiere sequence'ga yoziladi; yakuniy render esa foydalanuvchi Premiere ichida boshlaydi.
+
+
+### 7.1. Premiere -> Desktop lokal AI tahlil oqimi (2026-11-25, kodga qo‘shildi)
+
+Oldingi bosqichdagi read-only snapshot endi faqat xotirada saqlanadigan diagnostika emas. Quyidagi oqim kodga ulandi:
+
+1. Foydalanuvchi Premiere panelida **Analyze active Premiere project** tugmasini bosadi.
+2. CEP panel faol sequence'dagi video/audio track va clip ma'lumotlarini read-only snapshot ko‘rinishida oladi.
+3. Autentifikatsiyalangan loopback Bridge snapshot'ni tekshiradi va Desktop GUI'ga thread-safe navbat orqali uzatadi.
+4. Desktop snapshot'dagi aniq media path'lardan foydalanib, faqat shu sequence'da qatnashgan fayllar uchun metadata index yaratadi. Butun disk/papka bo‘ylab ortiqcha media qidirilmaydi.
+5. Media manzillari bitta xavfsiz umumiy SOURCE papkasiga tegishli bo‘lishi, fayllar mavjud bo‘lishi, SOURCE/OUTPUT/TOOLS chegaralari kesishmasligi va pinned FFprobe ishlashi shart. Offline, path'i yo‘q, nested yoki cross-volume media holatlarida jarayon fail-closed to‘xtaydi.
+6. Mavjud lokal AI auto-montaj pipeline'i shu index bilan fon oqimida ishlaydi va Premiere uchun FCP7 XML sequence tayyorlaydi.
+7. Desktop foydalanuvchiga importni taklif qiladi. Desktop litsenziyani tekshiradi va foydalanuvchi roziligini oladi; Bridge XML manzillarini lokal fayllar hamda tahlil qilingan aniq SOURCE root bilan tekshiradi; Premiere paneli import oldidan yana yakuniy tasdiq so‘raydi.
+8. Studio AI render qilmaydi. XML Premiere ichiga yangi sequence sifatida import qilinadi; foydalanuvchi Timeline'ni ko‘rib, o‘zgartiradi va renderni Premiere ichida o‘zi boshlaydi.
+
+**Kiritilgan kod:**
+- `gui_media.create_media_index(..., selected_paths=...)` faqat Premiere snapshot'dagi aniq media fayllarni indekslay oladi.
+- Yangi `premiere_ingest.py` snapshot'dan lokal media index yaratadi, path va SOURCE/OUTPUT/TOOLS xavfsizlik chegaralarini tekshiradi.
+- Bridge inspection callback'i snapshot'ni Desktop GUI'ga uzatadi.
+- GUI mavjud `run_auto_pipeline`ni fonda ishga tushiradi; natijada XML va hisobotlar output ichida hosil bo‘ladi.
+- AI XML importi uchun alohida litsenziya + Desktop tasdig‘i + Premiere paneli tasdig‘i talab qilinadi.
+- XML ichidagi barcha `file://` manzillar tekshiriladi va dinamik aniqlangan SOURCE root tashqarisidagi media rad etiladi.
+
+**Regression testlar qo‘shildi:** tanlangan fayllarnigina indekslash, SOURCE tashqarisidagi fayllarni rad etish, offline/nested media, SOURCE/OUTPUT overlap, Bridge callback, AI worker oqimi, import tasdig‘i va XML source-root cheklovi.
+
+**Cheklovlar va hali isbotlanmagan joylar:**
+- GitHub Actions job'lari yana runner ajratilmadi (`runner_id=0`, `steps=0`); shu sabab testlar PASS yoki FAIL deb baholanmaydi.
+- Haqiqiy Premiere Pro va haqiqiy media fayllar bilan E2E bajarilmadi.
+- Hozirgi ingest bitta umumiy SOURCE root talab qiladi. Turli disk/volume yoki offline/nested sequence media'lari qo‘llab-quvvatlanmaydi; xavfsiz tarzda rad etiladi.
+- Mavjud AI pipeline'ning real tahlil sifati va Premiere XML import natijasi hali amaliy tekshiruvdan o‘tmagan.
+- Foydalanuvchining Premiere ichidagi keyingi qo‘lda qilgan editlarini avtomatik kuzatish, versiyalash va qayta ochish hali alohida vazifa.
+- Litsenziya muddati, foydalanish hisobi va xarajat/usage telemetriyasining Premiere ish jarayoni bilan yakuniy bog‘lanishi hali tugallanmagan.
+
+**Keyingi bosqich:** Premiere import qilingan sequence'ni read-only snapshot orqali qayta o‘qib, Studio AI yaratgan boshlang‘ich Timeline bilan solishtirish; foydalanuvchi kiritgan farqlarni ajratish va versiyalangan lokal loyiha sifatida saqlash. Keyin litsenziya muddati, usage hisoblagichi va Desktop holat panelini shu loyiha sessiyasiga ulash.
