@@ -75,6 +75,7 @@ from .orchestration import (
     run_desktop_pipeline_job,
 )
 from .premiere_bridge import PremiereBridge
+from .premiere_ingest import build_premiere_media_index
 from .render.executor import RenderExecutionResult
 from .render.plan import RenderJob
 from .render.progress import RenderProgress
@@ -165,6 +166,7 @@ class WeddingEditorWindow:
         self.auto_xml_path: Path | None = None
         self.auto_thread: threading.Thread | None = None
         self.premiere_bridge: PremiereBridge | None = None
+        self.premiere_inspection_queue: queue.Queue[dict[str, object]] = queue.Queue(maxsize=1)
         self.cloud_session_store = CloudSessionStore()
         root.report_callback_exception = self._handle_tk_callback_exception
         root.protocol("WM_DELETE_WINDOW", self.on_close)
@@ -1904,6 +1906,7 @@ class WeddingEditorWindow:
                 source_root=source_root,
                 token=credential.token,
                 entitlement_check=self._bridge_import_entitled,
+                inspection_handler=self._queue_premiere_inspection,
             )
             host, port = bridge.start()
         except (OSError, ValueError, RuntimeError) as exc:
@@ -1935,6 +1938,78 @@ class WeddingEditorWindow:
         if root is not None:
             self._show_bridge_pairing_token(bridge.token)
         self.bridge_button.configure(state="disabled")
+        self.root.after(250, self._poll_premiere_inspection)
+
+    def _queue_premiere_inspection(self, snapshot: dict[str, object]) -> None:
+        """Thread-safe callback from the local HTTP Bridge."""
+        try:
+            self.premiere_inspection_queue.put_nowait(snapshot)
+        except queue.Full:
+            with contextlib.suppress(queue.Empty):
+                self.premiere_inspection_queue.get_nowait()
+            with contextlib.suppress(queue.Full):
+                self.premiere_inspection_queue.put_nowait(snapshot)
+
+    def _poll_premiere_inspection(self) -> None:
+        if self.premiere_bridge is None:
+            return
+        try:
+            snapshot = self.premiere_inspection_queue.get_nowait()
+        except queue.Empty:
+            self.root.after(250, self._poll_premiere_inspection)
+            return
+        if self.auto_running or self.rendering:
+            self._queue_premiere_inspection(snapshot)
+            self.root.after(500, self._poll_premiere_inspection)
+            return
+        self._start_premiere_sequence_analysis(snapshot)
+        self.root.after(250, self._poll_premiere_inspection)
+
+    def _start_premiere_sequence_analysis(self, snapshot: dict[str, object]) -> None:
+        if self.auto_running or self.rendering:
+            return
+        self.auto_running = True
+        self.auto_xml_path = None
+        self.render_job_manifest_path = None
+        self.send_premiere_button.configure(state="disabled")
+        self.render_job_button.configure(state="disabled")
+        self.auto_button.configure(state="disabled")
+        self.preview_status.configure(
+            text="Premiere sequence qabul qilindi. Faqat undagi media fayllar indekslanib, lokal AI tahlil boshlanmoqda..."
+        )
+        self.auto_thread = threading.Thread(
+            target=self._premiere_sequence_auto_worker,
+            args=(snapshot, self.config, self.active_profile_id, self.auto_results),
+            name="studio-ai-premiere-sequence-analysis",
+            daemon=False,
+        )
+        self.auto_thread.start()
+        self.root.after(250, self._poll_auto_result)
+
+    @staticmethod
+    def _premiere_sequence_auto_worker(
+        snapshot: dict[str, object],
+        config: AppConfig,
+        profile_id: str,
+        results: queue.Queue[tuple[bool, dict[str, object] | Exception]],
+    ) -> None:
+        try:
+            index_path, policy, counts = build_premiere_media_index(snapshot, config=config)
+            if counts.get("videos", 0) < 1:
+                raise RuntimeError("Premiere sequence ichida tahlil qilinadigan video topilmadi.")
+            report = run_auto_pipeline(
+                index_path,
+                config=config,
+                policy=policy,
+                profile_id=profile_id,
+                sequence_name="Studio AI - Premiere Auto Edit",
+            )
+            report["premiere_ingest_counts"] = counts
+            report["premiere_source"] = "active_sequence_snapshot"
+        except Exception as exc:
+            results.put((False, exc))
+        else:
+            results.put((True, report))
 
     def send_to_premiere(self) -> None:
         if self.premiere_bridge is None:
