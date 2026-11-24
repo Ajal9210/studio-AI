@@ -396,15 +396,34 @@ class PremiereBridge:
                 self._confirming_receipts.discard(receipt_id)
 
 
-    def queue_generated_xml_import(self, raw_path: str, *, confirmed: bool) -> dict[str, Any]:
-        """Queue a generated local sequence only after entitlement and user approval."""
+    def queue_generated_xml_import(
+        self,
+        raw_path: str,
+        *,
+        confirmed: bool,
+        source_root: str | Path | None = None,
+    ) -> dict[str, Any]:
+        """Queue a generated sequence only after entitlement and user approval."""
         if self._entitlement_check is not None and not self._entitlement_check():
             raise PremiereBridgeError("Faol litsenziya talab qilinadi.")
         if confirmed is not True:
             raise PremiereBridgeError("Explicit user confirmation is required.")
-        return self._enqueue_import_xml(raw_path)
+        allowed_root = self.source_root
+        if source_root is not None:
+            try:
+                allowed_root = Path(source_root).resolve(strict=True)
+            except OSError as exc:
+                raise PremiereBridgeError("AI sequence SOURCE root is unavailable.") from exc
+            if not allowed_root.is_dir() or allowed_root == self.output_root or allowed_root.is_relative_to(self.output_root) or self.output_root.is_relative_to(allowed_root):
+                raise PremiereBridgeError("AI sequence SOURCE and OUTPUT roots must be separate directories.")
+        return self._enqueue_import_xml(raw_path, allowed_source_root=allowed_root)
 
-    def _enqueue_import_xml(self, raw_path: str) -> dict[str, Any]:
+    def _enqueue_import_xml(
+        self,
+        raw_path: str,
+        *,
+        allowed_source_root: Path | None = None,
+    ) -> dict[str, Any]:
         candidate = Path(raw_path).resolve(strict=True)
         if not candidate.is_relative_to(self.output_root):
             raise PremiereBridgeError("XML faqat tasdiqlangan output papkasidan bo'lishi mumkin.")
@@ -434,7 +453,8 @@ class PremiereBridge:
                 raise PremiereBridgeError("XML ichidagi source media topilmadi.") from exc
             if not media_path.is_file():
                 raise PremiereBridgeError("XML source media regular file emas.")
-            if self.source_root is not None and not media_path.is_relative_to(self.source_root):
+            source_root = allowed_source_root or self.source_root
+            if source_root is not None and not media_path.is_relative_to(source_root):
                 raise PremiereBridgeError("XML source media configured SOURCE root tashqarisida.")
         command_id = uuid.uuid4().hex
         command = {
