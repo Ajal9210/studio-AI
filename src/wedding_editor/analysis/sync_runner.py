@@ -17,6 +17,7 @@ from wedding_editor.core.source_reader import SourceReader
 
 from .audio_sync import estimate_audio_offset
 from .media_model import build_media_file
+from .source_paths import resolve_index_record_path
 from .multicam_sync import estimate_multicam_sync
 
 
