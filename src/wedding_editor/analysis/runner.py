@@ -40,9 +40,16 @@ def run_scene_detection(
         raise MediaError(f"Unable to read media index: {index_file}", hint=str(exc)) from exc
     if not isinstance(index, dict) or index.get("schema") != "wedding-media-index/1":
         raise MediaError("Unsupported media index schema.")
-    source_root = Path(index["source_root"]).resolve()
-    if policy.role_of(source_root) is not PathRole.SOURCE:
-        raise MediaError("Index source_root is not an approved source.")
+    raw_roots = index.get("source_roots")
+    if isinstance(raw_roots, list) and raw_roots:
+        roots = [Path(str(value)).resolve(strict=True) for value in raw_roots]
+        if any(policy.role_of(root) is not PathRole.SOURCE for root in roots):
+            raise MediaError("Index source_roots are not approved sources.")
+        source_root = roots[0]
+    else:
+        source_root = Path(index["source_root"]).resolve()
+        if policy.role_of(source_root) is not PathRole.SOURCE:
+            raise MediaError("Index source_root is not an approved source.")
     raw_records = index.get("files")
     if not isinstance(raw_records, list):
         raise MediaError("Media index files field must be a list.")
