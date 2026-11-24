@@ -410,3 +410,31 @@ def test_generated_xml_import_restricts_media_to_analyzed_source_root(tmp_path: 
         bridge.queue_generated_xml_import(
             str(rejected), confirmed=True, source_root=source
         )
+
+
+
+def test_bridge_manual_version_endpoint_uses_separate_callback(tmp_path: Path) -> None:
+    received: list[dict] = []
+    inspected: list[dict] = []
+    bridge = PremiereBridge(
+        tmp_path,
+        token="unit-test-token",
+        inspection_handler=inspected.append,
+        version_handler=received.append,
+    )
+    host, port = bridge.start(port=0)
+    try:
+        request = urllib.request.Request(
+            f"http://{host}:{port}/version",
+            data=json.dumps({"snapshot": _read_only_snapshot()}).encode("utf-8"),
+            headers={"Authorization": "Bearer unit-test-token", "Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(request, timeout=2) as response:
+            receipt = json.loads(response.read().decode("utf-8"))["version"]
+        assert receipt["status"] == "accepted"
+        assert receipt["sequence_name"] == "Local test"
+        assert len(received) == 1
+        assert inspected == []
+    finally:
+        bridge.stop()
