@@ -1971,7 +1971,9 @@ class WeddingEditorWindow:
 
     def _save_premiere_version(self, snapshot: dict[str, object]) -> None:
         if self.config.output_root is None:
-            self.preview_status.configure(text="Lokal versiya tarixi uchun OUTPUT papkasi sozlanmagan.")
+            self.preview_status.configure(
+                text="Lokal versiya tarixi uchun OUTPUT papkasi sozlanmagan."
+            )
             return
         try:
             result = PremiereProjectStore(
