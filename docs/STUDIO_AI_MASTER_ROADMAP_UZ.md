@@ -222,3 +222,26 @@ Mahsulot faqat quyidagilarning barchasi bajarilganda tayyor deb hisoblanadi:
 - Hech qanday critical/blocker xato qolmagan.
 
 **Asosiy mahsulot ta’rifi:** Studio AI — Premiere Pro ichidagi materiallarni tahlil qilib, foydalanuvchi ko‘rib chiqishi va o‘zgartirishi uchun yangi professional montaj Timeline'ini yaratadigan AI montaj yordamchisi. Desktop — Premiere integratsiyasi, foydalanuvchi tahrirlarini saqlash va litsenziya/hisob-kitob uchun xizmat qiluvchi yordamchi ilova. Yakuniy montaj nazorati va render foydalanuvchining Premiere Pro dasturida qoladi.
+
+
+## 7. Joriy implementatsiya holati (2026-11-25)
+
+**1-bosqich: Premiere integratsiyasining ishonchli poydevori — davom etmoqda.**
+
+Ushbu reja yaratilganidan keyingi birinchi kod o‘zgarishlari:
+- Premiere CEP paneliga faol loyiha/sequence'ni tekshirish boshqaruvi qo‘shildi.
+- Panel `inspectActiveSequence()` orqali Premiere host'dan read-only snapshot oladi va uni faqat autentifikatsiyalangan loopback Bridge'ga yuboradi.
+- Desktop Bridge'da `POST /inspect` va `GET /inspection` endpointlari qo‘shildi. Snapshot schema, read-only bayroqlari, track/clip tuzilishi, vaqt qiymatlari va 2 MB hajm chegarasi tekshiriladi.
+- Snapshot lokal Desktop Bridge xotirasida saqlanadi. Ushbu endpoint Cloud API'ga yubormaydi. Media yo‘llari faqat mahalliy Premiere-Desktop aloqa doirasida qoladi.
+- Desktop Bridge'ni ishga tushirish uchun endi alohida media papkasini tanlash shart emas. Eski handoff preflight uchun source root ixtiyoriy qoladi.
+- Snapshot validator, Bridge endpoint va CEP oqimi uchun regression testlar qo‘shildi.
+
+**Hali bajarilmagan / tasdiqlanmagan:**
+- Yangi testlar GitHub Actions'da bajarilmadi: runner ajratilmadi (`runner_id=0`, job steps yo‘q). Bu testlarning muvaffaqiyatsizligi emas, lekin PASS ham emas.
+- Haqiqiy Premiere Pro jarayonida panel tugmasi, turli sequence/clip turlari va katta sequence tekshirilmagan.
+- Snapshot hozircha Bridge jarayoni xotirasida; doimiy loyiha snapshot/version storage hali ulanmagan.
+- Snapshot hali mavjud lokal AI media-analysis pipeline'iga ulanmagan.
+- AI montajni Premiere ichida yangi native sequence sifatida yaratish hali bajarilmagan.
+- Foydalanuvchi tahrirlarini farqlash va doimiy saqlash hali bajarilmagan.
+
+**Keyingi texnik vazifa:** Premiere snapshot'dan lokal, xavfsiz media ingest/analysis job yaratish. Premiere'dan olingan media konteksti foydalanuvchidan alohida file path yoki media papkasi so‘ramasdan Desktop ichida qayta ishlanishi kerak. Media manzillari Cloud'ga yuborilmaydi. Shundan so‘ng AI montaj qarorlari yangi Premiere sequence'ga yoziladi; yakuniy render esa foydalanuvchi Premiere ichida boshlaydi.
