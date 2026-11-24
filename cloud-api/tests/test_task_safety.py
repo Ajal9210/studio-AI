@@ -333,6 +333,104 @@ def test_create_rejects_local_paths_in_prompt(api, prompt):
     assert response.status_code == 422
 
 
+def wedding_review_result(**overrides):
+    result = {
+        "schema": "studio-ai-wedding-story-plan/1",
+        "scenario_id": "wedding_20_scene_montage",
+        "classifier_status": "requires_external_validated_event_observations",
+        "automatic_render_allowed": False,
+        "auto_assign_confidence": 0.85,
+        "assignments": [],
+        "review_queue": [{
+            "event_id": "event-001",
+            "media_id": "media-001",
+            "reason": "no_scene_mapping",
+            "review_required": True,
+        }],
+        "scene_order": [
+            "home_exterior", "parents_interviews", "couple_preparation_music",
+            "groomsmen_preparation", "groom_groomsmen_cars", "arrival_at_bride_home",
+            "brides_family", "bride_departure", "wedding_car_journey", "couple_portraits",
+            "venue_exterior", "guest_arrivals", "couple_entrance", "reception_opening",
+            "guests_at_tables", "congratulations", "games_and_dancing", "wedding_ending",
+            "funny_moments", "end_credits",
+        ],
+        "source_policy": "read_only",
+        "original_media_modified": False,
+    }
+    result.update(overrides)
+    return result
+
+
+def complete_wedding_task(client, device_key, result):
+    task = create_wedding_task(client).json()
+    claimed = client.post(
+        "/api/v1/tasks/claim",
+        json={
+            "device_id": device_key,
+            "supported_task_types": ["creative_plan"],
+            "supported_profiles": ["wedding_cinematic"],
+        },
+    )
+    assert claimed.status_code == 200
+    assert claimed.json()["task"]["id"] == task["id"]
+    return client.post(
+        f"/api/v1/tasks/{task['id']}/complete",
+        json={"device_id": device_key, "result": result},
+    )
+
+
+def test_wedding_task_completion_accepts_valid_review_only_plan(api):
+    client, _, _, _, device_key, _ = api
+    response = complete_wedding_task(client, device_key, wedding_review_result())
+    assert response.status_code == 200
+    assert response.json()["task"]["result"]["automatic_render_allowed"] is False
+
+
+@pytest.mark.parametrize(
+    "result",
+    [
+        wedding_review_result(automatic_render_allowed=True),
+        wedding_review_result(scene_order=["home_exterior"]),
+        wedding_review_result(original_media_modified=True),
+        wedding_review_result(classifier_status="finished_without_evidence"),
+        wedding_review_result(
+            review_queue=[{
+                "event_id": "event-001",
+                "media_id": "media-001",
+                "reason": "uncertain_or_below_auto_threshold",
+                "review_required": False,
+            }]
+        ),
+    ],
+)
+def test_wedding_task_completion_rejects_unsafe_review_plan(api, result):
+    client, _, _, _, device_key, _ = api
+    response = complete_wedding_task(client, device_key, result)
+    assert response.status_code == 422
+
+
+def test_wedding_task_completion_rejects_automatic_candidate_below_threshold(api):
+    client, _, _, _, device_key, _ = api
+    result = wedding_review_result(
+        assignments=[{
+            "event_id": "event-002",
+            "media_id": "media-001",
+            "scene_id": "parents_interviews",
+            "label": "parents_interview",
+            "start_frame": 100,
+            "end_frame": 200,
+            "confidence": 0.70,
+            "evidence_shot_ids": ["shot-001"],
+            "assignment": "automatic_candidate",
+            "review_required": False,
+        }],
+        review_queue=[],
+    )
+    response = complete_wedding_task(client, device_key, result)
+    assert response.status_code == 422
+
+
 def test_complete_rejects_local_paths_and_large_metadata(api):
     client, *_ = api
     created = create_task(client)
