@@ -168,6 +168,7 @@ class WeddingEditorWindow:
         self.auto_thread: threading.Thread | None = None
         self.premiere_bridge: PremiereBridge | None = None
         self.premiere_inspection_queue: queue.Queue[dict[str, object]] = queue.Queue(maxsize=1)
+        self.premiere_version_queue: queue.Queue[dict[str, object]] = queue.Queue(maxsize=8)
         self.cloud_session_store = CloudSessionStore()
         root.report_callback_exception = self._handle_tk_callback_exception
         root.protocol("WM_DELETE_WINDOW", self.on_close)
@@ -1914,6 +1915,7 @@ class WeddingEditorWindow:
                 token=credential.token,
                 entitlement_check=self._bridge_import_entitled,
                 inspection_handler=self._queue_premiere_inspection,
+                version_handler=self._queue_premiere_version,
             )
             host, port = bridge.start()
         except (OSError, ValueError, RuntimeError) as exc:
@@ -1957,9 +1959,52 @@ class WeddingEditorWindow:
             with contextlib.suppress(queue.Full):
                 self.premiere_inspection_queue.put_nowait(snapshot)
 
+    def _queue_premiere_version(self, snapshot: dict[str, object]) -> None:
+        """Queue a manual timeline checkpoint without starting AI analysis."""
+        try:
+            self.premiere_version_queue.put_nowait(snapshot)
+        except queue.Full:
+            with contextlib.suppress(queue.Empty):
+                self.premiere_version_queue.get_nowait()
+            with contextlib.suppress(queue.Full):
+                self.premiere_version_queue.put_nowait(snapshot)
+
+    def _save_premiere_version(self, snapshot: dict[str, object]) -> None:
+        if self.config.output_root is None:
+            self.preview_status.configure(text="Lokal versiya tarixi uchun OUTPUT papkasi sozlanmagan.")
+            return
+        try:
+            result = PremiereProjectStore(
+                self.config.output_root / "premiere-project-history.sqlite3"
+            ).record_snapshot(snapshot)
+        except PremiereProjectStoreError as exc:
+            self._report_safe_diagnostic("PREMIERE_HISTORY_SAVE_FAILED", "premiere_history", exc)
+            self.preview_status.configure(text=f"Timeline versiyasini saqlab bo‘lmadi: {exc}")
+            return
+        if result["stored"]:
+            summary = result["change_summary"]
+            self.preview_status.configure(
+                text=(
+                    f"Premiere Timeline versiyasi {result['version_number']} lokal saqlandi. "
+                    f"Qo‘shildi: {summary.get('added_clips', 0)}, "
+                    f"olib tashlandi: {summary.get('removed_clips', 0)}, "
+                    f"o‘zgardi: {summary.get('modified_clips', 0)}."
+                )
+            )
+        else:
+            self.preview_status.configure(
+                text=f"Premiere Timeline o‘zgarmagan. Joriy versiya: {result['version_number']}."
+            )
+
     def _poll_premiere_inspection(self) -> None:
         if self.premiere_bridge is None:
             return
+        try:
+            version_snapshot = self.premiere_version_queue.get_nowait()
+        except queue.Empty:
+            version_snapshot = None
+        if version_snapshot is not None:
+            self._save_premiere_version(version_snapshot)
         try:
             snapshot = self.premiere_inspection_queue.get_nowait()
         except queue.Empty:
