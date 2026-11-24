@@ -36,6 +36,7 @@ def _snapshot(*paths: Path) -> dict:
 
 
 def test_premiere_ingest_indexes_only_active_sequence_media(tmp_path: Path, monkeypatch) -> None:
+    import json
     import wedding_editor.premiere_ingest as ingest
 
     source = tmp_path / "project-media"
@@ -52,53 +53,45 @@ def test_premiere_ingest_indexes_only_active_sequence_media(tmp_path: Path, monk
     clip_a.write_bytes(b"a")
     clip_b.write_bytes(b"b")
     unrelated.write_bytes(b"not-in-sequence")
-    config = AppConfig(
-        project_root=tmp_path,
-        tools_dir=tools,
-        source_roots=(),
-        output_root=output,
-    )
+    config = AppConfig(project_root=tmp_path, tools_dir=tools, source_roots=(), output_root=output)
     captured: dict[str, object] = {}
 
-    import json
-
-    def fake_create_media_index(source_root, index_path, policy, **kwargs):
-        captured.setdefault("roots", []).append(source_root)
-        captured["index_path"] = index_path
+    def fake_write_index(paths, *, index_path, config, policy):
+        captured["paths"] = set(paths)
         captured["policy"] = policy
-        captured.setdefault("selected_paths", set()).update(kwargs["selected_paths"])
-        assert kwargs["config"] is config
-        records = [
-            {
-                "id": path.name,
-                "relative_path": path.relative_to(source_root).as_posix(),
-                "extension": path.suffix,
-                "size_bytes": path.stat().st_size,
-                "mtime_ns": path.stat().st_mtime_ns,
-                "duration_seconds": 1,
-                "streams": [{"codec_type": "video"}],
-            }
-            for path in kwargs["selected_paths"]
-        ]
-        index_path.parent.mkdir(parents=True, exist_ok=True)
-        index_path.write_text(json.dumps({
+        captured["index_path"] = index_path
+        payload = {
             "schema": "wedding-media-index/1",
-            "source_root": str(source_root),
-            "files": records,
-        }), encoding="utf-8")
-        return {"videos": len(records), "photos": 0, "audio": 0, "total": len(records)}
+            "source_roots": [str(path.parent) for path in paths],
+            "files": [
+                {
+                    "id": path.name,
+                    "relative_path": path.name,
+                    "source_path": str(path),
+                    "extension": path.suffix,
+                    "size_bytes": path.stat().st_size,
+                    "mtime_ns": path.stat().st_mtime_ns,
+                    "duration_seconds": 1,
+                    "streams": [{"codec_type": "video"}],
+                }
+                for path in paths
+            ],
+        }
+        index_path.parent.mkdir(parents=True, exist_ok=True)
+        index_path.write_text(json.dumps(payload), encoding="utf-8")
+        return {"videos": 2, "photos": 0, "audio": 0, "total": 2}
 
-    monkeypatch.setattr(ingest, "create_media_index", fake_create_media_index)
+    monkeypatch.setattr(ingest, "_write_premiere_multi_root_index", fake_write_index)
     index, policy, counts = build_premiere_media_index(_snapshot(clip_a, clip_b), config=config)
 
     assert counts["videos"] == 2
-    assert captured["selected_paths"] == {clip_a, clip_b}
-    assert source in captured["roots"]
+    assert captured["paths"] == {clip_a, clip_b}
     assert policy.role_of(clip_a) is not None
-    payload = __import__("json").loads(index.read_text(encoding="utf-8"))
-    assert len(payload["source_roots"]) == 1
+    assert policy.role_of(clip_b) is not None
+    assert policy.role_of(unrelated) is None
+    payload = json.loads(index.read_text(encoding="utf-8"))
+    assert len(payload["source_roots"]) == 2
     assert {Path(item["source_path"]) for item in payload["files"]} == {clip_a.resolve(), clip_b.resolve()}
-    assert policy.role_of(unrelated) is not None
     assert index.parent == output / "premiere-ingest"
 
 
@@ -130,7 +123,7 @@ def test_premiere_ingest_rejects_source_output_overlap(tmp_path: Path) -> None:
     clip = output / "clip.mp4"
     clip.write_bytes(b"media")
     config = AppConfig(project_root=tmp_path, tools_dir=tools, output_root=output)
-    with pytest.raises(MediaError, match="safe SOURCE/OUTPUT policy"):
+    with pytest.raises(MediaError, match="safe multi-root SOURCE/OUTPUT/TOOLS policy"):
         build_premiere_media_index(_snapshot(clip), config=config)
 
 def test_premiere_ingest_supports_multiple_narrow_source_roots(tmp_path: Path, monkeypatch) -> None:
