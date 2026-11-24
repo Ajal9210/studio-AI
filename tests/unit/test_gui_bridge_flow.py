@@ -52,11 +52,12 @@ def test_gui_bridge_starts_without_separate_media_folder(monkeypatch, tmp_path: 
         token = "test-token"
 
     class FakeBridge:
-        def __init__(self, output_root: Path, *, source_root=None, token: str, entitlement_check=None):
+        def __init__(self, output_root: Path, *, source_root=None, token: str, entitlement_check=None, inspection_handler=None):
             created["output"] = output_root
             created["source"] = source_root
             created["token"] = token
             created["entitlement_check"] = entitlement_check
+            created["inspection_handler"] = inspection_handler
             self.token = token
 
         def start(self) -> tuple[str, int]:
@@ -69,7 +70,7 @@ def test_gui_bridge_starts_without_separate_media_folder(monkeypatch, tmp_path: 
     monkeypatch.setattr(gui, "BridgeCredentialStore", FakeStore)
     monkeypatch.setattr(gui, "PremiereBridge", FakeBridge)
     window = _window(SimpleNamespace(sources=(tmp_path / "camera-a", tmp_path / "camera-b"), output_root=output))
-    window.root = SimpleNamespace(clipboard_clear=lambda: None, clipboard_append=lambda _token: None)
+    window.root = SimpleNamespace(clipboard_clear=lambda: None, clipboard_append=lambda _token: None, after=lambda *_args: None)
     shown_tokens: list[str] = []
     window._show_bridge_pairing_token = shown_tokens.append
     window.start_premiere_bridge()
@@ -98,8 +99,10 @@ def test_gui_bridge_starts_with_the_single_configured_source(monkeypatch, tmp_pa
             source_root: Path,
             token: str,
             entitlement_check=None,
+            inspection_handler=None,
         ) -> None:
             created["entitlement_check"] = entitlement_check
+            created["inspection_handler"] = inspection_handler
             created["output"] = output_root
             created["source"] = source_root
             created["token"] = token
@@ -118,6 +121,7 @@ def test_gui_bridge_starts_with_the_single_configured_source(monkeypatch, tmp_pa
     window.root = SimpleNamespace(
         clipboard_clear=lambda: None,
         clipboard_append=lambda _token: None,
+        after=lambda *_args: None,
     )
     shown_tokens: list[str] = []
     window._show_bridge_pairing_token = shown_tokens.append
@@ -190,3 +194,46 @@ def test_gui_cancel_does_not_queue_import(monkeypatch, tmp_path: Path) -> None:
     window.send_to_premiere()
     assert calls == []
     assert "navbatga qo'shilmadi" in window.preview_status.text
+
+
+
+def test_premiere_analysis_worker_builds_index_then_runs_existing_pipeline(monkeypatch, tmp_path: Path) -> None:
+    from queue import Queue
+
+    calls: list[object] = []
+    index_path = tmp_path / "premiere-index.json"
+    policy = SimpleNamespace(output_root=tmp_path / "output")
+
+    def fake_ingest(snapshot, *, config):
+        calls.append(("ingest", snapshot, config))
+        return index_path, policy, {"videos": 2, "photos": 0, "audio": 1, "total": 3}
+
+    def fake_pipeline(path, *, config, policy, profile_id, sequence_name):
+        calls.append(("pipeline", path, profile_id, sequence_name))
+        return {
+            "premiere_xml": str(tmp_path / "premiere_import.xml"),
+            "source_files": 2,
+            "shots": 4,
+            "selected_shots": 3,
+            "duration_seconds": 10.0,
+            "sync_status": "completed",
+            "music_included": False,
+        }
+
+    monkeypatch.setattr(gui, "build_premiere_media_index", fake_ingest)
+    monkeypatch.setattr(gui, "run_auto_pipeline", fake_pipeline)
+    results = Queue()
+    snapshot = {"schema": "snapshot"}
+    config = SimpleNamespace()
+    gui.WeddingEditorWindow._premiere_sequence_auto_worker(
+        snapshot, config, "wedding", results
+    )
+
+    succeeded, result = results.get_nowait()
+    assert succeeded is True
+    assert result["premiere_ingest_counts"]["videos"] == 2
+    assert result["premiere_source"] == "active_sequence_snapshot"
+    assert calls[0] == ("ingest", snapshot, config)
+    assert calls[1][0] == "pipeline"
+    assert calls[1][1] == index_path
+    assert calls[1][2] == "wedding"
