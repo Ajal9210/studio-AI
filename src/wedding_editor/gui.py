@@ -2048,7 +2048,11 @@ class WeddingEditorWindow:
         self.render_job_button.configure(state="disabled")
         self.auto_button.configure(state="disabled")
         self.preview_status.configure(
-            text="Premiere sequence qabul qilindi. Lokal versiya tarixi tekshirildi" + history_note + ". AI tahlil boshlanmoqda..."
+            text=(
+                "Premiere sequence qabul qilindi. Lokal versiya tarixi tekshirildi"
+                + history_note
+                + ". AI tahlil boshlanmoqda..."
+            )
         )
         self.auto_thread = threading.Thread(
             target=self._premiere_sequence_auto_worker,
