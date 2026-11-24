@@ -141,29 +141,38 @@ def test_premiere_ingest_supports_multiple_narrow_source_roots(tmp_path: Path, m
     first.write_bytes(b"a")
     second.write_bytes(b"b")
     config = AppConfig(project_root=tmp_path, tools_dir=tools, output_root=output)
-    calls: list[Path] = []
+    captured: dict[str, object] = {}
 
-    def fake_create_media_index(source_root, index_path, policy, **kwargs):
-        calls.append(source_root)
-        records = [{
-            "id": path.name,
-            "relative_path": path.name,
-            "extension": path.suffix,
-            "size_bytes": path.stat().st_size,
-            "mtime_ns": path.stat().st_mtime_ns,
-            "duration_seconds": 1,
-            "streams": [{"codec_type": "video"}],
-        } for path in kwargs["selected_paths"]]
+    def fake_write_index(paths, *, index_path, config, policy):
+        captured["paths"] = set(paths)
+        payload = {
+            "schema": "wedding-media-index/1",
+            "source_roots": [str(path.parent) for path in paths],
+            "files": [
+                {
+                    "id": path.name,
+                    "relative_path": path.name,
+                    "source_path": str(path),
+                    "extension": path.suffix,
+                    "size_bytes": path.stat().st_size,
+                    "mtime_ns": path.stat().st_mtime_ns,
+                    "duration_seconds": 1,
+                    "streams": [{"codec_type": "video"}],
+                }
+                for path in paths
+            ],
+        }
         index_path.parent.mkdir(parents=True, exist_ok=True)
-        index_path.write_text(json.dumps({"schema": "wedding-media-index/1", "files": records}), encoding="utf-8")
-        return {"videos": len(records), "photos": 0, "audio": 0, "total": len(records)}
+        index_path.write_text(json.dumps(payload), encoding="utf-8")
+        return {"videos": 2, "photos": 0, "audio": 0, "total": 2}
 
-    monkeypatch.setattr(ingest, "create_media_index", fake_create_media_index)
+    monkeypatch.setattr(ingest, "_write_premiere_multi_root_index", fake_write_index)
     index, policy, counts = build_premiere_media_index(_snapshot(first, second), config=config)
     payload = json.loads(index.read_text(encoding="utf-8"))
 
     assert counts["videos"] == 2
-    assert len(calls) == 2
+    assert captured["paths"] == {first, second}
+    assert len(policy.sources) == 2
     assert len(payload["source_roots"]) == 2
     assert {Path(item["source_path"]) for item in payload["files"]} == {first.resolve(), second.resolve()}
     assert policy.role_of(first) is not None
