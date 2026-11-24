@@ -306,7 +306,12 @@ def _read_only_snapshot() -> dict:
 
 
 def test_bridge_stores_read_only_premiere_inspection_locally(tmp_path: Path) -> None:
-    bridge = PremiereBridge(tmp_path, token="unit-test-token")
+    received: list[dict] = []
+    bridge = PremiereBridge(
+        tmp_path,
+        token="unit-test-token",
+        inspection_handler=received.append,
+    )
     host, port = bridge.start(port=0)
     try:
         request = urllib.request.Request(
@@ -319,6 +324,8 @@ def test_bridge_stores_read_only_premiere_inspection_locally(tmp_path: Path) -> 
             receipt = json.loads(response.read().decode("utf-8"))["inspection"]
         assert receipt["status"] == "stored_locally"
         assert receipt["clip_count"] == 1
+        assert len(received) == 1
+        assert received[0]["sequence"]["name"] == "Local test"
         read_request = urllib.request.Request(
             f"http://{host}:{port}/inspection",
             headers={"Authorization": "Bearer unit-test-token"},
