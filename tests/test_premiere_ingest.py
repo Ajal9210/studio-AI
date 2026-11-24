@@ -132,3 +132,47 @@ def test_premiere_ingest_rejects_source_output_overlap(tmp_path: Path) -> None:
     config = AppConfig(project_root=tmp_path, tools_dir=tools, output_root=output)
     with pytest.raises(MediaError, match="safe SOURCE/OUTPUT policy"):
         build_premiere_media_index(_snapshot(clip), config=config)
+
+def test_premiere_ingest_supports_multiple_narrow_source_roots(tmp_path: Path, monkeypatch) -> None:
+    import json
+    import wedding_editor.premiere_ingest as ingest
+
+    output = tmp_path / "output"
+    tools = tmp_path / "tools"
+    first = tmp_path / "camera-a" / "a.mp4"
+    second = tmp_path / "camera-b" / "b.mp4"
+    output.mkdir()
+    tools.mkdir()
+    first.parent.mkdir()
+    second.parent.mkdir()
+    first.write_bytes(b"a")
+    second.write_bytes(b"b")
+    config = AppConfig(project_root=tmp_path, tools_dir=tools, output_root=output)
+    calls: list[Path] = []
+
+    def fake_create_media_index(source_root, index_path, policy, **kwargs):
+        calls.append(source_root)
+        records = [{
+            "id": path.name,
+            "relative_path": path.name,
+            "extension": path.suffix,
+            "size_bytes": path.stat().st_size,
+            "mtime_ns": path.stat().st_mtime_ns,
+            "duration_seconds": 1,
+            "streams": [{"codec_type": "video"}],
+        } for path in kwargs["selected_paths"]]
+        index_path.parent.mkdir(parents=True, exist_ok=True)
+        index_path.write_text(json.dumps({"schema": "wedding-media-index/1", "files": records}), encoding="utf-8")
+        return {"videos": len(records), "photos": 0, "audio": 0, "total": len(records)}
+
+    monkeypatch.setattr(ingest, "create_media_index", fake_create_media_index)
+    index, policy, counts = build_premiere_media_index(_snapshot(first, second), config=config)
+    payload = json.loads(index.read_text(encoding="utf-8"))
+
+    assert counts["videos"] == 2
+    assert len(calls) == 2
+    assert len(payload["source_roots"]) == 2
+    assert {Path(item["source_path"]) for item in payload["files"]} == {first.resolve(), second.resolve()}
+    assert policy.role_of(first) is not None
+    assert policy.role_of(second) is not None
+    assert policy.role_of(output) is not None
