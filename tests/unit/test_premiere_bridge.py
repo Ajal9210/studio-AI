@@ -373,3 +373,40 @@ def test_generated_xml_import_rejects_inactive_entitlement(tmp_path: Path) -> No
     bridge = PremiereBridge(tmp_path, entitlement_check=lambda: False)
     with pytest.raises(PremiereBridgeError, match="Faol litsenziya"):
         bridge.queue_generated_xml_import(str(xml), confirmed=True)
+
+
+
+def test_generated_xml_import_restricts_media_to_analyzed_source_root(tmp_path: Path) -> None:
+    output = tmp_path / "output"
+    source = tmp_path / "source"
+    other = tmp_path / "other"
+    output.mkdir()
+    source.mkdir()
+    other.mkdir()
+    media = source / "clip.mp4"
+    outside_media = other / "outside.mp4"
+    media.write_bytes(b"clip")
+    outside_media.write_bytes(b"outside")
+
+    def xml_for(path: Path, name: str) -> Path:
+        xml = output / name
+        xml.write_text(
+            f'<xmeml version="5"><sequence><media><video><track><clipitem>'
+            f'<file><pathurl>{path.as_uri()}</pathurl></file>'
+            f'</clipitem></track></video></media></sequence></xmeml>',
+            encoding="utf-8",
+        )
+        return xml
+
+    bridge = PremiereBridge(output, entitlement_check=lambda: True)
+    accepted = xml_for(media, "accepted.xml")
+    command = bridge.queue_generated_xml_import(
+        str(accepted), confirmed=True, source_root=source
+    )
+    assert command["action"] == "import_xml"
+
+    rejected = xml_for(outside_media, "rejected.xml")
+    with pytest.raises(PremiereBridgeError, match="SOURCE root"):
+        bridge.queue_generated_xml_import(
+            str(rejected), confirmed=True, source_root=source
+        )
