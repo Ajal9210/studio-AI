@@ -184,7 +184,7 @@ class PremiereProjectStore:
             snapshot_json = json.dumps(
                 snapshot, ensure_ascii=False, sort_keys=True, allow_nan=False
             )
-            with self._connect() as db:
+            with closing(self._connect()) as db, db:
                 previous_row = db.execute(
                     """
                     SELECT snapshot_json, content_sha256, version_number
