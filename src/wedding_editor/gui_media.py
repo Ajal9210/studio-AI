@@ -70,8 +70,9 @@ def create_media_index(
     runner: ToolRunner | None = None,
     pinned_loader: PinnedLoader | None = None,
     max_files: int = 100_000,
+    selected_paths: set[Path] | None = None,
 ) -> dict[str, int]:
-    """Build a metadata-only media index; probe streams with the pinned FFprobe when supplied."""
+    """Build a metadata-only index, optionally restricted to exact selected files."""
     source = source_root.resolve(strict=True)
     if not source.is_dir() or policy.role_of(source) is not PathRole.SOURCE:
         raise ValueError("Tanlangan media papkasi ruxsat etilgan SOURCE ichida bo'lishi kerak.")
@@ -93,6 +94,23 @@ def create_media_index(
     records: list[dict[str, object]] = []
     counts = {"videos": 0, "photos": 0, "audio": 0}
     extensions = AUTO_VIDEO_EXTENSIONS | PHOTO_EXTENSIONS | AUDIO_EXTENSIONS
+    selected: set[Path] | None = None
+    if selected_paths is not None:
+        selected = set()
+        for raw_path in selected_paths:
+            candidate = Path(raw_path)
+            if candidate.is_symlink():
+                raise ValueError("Selected media paths must not be symbolic links.")
+            resolved = candidate.resolve(strict=True)
+            if not resolved.is_file() or not resolved.is_relative_to(source):
+                raise ValueError("Selected media must be files inside the approved SOURCE root.")
+            if policy.role_of(resolved) is not PathRole.SOURCE:
+                raise ValueError("Selected media is outside the approved SOURCE policy.")
+            if resolved.suffix.casefold() not in extensions:
+                raise ValueError(f"Unsupported selected media type: {resolved.suffix}")
+            selected.add(resolved)
+        if not selected:
+            raise ValueError("At least one selected media file is required.")
     for current, dirs, names in os.walk(source, followlinks=False):
         current_path = Path(current)
         dirs[:] = sorted(
@@ -102,6 +120,8 @@ def create_media_index(
         for name in sorted(names):
             candidate = current_path / name
             if candidate.is_symlink() or not candidate.is_file():
+                continue
+            if selected is not None and candidate.resolve(strict=True) not in selected:
                 continue
             extension = candidate.suffix.casefold()
             if extension not in extensions:
@@ -197,6 +217,8 @@ def create_media_index(
         if temporary_name:
             with contextlib.suppress(OSError):
                 os.unlink(temporary_name)
+    if selected is not None and len(records) != len(selected):
+        raise ValueError("One or more selected Premiere media files were not indexed.")
     return {**counts, "total": len(records)}
 
 
