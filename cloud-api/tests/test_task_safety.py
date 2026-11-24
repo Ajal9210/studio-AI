@@ -84,6 +84,84 @@ def create_task(client, **overrides):
     return client.post("/api/v1/tasks", json=payload)
 
 
+
+def wedding_options(**overrides):
+    options = {
+        "event_documents": [{
+            "schema": "studio-ai-wedding-events/1",
+            "media_id": "media-001",
+            "fps_num": 25,
+            "fps_den": 1,
+            "duration_frames": 1000,
+            "observations": [{
+                "event_id": "event-001",
+                "media_id": "media-001",
+                "label": "parents_interview",
+                "state": "observed",
+                "start_frame": 100,
+                "end_frame": 200,
+                "confidence": 0.96,
+                "evidence": [{
+                    "shot_id": "shot-001",
+                    "modality": "visual",
+                    "note_code": "event_context",
+                }],
+                "review_required": False,
+            }],
+        }],
+        "shot_index": {"shot-001": ["media-001", 50, 250]},
+    }
+    options.update(overrides)
+    return options
+
+
+def create_wedding_task(client, **overrides):
+    payload = {
+        "task_type": "creative_plan",
+        "profile": "wedding_cinematic",
+        "prompt": "",
+        "options": wedding_options(),
+    }
+    payload.update(overrides)
+    return client.post("/api/v1/tasks", json=payload)
+
+
+def test_wedding_task_accepts_only_structured_evidence_metadata(api):
+    client, *_ = api
+    response = create_wedding_task(client)
+    assert response.status_code == 201
+    assert response.json()["prompt"] == ""
+    assert set(response.json()["options"]) == {"event_documents", "shot_index"}
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"prompt": "Please edit my private wedding video"},
+        {"options": wedding_options(private_note="personal details")},
+        {"options": wedding_options(event_documents=[{
+            **wedding_options()["event_documents"][0],
+            "observations": [{
+                **wedding_options()["event_documents"][0]["observations"][0],
+                "evidence": [{"shot_id": "shot-001", "modality": "visual", "note_code": "john_smith"}],
+            }],
+        }])},
+    ],
+)
+def test_wedding_task_rejects_free_text_and_unapproved_metadata(api, overrides):
+    client, *_ = api
+    response = create_wedding_task(client, **overrides)
+    assert response.status_code == 422
+
+
+def test_wedding_task_rejects_observation_with_unknown_fields(api):
+    client, *_ = api
+    options = wedding_options()
+    options["event_documents"][0]["observations"][0]["transcript"] = "private speech"
+    response = create_wedding_task(client, options=options)
+    assert response.status_code == 422
+
+
 def test_create_and_claim_unassigned_task_once(api):
     client, factory, user_id, _, device_key, _ = api
     created = create_task(client)
