@@ -52,7 +52,16 @@ def test_gui_bridge_starts_without_separate_media_folder(monkeypatch, tmp_path: 
         token = "test-token"
 
     class FakeBridge:
-        def __init__(self, output_root: Path, *, source_root=None, token: str, entitlement_check=None, inspection_handler=None, version_handler=None):
+        def __init__(
+            self,
+            output_root: Path,
+            *,
+            source_root=None,
+            token: str,
+            entitlement_check=None,
+            inspection_handler=None,
+            version_handler=None,
+        ):
             created["output"] = output_root
             created["source"] = source_root
             created["token"] = token
@@ -70,8 +79,17 @@ def test_gui_bridge_starts_without_separate_media_folder(monkeypatch, tmp_path: 
 
     monkeypatch.setattr(gui, "BridgeCredentialStore", FakeStore)
     monkeypatch.setattr(gui, "PremiereBridge", FakeBridge)
-    window = _window(SimpleNamespace(sources=(tmp_path / "camera-a", tmp_path / "camera-b"), output_root=output))
-    window.root = SimpleNamespace(clipboard_clear=lambda: None, clipboard_append=lambda _token: None, after=lambda *_args: None)
+    window = _window(
+        SimpleNamespace(
+            sources=(tmp_path / "camera-a", tmp_path / "camera-b"),
+            output_root=output,
+        )
+    )
+    window.root = SimpleNamespace(
+        clipboard_clear=lambda: None,
+        clipboard_append=lambda _token: None,
+        after=lambda *_args: None,
+    )
     shown_tokens: list[str] = []
     window._show_bridge_pairing_token = shown_tokens.append
     window.start_premiere_bridge()
@@ -200,7 +218,9 @@ def test_gui_cancel_does_not_queue_import(monkeypatch, tmp_path: Path) -> None:
 
 
 
-def test_premiere_analysis_worker_builds_index_then_runs_existing_pipeline(monkeypatch, tmp_path: Path) -> None:
+def test_premiere_analysis_worker_builds_index_then_runs_existing_pipeline(
+    monkeypatch, tmp_path: Path
+) -> None:
     from queue import Queue
 
     calls: list[object] = []
@@ -244,7 +264,9 @@ def test_premiere_analysis_worker_builds_index_then_runs_existing_pipeline(monke
 
 
 
-def test_gui_queues_generated_premiere_timeline_without_manifest_picker(monkeypatch, tmp_path: Path) -> None:
+def test_gui_queues_generated_premiere_timeline_without_manifest_picker(
+    monkeypatch, tmp_path: Path
+) -> None:
     output = tmp_path / "output"
     output.mkdir()
     xml = output / "premiere_import.xml"
