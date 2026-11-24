@@ -2143,6 +2143,9 @@ class WeddingEditorWindow:
     def _start_premiere_sequence_analysis(self, snapshot: dict[str, object]) -> None:
         if self.auto_running or self.rendering:
             return
+        self.current_premiere_snapshot = dict(snapshot)
+        if hasattr(self, "version_history_button"):
+            self.version_history_button.configure(state="normal")
         history_note = ""
         if self.config.output_root is not None:
             try:
