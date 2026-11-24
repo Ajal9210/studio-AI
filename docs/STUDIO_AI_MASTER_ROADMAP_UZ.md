@@ -256,14 +256,15 @@ Oldingi bosqichdagi read-only snapshot endi faqat xotirada saqlanadigan diagnost
 2. CEP panel faol sequence'dagi video/audio track va clip ma'lumotlarini read-only snapshot ko‘rinishida oladi.
 3. Autentifikatsiyalangan loopback Bridge snapshot'ni tekshiradi va Desktop GUI'ga thread-safe navbat orqali uzatadi.
 4. Desktop snapshot'dagi aniq media path'lardan foydalanib, faqat shu sequence'da qatnashgan fayllar uchun metadata index yaratadi. Butun disk/papka bo‘ylab ortiqcha media qidirilmaydi.
-5. Media manzillari bitta xavfsiz umumiy SOURCE papkasiga tegishli bo‘lishi, fayllar mavjud bo‘lishi, SOURCE/OUTPUT/TOOLS chegaralari kesishmasligi va pinned FFprobe ishlashi shart. Offline, path'i yo‘q, nested yoki cross-volume media holatlarida jarayon fail-closed to‘xtaydi.
+5. Premiere sequence'dagi media turli papka va disklarda joylashishi mumkin. Har bir aniq media faylining parent papkasi alohida read-only SOURCE root sifatida tasdiqlanadi; index faqat sequence'da ko‘rsatilgan fayllarni oladi. Butun disk yoki papka skan qilinmaydi. Offline, path'i yo‘q, symlink yoki tasdiqlanmagan SOURCE media holatlarida jarayon fail-closed to‘xtaydi.
 6. Mavjud lokal AI auto-montaj pipeline'i shu index bilan fon oqimida ishlaydi va Premiere uchun FCP7 XML sequence tayyorlaydi.
 7. Desktop foydalanuvchiga importni taklif qiladi. Desktop litsenziyani tekshiradi va foydalanuvchi roziligini oladi; Bridge XML manzillarini lokal fayllar hamda tahlil qilingan aniq SOURCE root bilan tekshiradi; Premiere paneli import oldidan yana yakuniy tasdiq so‘raydi.
 8. Studio AI render qilmaydi. XML Premiere ichiga yangi sequence sifatida import qilinadi; foydalanuvchi Timeline'ni ko‘rib, o‘zgartiradi va renderni Premiere ichida o‘zi boshlaydi.
 
 **Kiritilgan kod:**
 - `gui_media.create_media_index(..., selected_paths=...)` faqat Premiere snapshot'dagi aniq media fayllarni indekslay oladi.
-- Yangi `premiere_ingest.py` snapshot'dan lokal media index yaratadi, path va SOURCE/OUTPUT/TOOLS xavfsizlik chegaralarini tekshiradi.
+- Yangi `premiere_ingest.py` snapshot'dan lokal multi-root media index yaratadi; faqat Premiere ko‘rsatgan aniq fayllarni pinned FFprobe bilan tekshiradi va SOURCE/OUTPUT/TOOLS chegaralarini har bir manba uchun tasdiqlaydi.
+- `analysis/source_paths.py` yangi multi-root absolute path yozuvlarini ham, eski bitta-root relative index formatini ham xavfsiz yechadi; scene analysis, audio sync va montage pipeline shu resolver'dan foydalanadi.
 - Bridge inspection callback'i snapshot'ni Desktop GUI'ga uzatadi.
 - GUI mavjud `run_auto_pipeline`ni fonda ishga tushiradi; natijada XML va hisobotlar output ichida hosil bo‘ladi.
 - AI XML importi uchun alohida litsenziya + Desktop tasdig‘i + Premiere paneli tasdig‘i talab qilinadi.
