@@ -1888,16 +1888,13 @@ class WeddingEditorWindow:
         if self.premiere_bridge is not None:
             self.preview_status.configure(text="Premiere Bridge allaqachon ishlayapti.")
             return
+        # Premiere is the source of truth for media context. The Bridge starts
+        # without requiring a separate user-selected media folder.
         source_root = getattr(self, "active_source_root", None)
         if source_root is None:
             configured_sources = getattr(self.policy, "sources", ())
             if len(configured_sources) == 1:
                 source_root = configured_sources[0]
-            else:
-                self.preview_status.configure(
-                    text="Avval bitta original media papkasini tanlang."
-                )
-                return
         try:
             # Pairing is a local connection credential, not a paid license token.
             # Paid entitlement is checked separately before an XML import is queued.
