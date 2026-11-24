@@ -43,16 +43,42 @@ def _window(policy: object) -> gui.WeddingEditorWindow:
     return window
 
 
-def test_gui_bridge_requires_one_configured_source_root(monkeypatch, tmp_path: Path) -> None:
-    window = _window(
-        SimpleNamespace(
-            sources=(tmp_path / "camera-a", tmp_path / "camera-b"), output_root=tmp_path
-        )
-    )
-    window.start_premiere_bridge()
-    assert "bitta original media papkasini tanlang" in window.preview_status.text
-    assert window.premiere_bridge is None
+def test_gui_bridge_starts_without_separate_media_folder(monkeypatch, tmp_path: Path) -> None:
+    output = tmp_path / "output"
+    output.mkdir()
+    created: dict[str, object] = {}
 
+    class FakeCredential:
+        token = "test-token"
+
+    class FakeBridge:
+        def __init__(self, output_root: Path, *, source_root=None, token: str, entitlement_check=None):
+            created["output"] = output_root
+            created["source"] = source_root
+            created["token"] = token
+            created["entitlement_check"] = entitlement_check
+            self.token = token
+
+        def start(self) -> tuple[str, int]:
+            return "127.0.0.1", 8765
+
+    class FakeStore:
+        def load_or_create(self):
+            return FakeCredential()
+
+    monkeypatch.setattr(gui, "BridgeCredentialStore", FakeStore)
+    monkeypatch.setattr(gui, "PremiereBridge", FakeBridge)
+    window = _window(SimpleNamespace(sources=(tmp_path / "camera-a", tmp_path / "camera-b"), output_root=output))
+    window.root = SimpleNamespace(clipboard_clear=lambda: None, clipboard_append=lambda _token: None)
+    shown_tokens: list[str] = []
+    window._show_bridge_pairing_token = shown_tokens.append
+    window.start_premiere_bridge()
+    assert created["output"] == output
+    assert created["source"] is None
+    assert created["token"] == "test-token"
+    assert shown_tokens == ["test-token"]
+    assert callable(created["entitlement_check"])
+    assert "Bridge ishlayapti" in window.preview_status.text
 
 def test_gui_bridge_starts_with_the_single_configured_source(monkeypatch, tmp_path: Path) -> None:
     source = tmp_path / "source"
