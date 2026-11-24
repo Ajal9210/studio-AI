@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 from wedding_editor.premiere_bridge import PremiereBridge, PremiereBridgeError
+from wedding_editor.premiere_qc import SNAPSHOT_SCHEMA
 
 
 def _xml_file(root: Path) -> Path:
@@ -283,5 +284,67 @@ def test_bridge_http_rejects_truncated_request_body(tmp_path: Path) -> None:
                 response += chunk
         assert b"400" in response.split(b"\r\n", 1)[0]
         assert b"Incomplete request body." in response
+    finally:
+        bridge.stop()
+
+ 
+def _read_only_snapshot() -> dict:
+    return {
+        "schema": SNAPSHOT_SCHEMA,
+        "status": "read",
+        "read_only": True,
+        "project_modified": False,
+        "source_media_modified": False,
+        "sequence": {"name": "Local test", "sequence_id": "seq-1"},
+        "video_tracks": [{"index": 0, "clip_count": 1, "clips": [{
+            "name": "clip", "start_seconds": 0, "end_seconds": 1,
+            "in_seconds": 0, "out_seconds": 1,
+            "media_name": "clip.mp4", "media_path": "C:\\\\Media\\\\clip.mp4"
+        }]}],
+        "audio_tracks": []
+    }
+
+
+def test_bridge_stores_read_only_premiere_inspection_locally(tmp_path: Path) -> None:
+    bridge = PremiereBridge(tmp_path, token="unit-test-token")
+    host, port = bridge.start(port=0)
+    try:
+        request = urllib.request.Request(
+            f"http://{host}:{port}/inspect",
+            data=json.dumps({"snapshot": _read_only_snapshot()}).encode("utf-8"),
+            headers={"Authorization": "Bearer unit-test-token", "Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(request, timeout=2) as response:
+            receipt = json.loads(response.read().decode("utf-8"))["inspection"]
+        assert receipt["status"] == "stored_locally"
+        assert receipt["clip_count"] == 1
+        read_request = urllib.request.Request(
+            f"http://{host}:{port}/inspection",
+            headers={"Authorization": "Bearer unit-test-token"},
+        )
+        with urllib.request.urlopen(read_request, timeout=2) as response:
+            stored = json.loads(response.read().decode("utf-8"))["inspection"]
+        assert stored["sequence"]["name"] == "Local test"
+        assert stored["video_tracks"][0]["clips"][0]["media_path"].endswith("clip.mp4")
+    finally:
+        bridge.stop()
+
+
+def test_bridge_rejects_mutable_premiere_inspection(tmp_path: Path) -> None:
+    bridge = PremiereBridge(tmp_path, token="unit-test-token")
+    host, port = bridge.start(port=0)
+    try:
+        snapshot = _read_only_snapshot()
+        snapshot["source_media_modified"] = True
+        request = urllib.request.Request(
+            f"http://{host}:{port}/inspect",
+            data=json.dumps({"snapshot": snapshot}).encode("utf-8"),
+            headers={"Authorization": "Bearer unit-test-token", "Content-Type": "application/json"},
+            method="POST",
+        )
+        with pytest.raises(urllib.error.HTTPError) as rejected:
+            urllib.request.urlopen(request, timeout=2)
+        assert rejected.value.code == 400
     finally:
         bridge.stop()
