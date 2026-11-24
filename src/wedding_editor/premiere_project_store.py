@@ -242,13 +242,30 @@ class PremiereProjectStore:
             ) from exc
 
     def list_versions(
-        self, *, sequence_id: str | None = None, limit: int = 50
+        self, *, snapshot: Any | None = None, sequence_id: str | None = None,
+        limit: int = 50
     ) -> list[dict[str, Any]]:
+        """List history, optionally scoped to the exact Premiere project and sequence."""
         if isinstance(limit, bool) or not 1 <= limit <= 500:
             raise ValueError("Version history limit must be between 1 and 500.")
+        project_key = sequence_key = None
+        if snapshot is not None:
+            validated = validate_read_only_snapshot(snapshot)
+            project_key, sequence_key, _name, _sequence_id = self._identity(validated)
         try:
-            with self._connect() as db:
-                if sequence_id:
+            with closing(self._connect()) as db:
+                if project_key is not None and sequence_key is not None:
+                    rows = db.execute(
+                        """
+                        SELECT version_id, sequence_name, sequence_id, version_number,
+                               content_sha256, change_summary_json, created_at
+                        FROM sequence_versions
+                        WHERE project_key = ? AND sequence_key = ?
+                        ORDER BY version_number DESC LIMIT ?
+                        """,
+                        (project_key, sequence_key, limit),
+                    ).fetchall()
+                elif sequence_id:
                     rows = db.execute(
                         """
                         SELECT version_id, sequence_name, sequence_id, version_number,
@@ -268,13 +285,46 @@ class PremiereProjectStore:
                         (limit,),
                     ).fetchall()
             return [
-                {
-                    **dict(row),
-                    "change_summary": json.loads(row["change_summary_json"]),
-                }
+                {**dict(row), "change_summary": json.loads(row["change_summary_json"])}
                 for row in rows
             ]
         except sqlite3.Error as exc:
             raise PremiereProjectStoreError(
                 "Could not read local Premiere version history."
+            ) from exc
+
+    def get_version(self, version_id: str) -> dict[str, Any]:
+        """Return one validated local snapshot for a future safe restore workflow."""
+        if not isinstance(version_id, str) or not version_id or len(version_id) > 64:
+            raise ValueError("Invalid Premiere version identifier.")
+        try:
+            with closing(self._connect()) as db:
+                row = db.execute(
+                    """
+                    SELECT version_id, sequence_name, sequence_id, version_number,
+                           content_sha256, snapshot_json, change_summary_json, created_at
+                    FROM sequence_versions WHERE version_id = ?
+                    """,
+                    (version_id,),
+                ).fetchone()
+            if row is None:
+                raise PremiereProjectStoreError("Premiere version was not found.")
+            snapshot = validate_read_only_snapshot(json.loads(row["snapshot_json"]))
+            _encoded, digest = self._canonical(snapshot)
+            if digest != row["content_sha256"]:
+                raise PremiereProjectStoreError("Premiere version integrity check failed.")
+            return {
+                "version_id": row["version_id"],
+                "sequence_name": row["sequence_name"],
+                "sequence_id": row["sequence_id"],
+                "version_number": int(row["version_number"]),
+                "created_at": row["created_at"],
+                "change_summary": json.loads(row["change_summary_json"]),
+                "snapshot": snapshot,
+            }
+        except (sqlite3.Error, json.JSONDecodeError, TypeError, ValueError) as exc:
+            if isinstance(exc, PremiereProjectStoreError):
+                raise
+            raise PremiereProjectStoreError(
+                "Could not read the requested Premiere version safely."
             ) from exc
