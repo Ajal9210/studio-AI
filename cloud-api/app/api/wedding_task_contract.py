@@ -116,6 +116,14 @@ def validate_wedding_task_contract(
                     raise ValueError("Wedding evidence reference is invalid.")
                 if not isinstance(item["note_code"], str) or item["note_code"] not in NOTE_CODES:
                     raise ValueError("Wedding evidence note code is not approved.")
+                shot = index.get(item["shot_id"])
+                if shot is None:
+                    raise ValueError("Wedding evidence references an unknown shot.")
+                shot_media_id, shot_start, shot_end = shot
+                if shot_media_id != media_id:
+                    raise ValueError("Wedding evidence shot belongs to another media asset.")
+                if start >= shot_end or end <= shot_start:
+                    raise ValueError("Wedding event frame range does not overlap its evidence shot.")
         total_observations += len(observations)
     if not 1 <= total_observations <= 1000:
         raise ValueError("Wedding observation count must be between 1 and 1000.")
