@@ -2027,6 +2027,32 @@ class WeddingEditorWindow:
                 parent=getattr(self, "root", None),
             )
             return
+        if self.auto_xml_path is not None:
+            approved = messagebox.askyesno(
+                "Studio AI: yangi Premiere Timeline",
+                "AI montaj natijasini Premiere loyihasiga yangi sequence sifatida import qilishga ruxsat berasizmi?\n\n"
+                "Mavjud sequence va original media o'zgartirilmaydi. Premiere panelida yana bir marta tasdiqlash talab qilinadi.",
+                parent=getattr(self, "root", None),
+            )
+            if not approved:
+                self.preview_status.configure(text="Premiere import bekor qilindi. AI XML output papkasida saqlandi.")
+                return
+            try:
+                command = self.premiere_bridge.queue_generated_xml_import(
+                    str(self.auto_xml_path),
+                    confirmed=True,
+                )
+            except (OSError, ValueError) as exc:
+                self.preview_status.configure(text=f"AI Timeline import navbatiga qo'shilmadi: {exc}")
+                return
+            self.preview_status.configure(
+                text=(
+                    "AI Timeline Premiere paneli navbatiga qo'shildi.\n"
+                    f"Buyruq: {command['id']}\n"
+                    "Premiere panelida importni yakuniy tasdiqlang."
+                )
+            )
+            return
         manifest_path = filedialog.askopenfilename(
             title="Studio AI handoff.json faylini tanlang",
             initialdir=str(self.policy.output_root),
