@@ -202,7 +202,7 @@ def test_premiere_analysis_worker_builds_index_then_runs_existing_pipeline(monke
 
     calls: list[object] = []
     index_path = tmp_path / "premiere-index.json"
-    policy = SimpleNamespace(output_root=tmp_path / "output")
+    policy = SimpleNamespace(output_root=tmp_path / "output", sources=(tmp_path / "media",))
 
     def fake_ingest(snapshot, *, config):
         calls.append(("ingest", snapshot, config))
@@ -233,6 +233,7 @@ def test_premiere_analysis_worker_builds_index_then_runs_existing_pipeline(monke
     assert succeeded is True
     assert result["premiere_ingest_counts"]["videos"] == 2
     assert result["premiere_source"] == "active_sequence_snapshot"
+    assert result["premiere_source_root"] == str(policy.sources[0])
     assert calls[0] == ("ingest", snapshot, config)
     assert calls[1][0] == "pipeline"
     assert calls[1][1] == index_path
@@ -248,8 +249,8 @@ def test_gui_queues_generated_premiere_timeline_without_manifest_picker(monkeypa
     calls: list[object] = []
 
     class FakeBridge:
-        def queue_generated_xml_import(self, path: str, *, confirmed: bool):
-            calls.append((path, confirmed))
+        def queue_generated_xml_import(self, path: str, *, confirmed: bool, source_root=None):
+            calls.append((path, confirmed, source_root))
             return {"id": "f" * 32}
 
     _allow_active_license(monkeypatch)
@@ -262,8 +263,9 @@ def test_gui_queues_generated_premiere_timeline_without_manifest_picker(monkeypa
     window = _window(SimpleNamespace(output_root=output))
     window.premiere_bridge = FakeBridge()
     window.auto_xml_path = xml
+    window.premiere_sequence_source_root = tmp_path / "media"
     window.root = SimpleNamespace()
     window.send_to_premiere()
 
-    assert calls == [(str(xml), True)]
+    assert calls == [(str(xml), True, tmp_path / "media")]
     assert "Premiere paneli navbatiga qo'shildi" in window.preview_status.text
