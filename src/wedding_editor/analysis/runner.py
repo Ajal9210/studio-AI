@@ -12,6 +12,7 @@ from wedding_editor.core.safe_io import SafeWriter
 from wedding_editor.core.source_reader import SourceReader
 
 from .media_model import build_media_file
+from .source_paths import resolve_index_record_path
 from .scene_detector import detect_shots
 from .scene_params import SceneParams
 from .shots_io import ShotsDocument, merge_shards, read_shard, write_shard
