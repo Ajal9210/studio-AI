@@ -237,3 +237,33 @@ def test_premiere_analysis_worker_builds_index_then_runs_existing_pipeline(monke
     assert calls[1][0] == "pipeline"
     assert calls[1][1] == index_path
     assert calls[1][2] == "wedding"
+
+
+
+def test_gui_queues_generated_premiere_timeline_without_manifest_picker(monkeypatch, tmp_path: Path) -> None:
+    output = tmp_path / "output"
+    output.mkdir()
+    xml = output / "premiere_import.xml"
+    xml.write_text('<xmeml version="5"><sequence/></xmeml>', encoding="utf-8")
+    calls: list[object] = []
+
+    class FakeBridge:
+        def queue_generated_xml_import(self, path: str, *, confirmed: bool):
+            calls.append((path, confirmed))
+            return {"id": "f" * 32}
+
+    _allow_active_license(monkeypatch)
+    monkeypatch.setattr(gui.messagebox, "askyesno", lambda *_args, **_kwargs: True)
+    monkeypatch.setattr(
+        gui.filedialog,
+        "askopenfilename",
+        lambda **_kwargs: (_ for _ in ()).throw(AssertionError("manifest picker must not open")),
+    )
+    window = _window(SimpleNamespace(output_root=output))
+    window.premiere_bridge = FakeBridge()
+    window.auto_xml_path = xml
+    window.root = SimpleNamespace()
+    window.send_to_premiere()
+
+    assert calls == [(str(xml), True)]
+    assert "Premiere paneli navbatiga qo'shildi" in window.preview_status.text
