@@ -13,7 +13,7 @@ from typing import Any
 
 from wedding_editor.core.config import AppConfig
 from wedding_editor.core.errors import MediaError
-from wedding_editor.core.policy import ProtectionPolicy, build_policy
+from wedding_editor.core.policy import PathRole, ProtectionPolicy, build_policy
 from wedding_editor.core.pinned_tools import load_pinned_tools
 from wedding_editor.core.runtime_guard import run_tool
 from wedding_editor.premiere_qc import PremiereQcError, validate_read_only_snapshot
@@ -42,7 +42,7 @@ def _write_premiere_multi_root_index(
     root_labels: dict[Path, str] = {}
     for path in paths:
         root = path.parent.resolve(strict=True)
-        if policy.role_of(root) is None or policy.role_of(path) is None:
+        if policy.role_of(root) is not PathRole.SOURCE or policy.role_of(path) is not PathRole.SOURCE:
             raise MediaError("Premiere media path is outside approved local SOURCE roots.")
         if path.suffix.casefold() not in SUPPORTED_EXTENSIONS:
             raise MediaError(f"Unsupported Premiere media type: {path.suffix}")
