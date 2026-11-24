@@ -17,6 +17,7 @@
   var confirmButton = document.getElementById("confirm");
   var qcButton = document.getElementById("runQc");
   var inspectButton = document.getElementById("inspectProject");
+  var versionButton = document.getElementById("saveVersion");
   var completedImportCommand = null;
 
   function request(path, method, body) {
@@ -184,7 +185,37 @@
     document.getElementById("disconnect").disabled = true;
     qcButton.disabled = true;
     inspectButton.disabled = true;
+    versionButton.disabled = true;
   }
+
+  versionButton.addEventListener("click", function () {
+    if (!token) return;
+    versionButton.disabled = true;
+    show("Faol Timeline versiyasi o‘qilib, lokal tarixga yuborilmoqda...");
+    host.evalScript("inspectActiveSequence()", function (rawSnapshot) {
+      var snapshot;
+      try { snapshot = JSON.parse(String(rawSnapshot || "")); }
+      catch (error) {
+        versionButton.disabled = false;
+        show("Timeline snapshot JSON xatosi: " + error.message);
+        return;
+      }
+      if (!snapshot || snapshot.status !== "read" || snapshot.read_only !== true) {
+        versionButton.disabled = false;
+        show("Saqlash uchun faol Premiere sequence topilmadi.");
+        return;
+      }
+      request("/version", "POST", { snapshot: snapshot }).then(function (data) {
+        versionButton.disabled = false;
+        var receipt = data.version || {};
+        show("Timeline versiya snapshot'i Desktop'ga yuborildi. Sequence: " +
+          (receipt.sequence_name || "Noma’lum") + ". Desktop lokal tarixga saqlaydi.");
+      }).catch(function (error) {
+        versionButton.disabled = false;
+        show("Timeline versiyasini yuborib bo‘lmadi: " + error.message);
+      });
+    });
+  });
 
   inspectButton.addEventListener("click", function () {
     if (!token) return;
@@ -224,6 +255,7 @@
       saveToken(token);
       show("Connected: " + data.service + ". This Premiere installation is paired.");
       inspectButton.disabled = false;
+      versionButton.disabled = false;
       document.getElementById("connect").disabled = true;
       document.getElementById("disconnect").disabled = false;
       if (completedImportCommand) qcButton.disabled = false;
