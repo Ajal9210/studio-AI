@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import unittest
 
-from wedding_editor.premiere_qc import PremiereQcError, bind_sequence_snapshot
+from wedding_editor.premiere_qc import PremiereQcError, bind_sequence_snapshot, validate_read_only_snapshot
 
 
 def fixture():
@@ -32,6 +32,22 @@ def fixture():
 
 
 class PremiereQcBindingTests(unittest.TestCase):
+    def test_standalone_read_only_snapshot_validation(self):
+        _, _, snapshot = fixture()
+        result = validate_read_only_snapshot(snapshot)
+        self.assertEqual(result["sequence"]["name"], "Synthetic sequence")
+        self.assertEqual(result["video_tracks"][0]["clip_count"], 1)
+
+    def test_standalone_snapshot_rejects_mutation_and_bad_tracks(self):
+        _, _, snapshot = fixture()
+        snapshot["project_modified"] = True
+        with self.assertRaisesRegex(PremiereQcError, "not modified"):
+            validate_read_only_snapshot(snapshot)
+        _, _, snapshot = fixture()
+        snapshot["video_tracks"][0]["clip_count"] = 2
+        with self.assertRaisesRegex(PremiereQcError, "clip_count"):
+            validate_read_only_snapshot(snapshot)
+
     def test_binds_snapshot_to_exact_completed_import(self):
         command, receipt, snapshot = fixture()
         result = bind_sequence_snapshot(command=command, receipt=receipt, snapshot=snapshot)
