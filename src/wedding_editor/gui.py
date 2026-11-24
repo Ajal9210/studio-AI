@@ -28,9 +28,10 @@ from .cloud.connector import (
     DEFAULT_CLOUD_API_URL,
     desktop_capabilities,
 )
+from .cloud.handlers import build_default_cloud_worker
 from .cloud.lifecycle import CloudWorkerLifecycle
 from .cloud.session import CloudSessionStore, TokenStoreError
-from .cloud.worker import DesktopCloudWorker, TaskHandler
+from .cloud.worker import DesktopCloudWorker
 from .core.config import AppConfig, load_config
 from .core.creative_profiles import (
     CreativeProfile,
@@ -168,8 +169,6 @@ class WeddingEditorWindow:
         self.auto_thread: threading.Thread | None = None
         self.premiere_bridge: PremiereBridge | None = None
         self.cloud_session_store = CloudSessionStore()
-        # No task handler is enabled until its metadata-only contract has regression tests.
-        self.cloud_task_handlers: dict[str, TaskHandler] = {}
         self.cloud_worker_lifecycle = CloudWorkerLifecycle(
             worker_factory=self._build_cloud_worker,
             entitlement_check=self._cloud_worker_license_active,
@@ -854,11 +853,7 @@ class WeddingEditorWindow:
             return None
         try:
             connector = CloudConnector(CloudConfig(base_url, token))
-            return DesktopCloudWorker(
-                connector,
-                device_id,
-                handlers=self.cloud_task_handlers,
-            )
+            return build_default_cloud_worker(connector, device_id)
         except (CloudConnectorError, ValueError):
             return None
 
