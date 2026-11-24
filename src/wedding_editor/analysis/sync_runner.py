@@ -86,9 +86,9 @@ def run_audio_sync(
     for camera in camera_names:
         record = candidates[camera][1]
         media = build_media_file(record)
-        source_path = (source / media.path).resolve(strict=True)
-        if policy.role_of(source_path) is not PathRole.SOURCE or not source_path.is_file():
-            raise MediaError(f"Audio sync manba yo'li SOURCE emas: {media.path}")
+        source_path = resolve_index_record_path(
+            record, source_root=source, policy=policy
+        )
         before = reader.check(source_path)
         wav_path = writer.path(f"sync_audio/{media.id}.wav")
         result = run_tool(
