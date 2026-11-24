@@ -13,7 +13,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from collections.abc import Callable
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import unquote, urlparse
+from urllib.request import url2pathname
 from xml.etree import ElementTree as ET
 
 from wedding_editor.premiere_handoff import (
@@ -394,6 +395,15 @@ class PremiereBridge:
             with self._lock:
                 self._confirming_receipts.discard(receipt_id)
 
+
+    def queue_generated_xml_import(self, raw_path: str, *, confirmed: bool) -> dict[str, Any]:
+        """Queue a generated local sequence only after entitlement and user approval."""
+        if self._entitlement_check is not None and not self._entitlement_check():
+            raise PremiereBridgeError("Faol litsenziya talab qilinadi.")
+        if confirmed is not True:
+            raise PremiereBridgeError("Explicit user confirmation is required.")
+        return self._enqueue_import_xml(raw_path)
+
     def _enqueue_import_xml(self, raw_path: str) -> dict[str, Any]:
         candidate = Path(raw_path).resolve(strict=True)
         if not candidate.is_relative_to(self.output_root):
@@ -408,6 +418,24 @@ class PremiereBridge:
             raise PremiereBridgeError("XML sintaksisi noto'g'ri.") from exc
         if root.tag != "xmeml" or root.find("sequence") is None:
             raise PremiereBridgeError("Fayl Premiere uchun FCP7 sequence XML emas.")
+        for file_node in root.findall(".//file"):
+            raw_uri = file_node.findtext("pathurl")
+            if not raw_uri:
+                raise PremiereBridgeError("XML media reference pathurl maydoni yo'q.")
+            parsed = urlparse(raw_uri)
+            if parsed.scheme != "file" or parsed.netloc not in ("", "localhost"):
+                raise PremiereBridgeError("XML faqat lokal file:// media manzillarini ishlatishi mumkin.")
+            decoded = url2pathname(unquote(parsed.path))
+            if len(decoded) >= 4 and decoded[0] in ("/", "\\\\") and decoded[2:4] == ":\\\\":
+                decoded = decoded[1:]
+            try:
+                media_path = Path(decoded).resolve(strict=True)
+            except OSError as exc:
+                raise PremiereBridgeError("XML ichidagi source media topilmadi.") from exc
+            if not media_path.is_file():
+                raise PremiereBridgeError("XML source media regular file emas.")
+            if self.source_root is not None and not media_path.is_relative_to(self.source_root):
+                raise PremiereBridgeError("XML source media configured SOURCE root tashqarisida.")
         command_id = uuid.uuid4().hex
         command = {
             "id": command_id,
