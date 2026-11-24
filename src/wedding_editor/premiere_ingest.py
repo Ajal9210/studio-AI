@@ -38,7 +38,10 @@ def build_premiere_media_index(
     for track_type in ("video_tracks", "audio_tracks"):
         for track in validated[track_type]:
             if track.get("read_error"):
-                raise MediaError("Premiere could not read every track.", hint=str(track["read_error"]))
+                raise MediaError(
+                    "Premiere could not read every track.",
+                    hint=str(track["read_error"]),
+                )
             for clip in track["clips"]:
                 clip_total += 1
                 raw_path = clip.get("media_path")
@@ -47,7 +50,9 @@ def build_premiere_media_index(
                     continue
                 candidate = Path(raw_path)
                 if not candidate.is_absolute() or candidate.is_symlink():
-                    raise MediaError("Premiere media reference must be an absolute, non-symlink local path.")
+                    raise MediaError(
+                        "Premiere media reference must be an absolute, non-symlink local path."
+                    )
                 try:
                     resolved = candidate.resolve(strict=True)
                 except OSError as exc:
@@ -56,7 +61,10 @@ def build_premiere_media_index(
                         hint=f"{raw_path}: {exc}",
                     ) from exc
                 if not resolved.is_file():
-                    raise MediaError("A Premiere media reference is not a regular file.", hint=raw_path)
+                    raise MediaError(
+                        "A Premiere media reference is not a regular file.",
+                        hint=raw_path,
+                    )
                 paths[str(resolved).casefold()] = resolved
 
     if missing:
@@ -73,7 +81,10 @@ def build_premiere_media_index(
     except ValueError as exc:
         raise MediaError(
             "Premiere sequence references media on different volumes.",
-            hint="Cross-volume ingest requires multi-root media-index support; source folders were not broadened.",
+            hint=(
+                "Cross-volume ingest requires multi-root media-index support; "
+                "source folders were not broadened."
+            ),
         ) from exc
     source_root = Path(common_root_text).resolve(strict=True)
     if source_root.parent == source_root or source_root == Path(source_root.anchor):
@@ -94,7 +105,10 @@ def build_premiere_media_index(
             tools_dir=config.tools_dir,
         )
     except (OSError, ValueError) as exc:
-        raise MediaError("Could not create a safe SOURCE/OUTPUT/TOOLS policy.", hint=str(exc)) from exc
+        raise MediaError(
+            "Could not create a safe SOURCE/OUTPUT/TOOLS policy.",
+            hint=str(exc),
+        ) from exc
 
     ingest_dir = config.output_root / "premiere-ingest"
     index_path = ingest_dir / f"sequence-{uuid.uuid4().hex}.json"
@@ -109,7 +123,10 @@ def build_premiere_media_index(
             selected_paths=set(paths.values()),
         )
     except (OSError, RuntimeError, ValueError) as exc:
-        raise MediaError("Could not index the media referenced by Premiere.", hint=str(exc)) from exc
+        raise MediaError(
+            "Could not index the media referenced by Premiere.",
+            hint=str(exc),
+        ) from exc
 
     if counts["videos"] < 1:
         raise MediaError("Premiere sequence has no supported video media to analyze.")
