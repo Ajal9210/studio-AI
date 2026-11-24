@@ -77,11 +77,12 @@ def run_scene_detection(
                     {"media_id": media.id, "error": "Existing shard invalid; never overwritten."}
                 )
             continue
-        source_path = (source_root / media.path).resolve()
-        if policy.role_of(source_path) is not PathRole.SOURCE or not source_path.is_file():
-            failed.append(
-                {"media_id": media.id, "error": "Source path missing or outside source root."}
+        try:
+            source_path = resolve_index_record_path(
+                record, source_root=source_root, policy=policy
             )
+        except MediaError as exc:
+            failed.append({"media_id": media.id, "error": str(exc)})
             continue
         try:
             shots = detect_shots(source_path, media, params, policy=policy, source_reader=reader)
