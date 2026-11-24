@@ -139,6 +139,9 @@ function inspectActiveSequence() {
             read_only: true,
             project_modified: false,
             source_media_modified: false,
+            project: {
+                path: studioAiReadString(app.project, "path")
+            },
             sequence: {
                 name: studioAiReadString(sequence, "name"),
                 sequence_id: studioAiReadString(sequence, "sequenceID"),
