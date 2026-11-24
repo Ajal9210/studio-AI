@@ -24,7 +24,12 @@ from .multicam_sync import estimate_multicam_sync
 def _camera_name(record: dict[str, Any]) -> str:
     relative = str(record.get("relative_path", "")).replace("\\", "/")
     parts = relative.split("/")
-    return parts[-2] if len(parts) > 1 else "unknown"
+    if len(parts) > 1:
+        return parts[-2]
+    root = record.get("source_root")
+    if isinstance(root, str) and root.strip():
+        return Path(root).name or "unknown"
+    return "unknown"
 
 
 def run_audio_sync(
