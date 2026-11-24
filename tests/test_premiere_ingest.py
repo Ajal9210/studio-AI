@@ -99,13 +99,13 @@ def test_premiere_ingest_rejects_offline_media_and_unreadable_clips(tmp_path: Pa
         build_premiere_media_index(snapshot, config=config)
 
 
-def test_premiere_ingest_rejects_cross_volume_or_unsafe_roots(tmp_path: Path) -> None:
+def test_premiere_ingest_rejects_source_output_overlap(tmp_path: Path) -> None:
     output = tmp_path / "output"
     tools = tmp_path / "tools"
     output.mkdir()
     tools.mkdir()
+    clip = output / "clip.mp4"
+    clip.write_bytes(b"media")
     config = AppConfig(project_root=tmp_path, tools_dir=tools, output_root=output)
-    root_file = tmp_path / "single.mp4"
-    root_file.write_bytes(b"media")
-    with pytest.raises(MediaError, match="common folder below the volume root"):
-        build_premiere_media_index(_snapshot(root_file), config=config)
+    with pytest.raises(MediaError, match="safe SOURCE/OUTPUT policy"):
+        build_premiere_media_index(_snapshot(clip), config=config)
