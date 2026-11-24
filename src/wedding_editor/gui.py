@@ -76,6 +76,7 @@ from .orchestration import (
 )
 from .premiere_bridge import PremiereBridge
 from .premiere_ingest import build_premiere_media_index
+from .premiere_project_store import PremiereProjectStore, PremiereProjectStoreError
 from .render.executor import RenderExecutionResult
 from .render.plan import RenderJob
 from .render.progress import RenderProgress
@@ -1974,6 +1975,27 @@ class WeddingEditorWindow:
     def _start_premiere_sequence_analysis(self, snapshot: dict[str, object]) -> None:
         if self.auto_running or self.rendering:
             return
+        history_note = ""
+        if self.config.output_root is not None:
+            try:
+                history = PremiereProjectStore(
+                    self.config.output_root / "premiere-project-history.sqlite3"
+                ).record_snapshot(snapshot)
+                if history["stored"]:
+                    summary = history["change_summary"]
+                    history_note = (
+                        f" | lokal versiya: {history['version_number']}"
+                        f" | qo‘shildi: {summary.get('added_clips', 0)}"
+                        f" | olib tashlandi: {summary.get('removed_clips', 0)}"
+                        f" | o‘zgardi: {summary.get('modified_clips', 0)}"
+                    )
+                else:
+                    history_note = f" | lokal versiya o‘zgarmagan: {history['version_number']}"
+            except PremiereProjectStoreError as exc:
+                self._report_safe_diagnostic(
+                    "PREMIERE_HISTORY_SAVE_FAILED", "premiere_history", exc
+                )
+                history_note = " | versiya tarixi saqlanmadi, AI tahlil davom etadi"
         self.auto_running = True
         self.auto_xml_path = None
         self.render_job_manifest_path = None
@@ -1981,7 +2003,7 @@ class WeddingEditorWindow:
         self.render_job_button.configure(state="disabled")
         self.auto_button.configure(state="disabled")
         self.preview_status.configure(
-            text="Premiere sequence qabul qilindi. Faqat undagi media fayllar indekslanib, lokal AI tahlil boshlanmoqda..."
+            text="Premiere sequence qabul qilindi. Lokal versiya tarixi tekshirildi" + history_note + ". AI tahlil boshlanmoqda..."
         )
         self.auto_thread = threading.Thread(
             target=self._premiere_sequence_auto_worker,
