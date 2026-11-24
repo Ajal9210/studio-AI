@@ -321,16 +321,9 @@ def run_auto_pipeline(
     music_duration_frames: int | None = None
     music_id: str | None = None
     if music_record is not None:
-        relative_music = Path(str(music_record.get("relative_path", "")))
-        if relative_music.is_absolute() or ".." in relative_music.parts:
-            raise MediaError("Music path escapes the approved source root.")
-        music_path = (source_root / relative_music).resolve(strict=True)
-        if (
-            not music_path.is_file()
-            or not music_path.is_relative_to(source_root)
-            or policy.role_of(music_path) is not PathRole.SOURCE
-        ):
-            raise MediaError("Music source is outside the approved SOURCE root.")
+        music_path = resolve_index_record_path(
+            music_record, source_root=source_root, policy=policy
+        )
         try:
             music_seconds = float(music_record["duration_seconds"])
         except (KeyError, TypeError, ValueError) as exc:
