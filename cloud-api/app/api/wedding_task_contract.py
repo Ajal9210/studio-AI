@@ -1,0 +1,121 @@
+"""Strict metadata-only contract for Wedding creative-plan task creation.
+
+The Cloud API validates this payload before persistence. Free-form text and
+unknown fields are rejected so personal content cannot enter the task queue.
+"""
+from __future__ import annotations
+
+import re
+from typing import Any
+
+IDENTIFIER = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
+NOTE_CODES = {"ceremony_visual", "event_context", "speech"}
+LABELS = {
+    "venue_details", "home_exterior", "parents_interview", "groomsmen_preparation",
+    "groom_procession", "bride_home_arrival", "brides_family", "bride_departure",
+    "car_journey", "wedding_venue", "couple_entrance", "reception_opening",
+    "guests_at_tables", "congratulations", "games_and_dancing", "wedding_ending",
+    "funny_moment", "preparation_bride", "preparation_groom", "family_arrival",
+    "guest_arrival", "couple_portraits", "couple_moment", "ceremony", "vows",
+    "rings", "blessing", "speech", "reaction", "reception", "entrance",
+    "first_dance", "celebration", "closing", "other",
+}
+DOCUMENT_KEYS = {"schema", "media_id", "fps_num", "fps_den", "duration_frames", "observations"}
+OBSERVATION_KEYS = {
+    "event_id", "media_id", "label", "state", "start_frame", "end_frame",
+    "confidence", "evidence", "review_required",
+}
+EVIDENCE_KEYS = {"shot_id", "modality", "note_code"}
+
+
+def _identifier(value: Any) -> bool:
+    return isinstance(value, str) and IDENTIFIER.fullmatch(value) is not None
+
+
+def _positive_int(value: Any) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and value > 0
+
+
+def _nonnegative_int(value: Any) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and value >= 0
+
+
+def validate_wedding_task_contract(
+    task_type: str, profile: str, prompt: str, options: dict[str, Any]
+) -> None:
+    """Reject anything outside the structured Wedding evidence metadata contract."""
+    if task_type != "creative_plan" or profile != "wedding_cinematic":
+        return
+    if prompt:
+        raise ValueError("Wedding creative plans accept structured evidence only; prompt must be empty.")
+    if not isinstance(options, dict) or set(options) != {"event_documents", "shot_index"}:
+        raise ValueError("Wedding creative-plan options must contain only event_documents and shot_index.")
+
+    documents = options["event_documents"]
+    index = options["shot_index"]
+    if not isinstance(documents, list) or not 1 <= len(documents) <= 100:
+        raise ValueError("Wedding event documents must contain between 1 and 100 records.")
+    if not isinstance(index, dict) or not 1 <= len(index) <= 1000:
+        raise ValueError("Wedding shot index must contain between 1 and 1000 records.")
+
+    for shot_id, record in index.items():
+        if not _identifier(shot_id) or not isinstance(record, (list, tuple)) or len(record) != 3:
+            raise ValueError("Wedding shot index record is invalid.")
+        media_id, start, end = record
+        if not _identifier(media_id) or not _nonnegative_int(start) or not _positive_int(end) or end <= start:
+            raise ValueError("Wedding shot index frame range is invalid.")
+
+    total_observations = 0
+    for document in documents:
+        if not isinstance(document, dict) or set(document) != DOCUMENT_KEYS:
+            raise ValueError("Wedding event document contains unsupported fields.")
+        if document["schema"] != "studio-ai-wedding-events/1" or not _identifier(document["media_id"]):
+            raise ValueError("Wedding event document identity is invalid.")
+        if not all(_positive_int(document[key]) for key in ("fps_num", "fps_den", "duration_frames")):
+            raise ValueError("Wedding event document timing is invalid.")
+        observations = document["observations"]
+        if not isinstance(observations, list):
+            raise ValueError("Wedding observations must be a list.")
+        seen: set[str] = set()
+        for event in observations:
+            if not isinstance(event, dict) or set(event) != OBSERVATION_KEYS:
+                raise ValueError("Wedding observation contains unsupported fields.")
+            event_id, media_id = event["event_id"], event["media_id"]
+            if not _identifier(event_id) or not _identifier(media_id) or media_id != document["media_id"]:
+                raise ValueError("Wedding observation identity is invalid.")
+            if event_id in seen:
+                raise ValueError("Wedding event identifiers must be unique per document.")
+            seen.add(event_id)
+            if event["label"] not in LABELS or event["state"] not in {"observed", "uncertain", "unknown"}:
+                raise ValueError("Wedding event classification is invalid.")
+            start, end = event["start_frame"], event["end_frame"]
+            if not _nonnegative_int(start) or not _positive_int(end) or end <= start or end > document["duration_frames"]:
+                raise ValueError("Wedding event frame range is invalid.")
+            confidence = event["confidence"]
+            if isinstance(confidence, bool) or not isinstance(confidence, (int, float)) or not 0 <= confidence <= 1:
+                raise ValueError("Wedding event confidence is invalid.")
+            if not isinstance(event["review_required"], bool):
+                raise ValueError("Wedding review flag is invalid.")
+            evidence = event["evidence"]
+            if not isinstance(evidence, list):
+                raise ValueError("Wedding evidence must be a list.")
+            if event["state"] == "observed" and not evidence:
+                raise ValueError("Observed Wedding events require evidence.")
+            if event["state"] != "observed" and not event["review_required"]:
+                raise ValueError("Uncertain Wedding events require human review.")
+            if event["state"] == "observed" and confidence < 0.70:
+                raise ValueError("Observed Wedding events require confidence >= 0.70.")
+            if event["state"] == "uncertain" and confidence >= 0.70:
+                raise ValueError("Uncertain Wedding events require confidence < 0.70.")
+            if event["state"] == "unknown" and event["label"] != "other":
+                raise ValueError("Unknown Wedding events must use the other label.")
+            for item in evidence:
+                if not isinstance(item, dict) or set(item) != EVIDENCE_KEYS:
+                    raise ValueError("Wedding evidence contains unsupported fields.")
+                if not _identifier(item["shot_id"]) or item["modality"] not in {"visual", "audio", "combined", "metadata"}:
+                    raise ValueError("Wedding evidence reference is invalid.")
+                if item["note_code"] not in NOTE_CODES:
+                    raise ValueError("Wedding evidence note code is not approved.")
+        total_observations += len(observations)
+    if not 1 <= total_observations <= 1000:
+        raise ValueError("Wedding observation count must be between 1 and 1000.")
