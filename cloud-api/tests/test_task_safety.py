@@ -154,6 +154,22 @@ def test_wedding_task_rejects_free_text_and_unapproved_metadata(api, overrides):
     assert response.status_code == 422
 
 
+@pytest.mark.parametrize(
+    "shot_index",
+    [
+        {"shot-other": ["media-001", 50, 250]},
+        {"shot-001": ["media-002", 50, 250]},
+        {"shot-001": ["media-001", 250, 350]},
+    ],
+)
+def test_wedding_task_rejects_unmatched_evidence_shot_index(api, shot_index):
+    client, *_ = api
+    options = wedding_options()
+    options["shot_index"] = shot_index
+    response = create_wedding_task(client, options=options)
+    assert response.status_code == 422
+
+
 def test_wedding_task_rejects_observation_with_unknown_fields(api):
     client, *_ = api
     options = wedding_options()
