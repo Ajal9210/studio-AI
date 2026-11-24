@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from app.api.auth import _current_session, SESSION_COOKIE
 from app.core.database import get_db
 from app.models import CloudTask, Device
+from app.api.wedding_task_contract import validate_wedding_task_contract
 
 router = APIRouter(prefix="/tasks", tags=["cloud tasks"])
 FORBIDDEN_OPTION_KEYS = {
@@ -64,6 +65,13 @@ class TaskCreateRequest(BaseModel):
     def reject_local_media_references(cls, value: dict[str, Any]) -> dict[str, Any]:
         _validate_metadata(value)
         return value
+
+    @model_validator(mode="after")
+    def validate_wedding_metadata_contract(self) -> "TaskCreateRequest":
+        validate_wedding_task_contract(
+            self.task_type, self.profile, self.prompt, self.options
+        )
+        return self
 
 
 class TaskClaimRequest(BaseModel):
