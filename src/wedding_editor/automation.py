@@ -167,9 +167,16 @@ def run_auto_pipeline(
         raise MediaError("Media index JSON o'qilmadi.", hint=str(exc)) from exc
     if not isinstance(payload, dict) or payload.get("schema") != "wedding-media-index/1":
         raise MediaError("Media index sxemasi wedding-media-index/1 bo'lishi kerak.")
-    source_root = Path(str(payload.get("source_root", ""))).resolve(strict=True)
-    if policy.role_of(source_root) is not PathRole.SOURCE:
-        raise MediaError("Media index source_root tasdiqlangan SOURCE emas.")
+    raw_roots = payload.get("source_roots")
+    if isinstance(raw_roots, list) and raw_roots:
+        source_roots = [Path(str(value)).resolve(strict=True) for value in raw_roots]
+        if any(policy.role_of(root) is not PathRole.SOURCE for root in source_roots):
+            raise MediaError("Media index source_roots tasdiqlangan SOURCE emas.")
+        source_root = source_roots[0]
+    else:
+        source_root = Path(str(payload.get("source_root", ""))).resolve(strict=True)
+        if policy.role_of(source_root) is not PathRole.SOURCE:
+            raise MediaError("Media index source_root tasdiqlangan SOURCE emas.")
     records = payload.get("files")
     if not isinstance(records, list) or not records:
         raise MediaError("Media index ichida fayllar ro'yxati bo'sh.")
