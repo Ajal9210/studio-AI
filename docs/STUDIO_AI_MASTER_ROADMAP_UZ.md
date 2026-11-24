@@ -269,14 +269,14 @@ Oldingi bosqichdagi read-only snapshot endi faqat xotirada saqlanadigan diagnost
 - Bridge inspection callback'i snapshot'ni Desktop GUI'ga uzatadi.
 - GUI mavjud `run_auto_pipeline`ni fonda ishga tushiradi; natijada XML va hisobotlar output ichida hosil bo‘ladi.
 - AI XML importi uchun alohida litsenziya + Desktop tasdig‘i + Premiere paneli tasdig‘i talab qilinadi.
-- XML ichidagi barcha `file://` manzillar tekshiriladi va dinamik aniqlangan SOURCE root tashqarisidagi media rad etiladi.
+- XML ichidagi barcha `file://` manzillar tekshiriladi va dinamik aniqlangan SOURCE roots tashqarisidagi media rad etiladi.
 
 **Regression testlar qo‘shildi:** tanlangan fayllarnigina indekslash, SOURCE tashqarisidagi fayllarni rad etish, offline/nested media, SOURCE/OUTPUT overlap, Bridge callback, AI worker oqimi, import tasdig‘i va XML source-root cheklovi.
 
 **Cheklovlar va hali isbotlanmagan joylar:**
 - GitHub Actions job'lari yana runner ajratilmadi (`runner_id=0`, `steps=0`); shu sabab testlar PASS yoki FAIL deb baholanmaydi.
 - Haqiqiy Premiere Pro va haqiqiy media fayllar bilan E2E bajarilmadi.
-- Hozirgi ingest bitta umumiy SOURCE root talab qiladi. Turli disk/volume yoki offline/nested sequence media'lari qo‘llab-quvvatlanmaydi; xavfsiz tarzda rad etiladi.
+- Multi-root ingest kodi qo‘shildi: turli papka va volume'lardagi aniq Premiere media path'lari indekslanadi. Biroq test runner va haqiqiy Premiere sinovi hali natija bermagani uchun bu imkoniyat hozircha **Tekshirilmagan**; offline yoki SOURCE tashqarisidagi fayllar fail-closed rad etiladi.
 - Mavjud AI pipeline'ning real tahlil sifati va Premiere XML import natijasi hali amaliy tekshiruvdan o‘tmagan.
 - Foydalanuvchining Premiere ichidagi keyingi qo‘lda qilgan editlarini avtomatik kuzatish, versiyalash va qayta ochish hali alohida vazifa.
 - Litsenziya muddati, foydalanish hisobi va xarajat/usage telemetriyasining Premiere ish jarayoni bilan yakuniy bog‘lanishi hali tugallanmagan.
