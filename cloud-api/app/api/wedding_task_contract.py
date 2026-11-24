@@ -86,7 +86,7 @@ def validate_wedding_task_contract(
             if event_id in seen:
                 raise ValueError("Wedding event identifiers must be unique per document.")
             seen.add(event_id)
-            if event["label"] not in LABELS or event["state"] not in {"observed", "uncertain", "unknown"}:
+            if not isinstance(event["label"], str) or event["label"] not in LABELS or not isinstance(event["state"], str) or event["state"] not in {"observed", "uncertain", "unknown"}:
                 raise ValueError("Wedding event classification is invalid.")
             start, end = event["start_frame"], event["end_frame"]
             if not _nonnegative_int(start) or not _positive_int(end) or end <= start or end > document["duration_frames"]:
@@ -112,9 +112,9 @@ def validate_wedding_task_contract(
             for item in evidence:
                 if not isinstance(item, dict) or set(item) != EVIDENCE_KEYS:
                     raise ValueError("Wedding evidence contains unsupported fields.")
-                if not _identifier(item["shot_id"]) or item["modality"] not in {"visual", "audio", "combined", "metadata"}:
+                if not _identifier(item["shot_id"]) or not isinstance(item["modality"], str) or item["modality"] not in {"visual", "audio", "combined", "metadata"}:
                     raise ValueError("Wedding evidence reference is invalid.")
-                if item["note_code"] not in NOTE_CODES:
+                if not isinstance(item["note_code"], str) or item["note_code"] not in NOTE_CODES:
                     raise ValueError("Wedding evidence note code is not approved.")
         total_observations += len(observations)
     if not 1 <= total_observations <= 1000:
