@@ -1,0 +1,224 @@
+# Studio AI — Yagona asosiy mahsulot rejasi (yangilangan)
+
+**Holat:** asosiy loyiha rejasi  
+**Sana:** 2026-11-25  
+**Ishchi integratsiya branchi:** `work/real-workstation-validation`  
+**Maqsad:** mavjud kod va imkoniyatlarni bir mahsulotga jamlab, foydalanuvchi kompyuterida Adobe Premiere Pro bilan amalda ishlaydigan, o‘rnatiladigan Studio AI mahsulotini yetkazish.
+
+> Ushbu hujjat Studio AI uchun yagona ustuvor yo‘l xaritasidir. Oldingi rejalar, auditlar va texnik kontraktlar tarixiy dalil yoki quyi darajadagi spetsifikatsiya sifatida saqlanadi. Ular ushbu hujjatga zid bo‘lsa, ushbu rejaning mahsulot arxitekturasi ustun turadi.
+
+## 1. Mahsulotning qat’iy arxitektura qarori
+
+**Studio AI mustaqil video muharrir emas. Asosiy ish muhiti Adobe Premiere Pro. Montaj ham, foydalanuvchining yakuniy ko‘rigi ham, yakuniy render/eksport ham Premiere Pro ichida bajariladi.**
+
+Studio AI Premiere Pro loyihasida mavjud bo‘lgan video va audio materiallarni, binlarni, kliplarni va mavjud kontekstni integratsiya orqali tahlil qiladi. Foydalanuvchidan videolarni Studio AI Web/Desktop serveriga alohida yuklash yoki video fayl manzillarini Studio AI ga kiritish talab qilinmaydi. Tahlil Premiere ichidagi materiallarga Premiere integratsiyasi orqali kirish asosida bajariladi.
+
+AI tahlil natijasida Premiere Pro ichida **yangi, alohida Timeline/Sequence** yaratadi va taklif qilingan montajni shu yerga joylashtiradi. Asl media va asl sequence xavfsiz saqlanadi. Foydalanuvchi yangi sequence'ni ko‘rib chiqadi, o‘zgartiradi va tayyor deb topgach renderni o‘zi Premiere Pro orqali boshlaydi.
+
+### 1.1 Komponentlarning vazifasi
+
+| Komponent | Asosiy vazifasi | Bajarmaydigan ish |
+|---|---|---|
+| Premiere Pro + Studio AI CEP/UXP/Bridge integratsiyasi | Materiallarni ko‘rish/tahlil qilish, AI montaj rejasini sequence'ga aylantirish, foydalanuvchi ko‘rigi va tahriri, yakuniy render/eksport | Renderni Studio AI cloud serveriga topshirish |
+| Studio AI Desktop | Premiere bilan avtomatik va xavfsiz aloqa; integratsiya agenti; foydalanuvchi tahrirlarini va AI natijalarini qayd etish; loyiha holati; litsenziya, foydalanish vaqti va hisob-kitob | Mustaqil video muharrir, alohida timeline yoki render engine bo‘lish |
+| Studio AI Cloud/API | Hisoblar, litsenziyalar, qurilmalar, obuna/to‘lov, foydalanish hisoboti, AI xizmatlari va admin boshqaruvi | Foydalanuvchining video fayllarini majburiy qabul qilish yoki Premiere renderini bajarish |
+| Studio AI Web | Ro‘yxatdan o‘tish, hisob/litsenziya, qurilmalar, obuna, yordam, Desktop yuklab olish va admin portali | Asosiy montaj muhiti bo‘lish |
+
+### 1.2 Asosiy ish oqimi
+
+1. Foydalanuvchi Adobe Premiere Pro'da o‘z loyihasini ochadi va media materiallarini odatdagidek Premiere'ga joylaydi.
+2. Studio AI paneli faol Premiere loyiha/sequence va ruxsat etilgan media metadata/kontekstini tekshiradi.
+3. Foydalanuvchi tahlil turini va montaj profilini tanlaydi. Wedding/ceremony kabi profillar qo‘llab-quvvatlanadi.
+4. AI sahna, kadr, nutq, audio, sinxronizatsiya, takroriy kadr, sifat va hikoya tuzilishini tahlil qiladi. Og‘ir hisoblash zarur bo‘lsa, xavfsiz metadata yoki zarur bo‘lgan cheklangan tahlil ma’lumotlari cloud AI xizmatiga yuborilishi mumkin, ammo media fayllarni to‘liq yuklash default talab bo‘lmaydi.
+5. AI montaj qarorlari va QC natijasini tuzadi.
+6. Integratsiya Premiere Pro ichida yangi sequence yaratadi va montajni native Premiere obyektlari sifatida joylashtiradi. Asl sequence o‘zgartirilmaydi.
+7. Foydalanuvchi natijani ko‘radi, o‘zgartiradi, kerakli qismlarni almashtiradi va tasdiqlaydi.
+8. Studio AI foydalanuvchi kiritgan tahrirlarni AI yaratgan boshlang‘ich holatdan ajratib qayd etadi va qayta ochish/tiklash imkonini beradi.
+9. Foydalanuvchi yakuniy render/eksportni Premiere Pro ichida o‘zi ishga tushiradi. Studio AI renderni avtomatik boshlamaydi.
+
+## 2. Mahsulot talablarining o‘zgarmas qoidalari
+
+- **Premiere-first:** birinchi to‘liq va qo‘llab-quvvatlanadigan integratsiya Adobe Premiere Pro.
+- **Native timeline:** natija Premiere ichida tahrirlanadigan native sequence/clip/effect/marker obyektlari bo‘lishi kerak; faqat EDL/XML fayl chiqarish yetarli emas.
+- **User-in-control:** AI hech qachon foydalanuvchining roziligisiz asl sequence'ni almashtirmaydi yoki yakuniy renderni boshlamaydi.
+- **Original-safe:** asl media, loyiha va sequence saqlanadi; AI natijasi yangi sequence yoki aniq nomlangan nusxada yaratiladi.
+- **No mandatory media upload:** video manzillarini kiritish yoki barcha videolarni Studio AI serveriga yuklash talab qilinmaydi. Mahalliy Premiere konteksti asosiy manba.
+- **Edit preservation:** foydalanuvchi o‘zgartirgan qismlar aniqlanadi, saqlanadi, versiyalanadi va AI qayta ishlaganda tasodifan ustidan yozilmaydi.
+- **Desktop is companion:** Desktop faqat aloqa, nazorat, saqlash, litsenziya va hisob-kitob qatlamidir.
+- **Render belongs to Premiere:** render/eksportni foydalanuvchi Premiere Pro orqali bajaradi. Studio AI render engine yaratmaydi.
+- **Offline tolerance:** internet uzilsa, mahalliy Premiere loyihasi va foydalanuvchi tahrirlari saqlanishi; cloud talab qilmaydigan ishlar davom etishi kerak. Litsenziyaning offline grace qoidasi alohida boshqariladi.
+- **One product, no beta sprawl:** parallel beta mahsulotlar va yangi keraksiz branchlar yaratilmaydi. Mavjud tarixiy branchlar o‘chirilmaydi, integratsiya bitta belgilangan branchda yuritiladi.
+- **Evidence before done:** kod, test va haqiqiy ish natijasi bilan tasdiqlanmagan vazifa bajarildi deb belgilanmaydi.
+
+## 3. Ish bosqichlari
+
+Har bir bosqich yakunida kod o‘zgarishlari, testlar, dalillar, qolgan muammolar va keyingi bosqichga tayyorlik bo‘yicha yagona hisobot beriladi. Bloklovchi xato bo‘lsa keyingi bosqichga o‘tilmaydi.
+
+### 0-bosqich. Arxitekturani va mavjud mahsulotni yakuniy inventarizatsiya qilish
+- Mavjud branchlarni, PR'larni, Desktop, CEP/Bridge, Cloud API, Web, AI Core va testlarni to‘liq xaritalash.
+- Takroriy va eskirgan funksiyalarni aniqlash; foydali kodni yo‘qotmasdan yagona integratsiya branchiga yig‘ish.
+- Hozir ishlaydigan, qisman ishlaydigan, maket/stub va tekshirilmagan imkoniyatlarni alohida belgilash.
+- Oldingi auditlar va `docs/ai-core-roadmap-v1.md`, Premiere kontraktlari, test rejalari bilan moslikni tekshirish.
+- Natija: tasdiqlangan baseline, komponentlar xaritasi, qarama-qarshi talablar ro‘yxati.
+
+### 1-bosqich. Premiere integratsiyasining ishonchli poydevori
+- CEP/Bridge panelini qo‘llab-quvvatlanadigan Premiere versiyalarida ishga tushirish.
+- Desktop Bridge bilan avtomatik pairing, qayta ulanish, health-check va xavfsiz autentifikatsiya.
+- Faol Premiere project, sequence, bin va clip kontekstini o‘qish uchun ruxsatlar va API imkoniyatlarini aniqlash.
+- Bridge buyruqlari uchun versiyalangan, validatsiyalangan protokol; timeout, retry, idempotency va xatolarni qayta tiklash.
+- Pairing tokenlarini xavfsiz saqlash; localStorage'dagi credential xavfini bartaraf etish.
+- Natija: Desktop va Premiere o‘rtasida uzluksiz, autentifikatsiyalangan aloqa.
+
+### 2-bosqich. Premiere ichidagi media tahlili va AI Core
+- Media fayllarni serverga majburiy ko‘chirmasdan Premiere kontekstidan tahlil qilish.
+- Klip metadata, duration, frame rate, audio kanallar, timecode, sequence parametrlarini olish.
+- Scene/shot detection, kadr sifati, blur, exposure, duplicate, face/presence kabi kerakli tahlillar.
+- Nutq/transkripsiya, audio event, musiqa/nutq muvozanati va audio sifatini baholash.
+- Multi-camera/audio sync, continuity, gap/overlap va texnik muammolarni aniqlash.
+- Story intelligence: voqealar ketma-ketligi, muhim lahzalar, hikoya ritmi va montaj tavsiyalari.
+- Wedding/ceremony kabi montaj profillari, manual-review talab qiladigan noaniq sahnalarni ajratish.
+- Maxfiylik: cloud AI kerak bo‘lganda faqat zarur metadata yoki foydalanuvchi roziligi bilan cheklangan tahlil ma’lumotlari; media upload default emas.
+- Natija: tekshiriladigan tahlil modeli, ishonch ko‘rsatkichlari va izohlangan montaj qarorlari.
+
+### 3-bosqich. AI montajni Premiere Timeline'ga chiqarish
+- Montaj qarorlarini aniq timeline modeliga aylantirish: source in/out, track, timebase, transition, audio, marker va sequence setting.
+- Premiere ichida yangi sequence yaratish; original sequence'ni himoyalash.
+- Clip mapping va source media referenslarini Premiere project item'lariga bog‘lash.
+- Transition/effect/audio qo‘llashda Premiere versiyasi va mavjud plugin imkoniyatlarini tekshirish.
+- Importdan keyingi validation: offline media, missing clip, noto‘g‘ri timecode, track collision, duration mismatch.
+- Wedding profile uchun scene review plan va manual-review markerlarini joylashtirish.
+- Natija: Premiere ichida to‘liq tahrirlanadigan AI draft timeline.
+
+### 4-bosqich. Foydalanuvchi tahrirlarini himoyalash va qayta ishlash
+- AI yaratgan boshlang‘ich sequence snapshot'i va foydalanuvchi o‘zgarishlarini farqlash.
+- Foydalanuvchi o‘zgartirgan clip, trim, track, transition, effect, audio va markerlarni qayd etish.
+- Autosave/snapshot, versiyalar tarixi, restore va loyiha qayta ochilganda tiklash.
+- AI qayta tahlil yoki regenerate paytida user-edited segmentlarni himoyalash; overwrite faqat aniq tasdiq bilan.
+- Conflict resolution: AI tavsiyasi va foydalanuvchi tahriri to‘qnashsa, foydalanuvchi tahriri ustun.
+- Natija: foydalanuvchi mehnati yo‘qolmaydigan va nazorat qilinadigan workflow.
+
+### 5-bosqich. AI Quality Inspector
+- Structural QC: timeline bo‘shliqlari, overlap, black frame, offline media, track va sequence xatolari.
+- Media QC: fokus/blur, exposure, rang, kadr barqarorligi va texnik nuqsonlar.
+- Sync QC: audio-video sync, multicam sync, drift va gaplar.
+- Audio QC: clipping, peak/loudness, shovqin, silence va dialog tushunarliligi.
+- Render-readiness QC: missing media, unsupported effect/plugin, sequence setting va eksportga tayyorgarlik.
+- Policy/creative QC: takroriy kadrlar, continuity, noaniq sahnalar, manual-review ogohlantirishlari.
+- QC report: muammo, vaqt kodi, og‘irlik, ishonch, sabab va tavsiya.
+- Repair actions: xavfsiz tuzatishlar uchun foydalanuvchi tasdig‘i bilan Premiere timeline'ga qo‘llash; asl holatni saqlash.
+- Natija: foydalanuvchi renderdan oldin tekshirishi mumkin bo‘lgan to‘liq QC hisoboti.
+
+### 6-bosqich. Desktop yordamchi ilovasini mahsulot darajasiga yetkazish
+- Professional, ishlaydigan Windows UI; maket yoki soxta tugmalar emas.
+- Premiere connection status, active project/sequence, AI job status, sync va xatolar.
+- AI draft, tahlil hisoboti, user edit snapshot va versiyalarni boshqarish.
+- Litsenziya holati, amal qilish muddati, qolgan foydalanish vaqti/limit, qurilmalar.
+- Foydalanish hisob-kitobi: AI tahlil sarfi, vaqt, tarif va billing yozuvlari; aniq va audit qilinadigan hisob.
+- Offline holat, qayta ulanish, lokal cache va tiklash.
+- Loglar va diagnostika; foydalanuvchi shaxsiy media yo‘llarini keraksiz cloud loglariga yozmaslik.
+- Windows installer, versiya, imzolash imkoniyati, yangilash va toza uninstall.
+- Desktop mustaqil timeline, media editor yoki render paneliga aylanmaydi.
+
+### 7-bosqich. Hisob, litsenziya, billing va xavfsizlik
+- Ro‘yxatdan o‘tish/kirish, parolni tiklash va email tasdiqlash.
+- Signed license validation, feature entitlements, expiry, grace period va offline policy.
+- Device activation/deactivation, limitlar va qurilma heartbeat.
+- Tarif/obuna/to‘lov provayderi bilan haqiqiy integratsiya; faqat UI yoki mock payment emas.
+- AI foydalanish metering, quota, invoice va billing reconciliation.
+- API authorization, account isolation, rate limiting, audit log, secret management.
+- DB migratsiyalari, backup/restore, PostgreSQL tekshiruvi.
+- Natija: ishonchli va tekshiriladigan account/licensing/billing tizimi.
+
+### 8-bosqich. Web va Admin portali
+- Web: account, subscription, devices, billing, help/support va Desktop installer download.
+- `/studio` sahifasidagi Desktop yuklab olish tugmasi haqiqiy, joriy Windows installeriga olib borishi; versiya va checksum ko‘rsatilishi.
+- Web montaj muhiti emas; Premiere-first mahsulotni boshqarish va yuklab olish portali.
+- Admin: users, licenses, subscriptions, devices, AI jobs, usage/cost, queues, support, logs, health, permissions va audit.
+- Barcha tugmalar haqiqiy API amallariga ulangan; placeholder panel yoki soxta statistikalar yo‘q.
+- UZ/RU/EN to‘liq lokalizatsiya va responsive UI.
+
+### 9-bosqich. Barqarorlik, kuzatuv va xavfsiz ishlash
+- Bridge reconnect, Desktop crash recovery va Premiere restart recovery.
+- AI job queue, progress, cancel/retry, idempotency va natija persistence.
+- Cloud API va worker monitoring; cloud worker faqat cloud vazifalariga, hech qachon Premiere renderiga emas.
+- Rate limit, timeout, retry/backoff, dead-letter va observability.
+- Katta loyihalar, uzun sequence, ko‘p track, turli frame rate va katta media kutubxonalar.
+- Maxfiylik, token himoyasi, local file path leakage va metadata sanitization.
+- Internet uzilishi va API unavailable holatlarida xavfsiz degrade.
+
+### 10-bosqich. To‘liq test va foydalanuvchi kompyuterida real sinovga tayyorlash
+- Unit/integration/API/DB/security testlarini to‘liq ishga tushirish.
+- Premiere Bridge va CEP E2E: connect, inspect, analyze, create sequence, modify, save, reopen.
+- Real Premiere Pro bilan haqiqiy video/audio materiallarda test; synthetic testlar real test o‘rnini bosmaydi.
+- AI natijasini qo‘lda ko‘rib chiqish: timeline accuracy, clip mapping, sync, transitions, audio.
+- User edit preservation va AI regenerate conflict testlari.
+- QC report va repair action testlari.
+- Yakuniy render foydalanuvchi Premiere'da boshlanishi va natija Premiere eksporti bo‘lishi tekshiriladi.
+- Desktop installer clean install/uninstall/update va turli Windows muhitlari.
+- UZ/RU/EN, account/license/device/billing, offline, reconnect va katta loyiha testlari.
+- Natija: dalillar bilan test report, bloklovchi xatolarsiz real user test paketi.
+
+### 11-bosqich. Foydalanuvchiga topshirish va yakuniy release
+- Bitta versiyalangan Windows installer va rasmiy yuklab olish manzili.
+- Foydalanuvchi uchun qisqa o‘rnatish, Premiere ulash, birinchi tahlil va AI timeline qo‘llanmasi.
+- Ma’lum cheklovlar va mos Premiere versiyalari ro‘yxati.
+- Test hisobotlari, checksum, release notes va support yo‘li.
+- Web/API release va DB migration faqat alohida ruxsat hamda backup/recovery rejasi bilan.
+- Foydalanuvchi o‘z kompyuterida real sinovdan o‘tkazadi; uning natijalariga qarab keyingi tuzatishlar bajariladi.
+- Natija: bitta ishlaydigan mahsulot, parallel beta nusxalar emas.
+
+### 12-bosqich. Keyingi montaj dasturlariga kengayish
+- Premiere integratsiyasi barqaror release bo‘lgandan keyin umumiy Editing Host Adapter API.
+- Keyingi dasturlar uchun alohida connector/adapter va mos native timeline writer.
+- Har bir yangi dastur uchun mustaqil compatibility va E2E test.
+- Premiere asosiy va birinchi qo‘llab-quvvatlanadigan platforma bo‘lib qoladi; yangi integratsiyalar Premiere workflow'ni buzmaydi.
+
+## 4. Hozirgi holat va bajarilgan ishlarni hisobga olish
+
+Quyidagilar oldingi branch audit va joriy integratsiya ishlarida mavjud deb qayd etilgan, ammo bu ularning hammasi yakuniy mahsulotda to‘liq ishlashini anglatmaydi:
+
+- Mavjud CEP paneli va Bridge kodi bor; haqiqiy Premiere E2E hali talab qilinadi.
+- EDL/XML/QC/manifest yaratish kodlari bor; ular Premiere'da to‘liq native, tekshirilgan montajga aylanishi isbotlanishi kerak.
+- Wedding profile uchun 20 sahnali review plan va regression testi integratsiya qilingan.
+- Cloud metadata privacy validatorlari va DB-backed rate limitlar kuchaytirilgan.
+- PostgreSQL migration verifier 0007 desktop error reports migration va tegishli ustun/index tekshiruvlari bilan yangilangan; disposable PostgreSQL'da bajarilgan test dalili hali yo‘q.
+- Desktop UI'da Overview, Diagnostics, Integrations va Settings boshqaruvlari qo‘shilgan; to‘liq Premiere-first workflow bilan E2E tekshirilishi kerak.
+- Installer config va FFmpeg versiya pin mavjud; muvaffaqiyatli build, clean install va real Premiere bilan ishlashi hali dalillanishi kerak.
+- Cloud API licensing endpointlari bor; to‘liq purchase/payment activation va billing reconciliation yakunlangan deb hisoblanmaydi.
+- Premiere Bridge credential saqlashida localStorage xavfi aniqlangan; xavfsiz saqlash va migration talab qilinadi.
+- Hozirgi ma’lumotlarga ko‘ra, deployed Render branch va integratsiya branchi bir xil emas. Hech qanday deploy yoki production o‘zgarishi ushbu reja bilan avtomatik ruxsat etilmaydi.
+
+Har bir bandning statusi quyidagi qiymatlardan biri bilan yuritiladi: **Bajarildi (dalil bor)**, **Qisman**, **Bajarilmadi**, **Tekshirilmagan**, **Bloklangan**. Faqat test dalili bilan tasdiqlangan band “Bajarildi” bo‘ladi.
+
+## 5. Ishni bajarish tartibi va boshqaruv
+
+1. Belgilangan yagona integratsiya branchida ishlash; yangi branch faqat texnik jihatdan majburiy bo‘lsa va oldindan kelishilgan bo‘lsa.
+2. Mavjud foydali kodni saqlash, tarixiy branchlarni o‘chirmaslik.
+3. Bir bosqichni imkon qadar oxirigacha bajarish; mayda status savollari bilan foydalanuvchini chalg‘itmaslik.
+4. Bir xil tekshiruvni sababsiz qayta-qayta bajarmaslik; oldingi test dalilini ishlatish, faqat o‘zgarish ta’sir qilgan joyni qayta tekshirish.
+5. Har bir kod o‘zgarishiga mos test yozish yoki mavjud testni yangilash.
+6. Test bajarilmagan bo‘lsa, sababini ochiq yozish; taxminni natija sifatida ko‘rsatmaslik.
+7. Foydalanuvchi kompyuteriga masofadan ulanish shart emas. Workstation-only testlar tayyor paket bilan foydalanuvchi tomonidan bajariladi.
+8. Deploy, production DB migration, Render env/config o‘zgarishi, main merge va release uchun alohida aniq ruxsat kerak.
+9. Rejadan tashqari prototip, parallel beta, alohida video editor yoki Studio AI serveriga majburiy media upload mexanizmi yaratilmaydi.
+10. Har bir bosqich yakunida bitta jamlangan hisobot: bajarilgan ishlar, commitlar, test natijalari, dalillar, qolgan xatolar, risklar va keyingi bosqich.
+
+## 6. Yakuniy mahsulotni qabul qilish mezonlari
+
+Mahsulot faqat quyidagilarning barchasi bajarilganda tayyor deb hisoblanadi:
+
+- Foydalanuvchi Desktop'ni Windows'ga toza o‘rnata oladi.
+- Desktop Premiere Pro'ni aniqlaydi va Bridge bilan avtomatik, xavfsiz ulanadi.
+- Foydalanuvchi Premiere ichidagi media materiallarini Studio AI orqali tahlil qila oladi; alohida video upload yoki file path kiritish talab qilinmaydi.
+- AI yangi Premiere sequence yaratadi va haqiqiy tahrirlanadigan montajni joylashtiradi.
+- Asl loyiha/sequence saqlanadi.
+- Foydalanuvchi o‘zgarishlari saqlanadi, tiklanadi va AI qayta ishlashida ustidan yozilmaydi.
+- AI Quality Inspector amaliy QC hisobotini beradi va tasdiqlangan repair action'larni Premiere'ga qo‘llaydi.
+- Yakuniy renderni foydalanuvchi Premiere Pro'da o‘zi boshlaydi.
+- Desktop litsenziya, qolgan vaqt/limit va foydalanish hisob-kitoblarini to‘g‘ri ko‘rsatadi.
+- Web'dagi Desktop download tugmasi to‘g‘ri, versiyalangan installer beradi.
+- UZ/RU/EN asosiy oqimlari ishlaydi.
+- Xavfsizlik, offline/reconnect, installer va real Premiere testlari dalil bilan tasdiqlangan.
+- Hech qanday critical/blocker xato qolmagan.
+
+**Asosiy mahsulot ta’rifi:** Studio AI — Premiere Pro ichidagi materiallarni tahlil qilib, foydalanuvchi ko‘rib chiqishi va o‘zgartirishi uchun yangi professional montaj Timeline'ini yaratadigan AI montaj yordamchisi. Desktop — Premiere integratsiyasi, foydalanuvchi tahrirlarini saqlash va litsenziya/hisob-kitob uchun xizmat qiluvchi yordamchi ilova. Yakuniy montaj nazorati va render foydalanuvchining Premiere Pro dasturida qoladi.
