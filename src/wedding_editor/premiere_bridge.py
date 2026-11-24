@@ -20,7 +20,7 @@ from wedding_editor.premiere_handoff import (
     PremiereHandoffPreflightError,
     preflight_handoff_package,
 )
-from wedding_editor.premiere_qc import PremiereQcError, bind_sequence_snapshot
+from wedding_editor.premiere_qc import PremiereQcError, bind_sequence_snapshot, validate_read_only_snapshot
 from wedding_editor.premiere_qc_compare import compare_snapshot_to_handoff_xml
 
 
@@ -63,6 +63,7 @@ class PremiereBridge:
         self._delivered_commands: set[str] = set()
         self._results: dict[str, dict[str, Any]] = {}
         self._sequence_snapshots: dict[str, dict[str, Any]] = {}
+        self._latest_inspection: dict[str, Any] | None = None
         self._preflight_receipts: dict[str, dict[str, Any]] = {}
         self._receipts_by_manifest: dict[str, str] = {}
         self._confirming_receipts: set[str] = set()
@@ -186,6 +187,10 @@ class PremiereBridge:
                         self._send(200, {"receipt": dict(receipt)})
                 elif route == "/pending":
                     self._send(200, {"commands": bridge._pending_commands()})
+                elif route == "/inspection":
+                    with bridge._lock:
+                        inspection = bridge._latest_inspection
+                    self._send(200, {"inspection": inspection})
                 elif route.startswith("/qc/"):
                     command_id = route.rsplit("/", 1)[-1]
                     with bridge._lock:
@@ -214,10 +219,11 @@ class PremiereBridge:
                 route = urlparse(self.path).path
                 try:
                     raw_length = self.headers.get("Content-Length", "")
-                    if not re.fullmatch(r"[0-9]{1,6}", raw_length):
+                    if not re.fullmatch(r"[0-9]{1,7}", raw_length):
                         raise PremiereBridgeError("Invalid Content-Length.")
                     length = int(raw_length)
-                    if length < 1 or length > bridge.MAX_REQUEST_BYTES:
+                    route_limit = 2 * 1024 * 1024 if route == "/inspect" else bridge.MAX_REQUEST_BYTES
+                    if length < 1 or length > route_limit:
                         raise PremiereBridgeError("Invalid request size.")
                     raw_body = self.rfile.read(length)
                     if len(raw_body) != length:
@@ -230,7 +236,14 @@ class PremiereBridge:
                     )
                     if not isinstance(payload, dict):
                         raise PremiereBridgeError("JSON object required.")
-                    if route == "/preflight":
+                    if route == "/inspect":
+                        snapshot = validate_read_only_snapshot(payload.get("snapshot"))
+                        with bridge._lock:
+                            bridge._latest_inspection = snapshot
+                        sequence = snapshot.get("sequence", {})
+                        clip_count = sum(track.get("clip_count", 0) for track in snapshot.get("video_tracks", []) + snapshot.get("audio_tracks", []))
+                        self._send(201, {"inspection": {"schema": "studio-ai-premiere-inspection-receipt/1", "status": "stored_locally", "sequence_name": sequence.get("name"), "clip_count": clip_count}})
+                    elif route == "/preflight":
                         raw_manifest = payload.get("manifest_path")
                         if not isinstance(raw_manifest, str) or not raw_manifest.strip():
                             raise PremiereBridgeError(
