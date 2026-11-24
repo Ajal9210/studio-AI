@@ -18,6 +18,7 @@ from wedding_editor.analysis import params_from_config
 from wedding_editor.analysis.edit_decisions import build_edit_decisions
 from wedding_editor.analysis.edl_builder import build_edl
 from wedding_editor.analysis.media_model import build_media_file
+from wedding_editor.analysis.source_paths import resolve_index_record_path
 from wedding_editor.analysis.quality import score_documents
 from wedding_editor.analysis.runner import run_scene_detection
 from wedding_editor.analysis.shots_io import SHOTS_SCHEMA, ShotsDocument
