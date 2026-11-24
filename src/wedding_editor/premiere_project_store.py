@@ -27,8 +27,13 @@ class PremiereProjectStore:
         candidate = database_path.expanduser()
         if candidate.is_symlink():
             raise PremiereProjectStoreError("Project history database must not be a symbolic link.")
-        self.database_path = candidate.resolve(strict=False)
-        self.database_path.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            self.database_path = candidate.resolve(strict=False)
+            self.database_path.parent.mkdir(parents=True, exist_ok=True)
+        except (OSError, RuntimeError) as exc:
+            raise PremiereProjectStoreError(
+                "Could not prepare local Premiere project history storage."
+            ) from exc
         self._initialize()
 
     def _connect(self) -> sqlite3.Connection:
