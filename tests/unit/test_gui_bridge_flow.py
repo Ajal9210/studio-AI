@@ -52,12 +52,13 @@ def test_gui_bridge_starts_without_separate_media_folder(monkeypatch, tmp_path: 
         token = "test-token"
 
     class FakeBridge:
-        def __init__(self, output_root: Path, *, source_root=None, token: str, entitlement_check=None, inspection_handler=None):
+        def __init__(self, output_root: Path, *, source_root=None, token: str, entitlement_check=None, inspection_handler=None, version_handler=None):
             created["output"] = output_root
             created["source"] = source_root
             created["token"] = token
             created["entitlement_check"] = entitlement_check
             created["inspection_handler"] = inspection_handler
+            created["version_handler"] = version_handler
             self.token = token
 
         def start(self) -> tuple[str, int]:
@@ -100,9 +101,11 @@ def test_gui_bridge_starts_with_the_single_configured_source(monkeypatch, tmp_pa
             token: str,
             entitlement_check=None,
             inspection_handler=None,
+            version_handler=None,
         ) -> None:
             created["entitlement_check"] = entitlement_check
             created["inspection_handler"] = inspection_handler
+            created["version_handler"] = version_handler
             created["output"] = output_root
             created["source"] = source_root
             created["token"] = token
