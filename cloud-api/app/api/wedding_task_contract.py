@@ -185,7 +185,10 @@ def validate_wedding_task_result(
         event_id, media_id = item["event_id"], item["media_id"]
         if not _identifier(event_id) or not _identifier(media_id) or event_id in assigned:
             raise ValueError("Wedding scene assignment identity is invalid or duplicated.")
-        if item["scene_id"] not in SCENE_IDS or item["label"] not in LABELS:
+        if (
+            not isinstance(item["scene_id"], str) or item["scene_id"] not in SCENE_IDS
+            or not isinstance(item["label"], str) or item["label"] not in LABELS
+        ):
             raise ValueError("Wedding scene assignment references an unknown scene or event label.")
         start, end = item["start_frame"], item["end_frame"]
         if not _nonnegative_int(start) or not _positive_int(end) or end <= start:
@@ -220,7 +223,7 @@ def validate_wedding_task_result(
         event_id, media_id, reason = item["event_id"], item["media_id"], item["reason"]
         if (
             not _identifier(event_id) or not _identifier(media_id)
-            or event_id in reviewed or reason not in {
+            or event_id in reviewed or not isinstance(reason, str) or reason not in {
                 "no_scene_mapping", "uncertain_or_below_auto_threshold"
             }
             or item["review_required"] is not True
