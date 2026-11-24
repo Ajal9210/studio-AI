@@ -60,21 +60,44 @@ def test_premiere_ingest_indexes_only_active_sequence_media(tmp_path: Path, monk
     )
     captured: dict[str, object] = {}
 
+    import json
+
     def fake_create_media_index(source_root, index_path, policy, **kwargs):
-        captured["source_root"] = source_root
+        captured.setdefault("roots", []).append(source_root)
         captured["index_path"] = index_path
         captured["policy"] = policy
-        captured["selected_paths"] = kwargs["selected_paths"]
+        captured.setdefault("selected_paths", set()).update(kwargs["selected_paths"])
         assert kwargs["config"] is config
-        return {"videos": 2, "photos": 0, "audio": 0, "total": 2}
+        records = [
+            {
+                "id": path.name,
+                "relative_path": path.relative_to(source_root).as_posix(),
+                "extension": path.suffix,
+                "size_bytes": path.stat().st_size,
+                "mtime_ns": path.stat().st_mtime_ns,
+                "duration_seconds": 1,
+                "streams": [{"codec_type": "video"}],
+            }
+            for path in kwargs["selected_paths"]
+        ]
+        index_path.parent.mkdir(parents=True, exist_ok=True)
+        index_path.write_text(json.dumps({
+            "schema": "wedding-media-index/1",
+            "source_root": str(source_root),
+            "files": records,
+        }), encoding="utf-8")
+        return {"videos": len(records), "photos": 0, "audio": 0, "total": len(records)}
 
     monkeypatch.setattr(ingest, "create_media_index", fake_create_media_index)
     index, policy, counts = build_premiere_media_index(_snapshot(clip_a, clip_b), config=config)
 
     assert counts["videos"] == 2
     assert captured["selected_paths"] == {clip_a, clip_b}
-    assert captured["source_root"] == source
+    assert source in captured["roots"]
     assert policy.role_of(clip_a) is not None
+    payload = __import__("json").loads(index.read_text(encoding="utf-8"))
+    assert len(payload["source_roots"]) == 1
+    assert {Path(item["source_path"]) for item in payload["files"]} == {clip_a.resolve(), clip_b.resolve()}
     assert policy.role_of(unrelated) is not None
     assert index.parent == output / "premiere-ingest"
 
