@@ -167,6 +167,7 @@ class WeddingEditorWindow:
         self.auto_xml_path: Path | None = None
         self.auto_thread: threading.Thread | None = None
         self.premiere_bridge: PremiereBridge | None = None
+        self.current_premiere_snapshot: dict[str, object] | None = None
         self.premiere_inspection_queue: queue.Queue[dict[str, object]] = queue.Queue(maxsize=1)
         self.premiere_version_queue: queue.Queue[dict[str, object]] = queue.Queue(maxsize=8)
         self.cloud_session_store = CloudSessionStore()
@@ -681,6 +682,13 @@ class WeddingEditorWindow:
             state="disabled",
         )
         self.send_premiere_button.pack(fill="x", padx=14, pady=(0, 5))
+        self.version_history_button = ttk.Button(
+            inspector,
+            text="Timeline versiyalari",
+            command=self.show_premiere_version_history,
+            state="disabled",
+        )
+        self.version_history_button.pack(fill="x", padx=14, pady=(0, 5))
         self.preview_status = tk.Label(
             inspector,
             text="Eksport hali bajarilmagan.",
@@ -1970,6 +1978,9 @@ class WeddingEditorWindow:
                 self.premiere_version_queue.put_nowait(snapshot)
 
     def _save_premiere_version(self, snapshot: dict[str, object]) -> None:
+        self.current_premiere_snapshot = dict(snapshot)
+        if hasattr(self, "version_history_button"):
+            self.version_history_button.configure(state="normal")
         if self.config.output_root is None:
             self.preview_status.configure(
                 text="Lokal versiya tarixi uchun OUTPUT papkasi sozlanmagan."
@@ -1997,6 +2008,116 @@ class WeddingEditorWindow:
             self.preview_status.configure(
                 text=f"Premiere Timeline o‘zgarmagan. Joriy versiya: {result['version_number']}."
             )
+
+    def show_premiere_version_history(self) -> None:
+        """Display local versions for the currently connected Premiere sequence."""
+        snapshot = self.current_premiere_snapshot
+        if snapshot is None:
+            messagebox.showinfo(
+                "Timeline versiyalari",
+                "Avval Premiere panelida faol Timeline uchun versiya saqlang yoki tahlilni boshlang.",
+                parent=self.root,
+            )
+            return
+        if self.config.output_root is None:
+            messagebox.showwarning(
+                "Timeline versiyalari",
+                "Lokal OUTPUT papkasi sozlanmagan.",
+                parent=self.root,
+            )
+            return
+        try:
+            store = PremiereProjectStore(
+                self.config.output_root / "premiere-project-history.sqlite3"
+            )
+            versions = store.list_versions(snapshot=snapshot, limit=100)
+        except (PremiereProjectStoreError, OSError, ValueError) as exc:
+            messagebox.showerror("Timeline tarixi ochilmadi", str(exc), parent=self.root)
+            return
+
+        window = tk.Toplevel(self.root)
+        window.title("Studio AI | Premiere Timeline tarixi")
+        window.geometry("820x480")
+        window.minsize(680, 360)
+        window.transient(self.root)
+        panel = ttk.Frame(window, padding=16)
+        panel.pack(fill="both", expand=True)
+        ttk.Label(
+            panel,
+            text="FAOL PREMIERE SEQUENCE",
+            style="PanelTitle.TLabel",
+        ).pack(anchor="w")
+        sequence = snapshot.get("sequence", {})
+        sequence_name = (
+            str(sequence.get("name", "Noma’lum sequence"))
+            if isinstance(sequence, dict) else "Noma’lum sequence"
+        )
+        ttk.Label(
+            panel,
+            text=f"{sequence_name}  |  {len(versions)} ta lokal versiya",
+            style="Muted.TLabel",
+        ).pack(anchor="w", pady=(3, 12))
+        columns = ("version", "created", "changes", "digest")
+        tree = ttk.Treeview(panel, columns=columns, show="headings", selectmode="browse")
+        tree.heading("version", text="Versiya")
+        tree.heading("created", text="Saqlangan vaqt (UTC)")
+        tree.heading("changes", text="O‘zgarishlar")
+        tree.heading("digest", text="SHA-256")
+        tree.column("version", width=78, anchor="center")
+        tree.column("created", width=190)
+        tree.column("changes", width=210)
+        tree.column("digest", width=220)
+        tree.pack(fill="both", expand=True)
+        for item in versions:
+            summary = item.get("change_summary", {})
+            if summary.get("kind") == "initial_snapshot":
+                changes = "Boshlang‘ich nusxa"
+            else:
+                changes = (
+                    f"+{summary.get('added_clips', 0)} / "
+                    f"-{summary.get('removed_clips', 0)} / "
+                    f"~{summary.get('modified_clips', 0)}"
+                )
+            tree.insert(
+                "",
+                "end",
+                iid=str(item["version_id"]),
+                values=(
+                    f"v{item['version_number']}",
+                    str(item["created_at"])[:19].replace("T", " "),
+                    changes,
+                    str(item["content_sha256"])[:16] + "…",
+                ),
+            )
+        detail = tk.StringVar(
+            master=window,
+            value=(
+                "Versiyalar faqat ushbu kompyuterda saqlanadi. "
+                "Hozircha tarixni ko‘rish va tekshirish mumkin; Premiere'ga tiklash hali yoqilmagan."
+            ),
+        )
+        ttk.Label(panel, textvariable=detail, wraplength=760).pack(anchor="w", pady=(12, 8))
+
+        def inspect_selected(_event: object = None) -> None:
+            selected = tree.selection()
+            if not selected:
+                return
+            try:
+                record = store.get_version(selected[0])
+            except (PremiereProjectStoreError, OSError, ValueError) as exc:
+                detail.set(f"Versiya tekshiruvi xatosi: {exc}")
+                return
+            summary = record["change_summary"]
+            detail.set(
+                f"v{record['version_number']} | {record['created_at']} | "
+                f"qo‘shildi {summary.get('added_clips')} | "
+                f"olib tashlandi {summary.get('removed_clips')} | "
+                f"o‘zgardi {summary.get('modified_clips')} | "
+                "Snapshot yaxlitligi tekshirildi. Restore hali mavjud emas."
+            )
+
+        tree.bind("<<TreeviewSelect>>", inspect_selected)
+        ttk.Button(panel, text="Yopish", command=window.destroy).pack(anchor="e")
 
     def _poll_premiere_inspection(self) -> None:
         if self.premiere_bridge is None:
