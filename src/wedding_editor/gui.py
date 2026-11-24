@@ -1696,6 +1696,12 @@ class WeddingEditorWindow:
             return
         assert isinstance(result, dict)
         self.auto_xml_path = Path(str(result["premiere_xml"]))
+        raw_premiere_source_root = result.get("premiere_source_root")
+        self.premiere_sequence_source_root = (
+            Path(str(raw_premiere_source_root))
+            if isinstance(raw_premiere_source_root, str) and raw_premiere_source_root
+            else None
+        )
         self.send_premiere_button.configure(state="normal")
         render_info = result.get("render_job")
         render_status = "RenderJob tayyor emas"
@@ -2006,6 +2012,7 @@ class WeddingEditorWindow:
             )
             report["premiere_ingest_counts"] = counts
             report["premiere_source"] = "active_sequence_snapshot"
+            report["premiere_source_root"] = str(policy.sources[0])
         except Exception as exc:
             results.put((False, exc))
         else:
@@ -2041,6 +2048,7 @@ class WeddingEditorWindow:
                 command = self.premiere_bridge.queue_generated_xml_import(
                     str(self.auto_xml_path),
                     confirmed=True,
+                    source_root=getattr(self, "premiere_sequence_source_root", None),
                 )
             except (OSError, ValueError) as exc:
                 self.preview_status.configure(text=f"AI Timeline import navbatiga qo'shilmadi: {exc}")
