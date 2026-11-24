@@ -45,6 +45,7 @@ function createHarness(command, sharedStorage = new Map()) {
     let payload = {};
     if (url.endsWith("/health")) payload = { service: "Studio AI Bridge" };
     else if (url.endsWith("/pending")) payload = { commands: command ? [command] : [] };
+    else if (url.endsWith("/inspect")) payload = { inspection: { status: "stored_locally", sequence_name: "Synthetic", clip_count: 1 } };
     else if (url.endsWith("/next")) payload = { command: null };
     return { ok: true, status: 200, json: async () => payload };
   }
@@ -91,6 +92,9 @@ function createHarness(command, sharedStorage = new Map()) {
     await flush();
   }, clickQc: async () => {
     element("runQc").handlers.click();
+    await flush();
+  }, clickInspect: async () => {
+    element("inspectProject").handlers.click();
     await flush();
   }, get intervalCallback() { return intervalCallback; } };
 }
@@ -176,4 +180,17 @@ test("read-only QC is a separate user action after a successful import", async (
   const qcPost = app.requests.find(item => item.url.endsWith("/qc/" + command.id));
   assert.ok(qcPost, "snapshot must be sent to the command-bound QC endpoint");
   assert.equal(JSON.parse(qcPost.options.body).snapshot.status, "read");
+});
+
+ 
+test("active Premiere project can be inspected before any XML import", async () => {
+  const app = createHarness(null);
+  await app.connect();
+  assert.equal(app.element("inspectProject").disabled, false);
+  await app.clickInspect();
+  assert.ok(app.hostCalls.includes("inspectActiveSequence()"));
+  const inspectPost = app.requests.find(item => item.url.endsWith("/inspect"));
+  assert.ok(inspectPost, "read-only sequence snapshot must be sent to the local Desktop bridge");
+  assert.equal(JSON.parse(inspectPost.options.body).snapshot.read_only, true);
+  assert.match(app.element("status").textContent, /lokal AI tahlil pipeline/);
 });
