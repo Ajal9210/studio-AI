@@ -46,6 +46,7 @@ class PremiereBridge:
         token: str | None = None,
         entitlement_check: Callable[[], bool] | None = None,
         inspection_handler: Callable[[dict[str, Any]], None] | None = None,
+        version_handler: Callable[[dict[str, Any]], None] | None = None,
     ) -> None:
         self.output_root = output_root.resolve(strict=True)
         self.source_root = source_root.resolve(strict=True) if source_root is not None else None
@@ -60,6 +61,7 @@ class PremiereBridge:
         self.token = token or secrets.token_urlsafe(32)
         self._entitlement_check = entitlement_check
         self._inspection_handler = inspection_handler
+        self._version_handler = version_handler
         self._commands: queue.Queue[dict[str, Any]] = queue.Queue(maxsize=self.MAX_PENDING_COMMANDS)
         self._issued_commands: set[str] = set()
         self._commands_by_id: dict[str, dict[str, Any]] = {}
@@ -225,7 +227,7 @@ class PremiereBridge:
                     if not re.fullmatch(r"[0-9]{1,7}", raw_length):
                         raise PremiereBridgeError("Invalid Content-Length.")
                     length = int(raw_length)
-                    route_limit = 2 * 1024 * 1024 if route == "/inspect" else bridge.MAX_REQUEST_BYTES
+                    route_limit = 2 * 1024 * 1024 if route in {"/inspect", "/version"} else bridge.MAX_REQUEST_BYTES
                     if length < 1 or length > route_limit:
                         raise PremiereBridgeError("Invalid request size.")
                     raw_body = self.rfile.read(length)
@@ -248,6 +250,23 @@ class PremiereBridge:
                         self._send(201, {"inspection": {"schema": "studio-ai-premiere-inspection-receipt/1", "status": "stored_locally", "sequence_name": sequence.get("name"), "clip_count": clip_count}})
                         if bridge._inspection_handler is not None:
                             bridge._inspection_handler(snapshot)
+                    elif route == "/version":
+                        snapshot = validate_read_only_snapshot(payload.get("snapshot"))
+                        sequence = snapshot.get("sequence", {})
+                        clip_count = sum(
+                            track.get("clip_count", 0)
+                            for track in snapshot.get("video_tracks", []) + snapshot.get("audio_tracks", [])
+                        )
+                        self._send(201, {
+                            "version": {
+                                "schema": "studio-ai-premiere-version-receipt/1",
+                                "status": "accepted",
+                                "sequence_name": sequence.get("name"),
+                                "clip_count": clip_count,
+                            }
+                        })
+                        if bridge._version_handler is not None:
+                            bridge._version_handler(snapshot)
                     elif route == "/preflight":
                         raw_manifest = payload.get("manifest_path")
                         if not isinstance(raw_manifest, str) or not raw_manifest.strip():
