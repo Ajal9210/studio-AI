@@ -187,6 +187,7 @@ Quyidagilar oldingi branch audit va joriy integratsiya ishlarida mavjud deb qayd
 - Cloud API licensing endpointlari bor; to‘liq purchase/payment activation va billing reconciliation yakunlangan deb hisoblanmaydi.
 - Premiere Bridge credential saqlashida localStorage xavfi aniqlangan; xavfsiz saqlash va migration talab qilinadi.
 - Premiere Timeline versiyalari uchun lokal SQLite tarix, project+sequence bo‘yicha ajratilgan ro‘yxat, SHA-256 yaxlitlik tekshiruvi va Desktop'da tarixni ko‘rish oynasi qo‘shildi. Eski snapshotni Premiere'ga tiklash hali mavjud emas; bu band qisman.
+- Premiere ingest endi faol Sequence'dagi fayllarni bir nechta xavfsiz SOURCE ildizidan indekslashga tayyor: har bir media yozuvi aniq `source_path` bilan bog‘langan, ildizlar OUTPUT/TOOLS bilan kesishmasligi tekshiriladi, scene/audio-sync oqimlari shu yozuvni ishlatadi. Sintetik multi-root testi qo‘shildi; test runner ishga tushmagani va haqiqiy Premiere sinovi yo‘qligi sababli real ishlashi tasdiqlanmagan.
 - Hozirgi ma’lumotlarga ko‘ra, deployed Render branch va integratsiya branchi bir xil emas. Hech qanday deploy yoki production o‘zgarishi ushbu reja bilan avtomatik ruxsat etilmaydi.
 
 Har bir bandning statusi quyidagi qiymatlardan biri bilan yuritiladi: **Bajarildi (dalil bor)**, **Qisman**, **Bajarilmadi**, **Tekshirilmagan**, **Bloklangan**. Faqat test dalili bilan tasdiqlangan band “Bajarildi” bo‘ladi.
