@@ -16,6 +16,7 @@
   var pendingText = document.getElementById("pendingText");
   var confirmButton = document.getElementById("confirm");
   var qcButton = document.getElementById("runQc");
+  var inspectButton = document.getElementById("inspectProject");
   var completedImportCommand = null;
 
   function request(path, method, body) {
@@ -182,7 +183,39 @@
     document.getElementById("connect").disabled = false;
     document.getElementById("disconnect").disabled = true;
     qcButton.disabled = true;
+    inspectButton.disabled = true;
   }
+
+  inspectButton.addEventListener("click", function () {
+    if (!token) return;
+    inspectButton.disabled = true;
+    show("Premiere ichidagi faol sequence o‘qilmoqda. Loyiha va media o‘zgartirilmaydi...");
+    host.evalScript("inspectActiveSequence()", function (rawSnapshot) {
+      var snapshot;
+      try { snapshot = JSON.parse(String(rawSnapshot || "")); }
+      catch (error) {
+        inspectButton.disabled = false;
+        show("Premiere snapshot JSON xatosi: " + error.message);
+        return;
+      }
+      if (!snapshot || snapshot.status !== "read" || snapshot.read_only !== true) {
+        inspectButton.disabled = false;
+        show("Faol Premiere sequence topilmadi. Loyihani oching va sequence tanlang.");
+        return;
+      }
+      request("/inspect", "POST", { snapshot: snapshot }).then(function (data) {
+        inspectButton.disabled = false;
+        var receipt = data.inspection || {};
+        show("Premiere loyiha konteksti Desktop'ga xavfsiz uzatildi.\nSequence: " +
+          (receipt.sequence_name || "Noma’lum") + "\nKliplar: " +
+          String(receipt.clip_count || 0) +
+          "\nKeyingi bosqich: lokal AI tahlil pipeline'iga ulash.");
+      }).catch(function (error) {
+        inspectButton.disabled = false;
+        show("Premiere loyiha kontekstini saqlab bo‘lmadi: " + error.message);
+      });
+    });
+  });
 
   document.getElementById("connect").addEventListener("click", function () {
     token = tokenInput.value.trim();
@@ -190,6 +223,7 @@
     request("/health").then(function (data) {
       saveToken(token);
       show("Connected: " + data.service + ". This Premiere installation is paired.");
+      inspectButton.disabled = false;
       document.getElementById("connect").disabled = true;
       document.getElementById("disconnect").disabled = false;
       if (completedImportCommand) qcButton.disabled = false;
