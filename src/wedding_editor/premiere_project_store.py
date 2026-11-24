@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
+from contextlib import closing
 import hashlib
 import json
-from contextlib import closing
 import sqlite3
 import uuid
 from datetime import UTC, datetime
@@ -83,7 +83,9 @@ class PremiereProjectStore:
                     """
                 )
         except sqlite3.Error as exc:
-            raise PremiereProjectStoreError("Could not initialize local Premiere project history.") from exc
+            raise PremiereProjectStoreError(
+                "Could not initialize local Premiere project history."
+            ) from exc
 
     @staticmethod
     def _identity(snapshot: dict[str, Any]) -> tuple[str, str, str, str | None]:
@@ -92,8 +94,10 @@ class PremiereProjectStore:
         sequence_id = sequence.get("sequence_id")
         if sequence_id is not None:
             sequence_id = str(sequence_id).strip()[:256] or None
-        project_path = snapshot.get("project", {}).get("path") if isinstance(snapshot.get("project"), dict) else None
-        project_name = snapshot.get("project", {}).get("name") if isinstance(snapshot.get("project"), dict) else None
+        project = snapshot.get("project")
+        project = project if isinstance(project, dict) else {}
+        project_path = project.get("path")
+        project_name = project.get("name")
         project_key = hashlib.sha256(
             str(project_path or project_name or "local-premiere-project").encode("utf-8")
         ).hexdigest()
@@ -155,8 +159,12 @@ class PremiereProjectStore:
             for track in current[kind]
         ]
         return {
-            "kind": "sequence_changed" if old_keys != new_keys or modified or old_layout != new_layout
-                    or previous["sequence"] != current["sequence"] else "unchanged",
+            "kind": (
+                "sequence_changed"
+                if old_keys != new_keys or modified or old_layout != new_layout
+                or previous["sequence"] != current["sequence"]
+                else "unchanged"
+            ),
             "added_clips": len(new_keys - old_keys),
             "removed_clips": len(old_keys - new_keys),
             "modified_clips": len(modified),
@@ -168,7 +176,9 @@ class PremiereProjectStore:
             snapshot = validate_read_only_snapshot(raw_snapshot)
             project_key, sequence_key, sequence_name, sequence_id = self._identity(snapshot)
             encoded, digest = self._canonical(snapshot)
-            snapshot_json = json.dumps(snapshot, ensure_ascii=False, sort_keys=True, allow_nan=False)
+            snapshot_json = json.dumps(
+                snapshot, ensure_ascii=False, sort_keys=True, allow_nan=False
+            )
             with self._connect() as db:
                 previous_row = db.execute(
                     """
@@ -199,12 +209,15 @@ class PremiereProjectStore:
                     """
                     INSERT INTO sequence_versions(
                         version_id, project_key, sequence_key, sequence_name, sequence_id,
-                        content_sha256, snapshot_json, change_summary_json, created_at, version_number
+                        content_sha256, snapshot_json, change_summary_json,
+                        created_at, version_number
                     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         version_id, project_key, sequence_key, sequence_name, sequence_id,
-                        digest, snapshot_json, json.dumps(summary, ensure_ascii=False, sort_keys=True),
+                        digest,
+                        snapshot_json,
+                        json.dumps(summary, ensure_ascii=False, sort_keys=True),
                         created_at, version_number,
                     ),
                 )
@@ -219,9 +232,13 @@ class PremiereProjectStore:
         except (sqlite3.Error, OSError, TypeError, ValueError) as exc:
             if isinstance(exc, PremiereProjectStoreError):
                 raise
-            raise PremiereProjectStoreError("Could not save Premiere sequence version locally.") from exc
+            raise PremiereProjectStoreError(
+                "Could not save Premiere sequence version locally."
+            ) from exc
 
-    def list_versions(self, *, sequence_id: str | None = None, limit: int = 50) -> list[dict[str, Any]]:
+    def list_versions(
+        self, *, sequence_id: str | None = None, limit: int = 50
+    ) -> list[dict[str, Any]]:
         if isinstance(limit, bool) or not 1 <= limit <= 500:
             raise ValueError("Version history limit must be between 1 and 500.")
         try:
@@ -253,4 +270,6 @@ class PremiereProjectStore:
                 for row in rows
             ]
         except sqlite3.Error as exc:
-            raise PremiereProjectStoreError("Could not read local Premiere version history.") from exc
+            raise PremiereProjectStoreError(
+                "Could not read local Premiere version history."
+            ) from exc
