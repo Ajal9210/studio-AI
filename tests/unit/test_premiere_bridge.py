@@ -358,7 +358,9 @@ def test_bridge_rejects_mutable_premiere_inspection(tmp_path: Path) -> None:
 
 
 
-def test_generated_xml_import_requires_entitlement_and_explicit_confirmation(tmp_path: Path) -> None:
+def test_generated_xml_import_requires_entitlement_and_explicit_confirmation(
+    tmp_path: Path,
+) -> None:
     xml = _xml_file(tmp_path)
     bridge = PremiereBridge(tmp_path, entitlement_check=lambda: True)
     with pytest.raises(PremiereBridgeError, match="Explicit user confirmation"):
