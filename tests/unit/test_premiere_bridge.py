@@ -355,3 +355,21 @@ def test_bridge_rejects_mutable_premiere_inspection(tmp_path: Path) -> None:
         assert rejected.value.code == 400
     finally:
         bridge.stop()
+
+
+
+def test_generated_xml_import_requires_entitlement_and_explicit_confirmation(tmp_path: Path) -> None:
+    xml = _xml_file(tmp_path)
+    bridge = PremiereBridge(tmp_path, entitlement_check=lambda: True)
+    with pytest.raises(PremiereBridgeError, match="Explicit user confirmation"):
+        bridge.queue_generated_xml_import(str(xml), confirmed=False)
+    command = bridge.queue_generated_xml_import(str(xml), confirmed=True)
+    assert command["action"] == "import_xml"
+    assert command["confirmation_required"] is True
+
+
+def test_generated_xml_import_rejects_inactive_entitlement(tmp_path: Path) -> None:
+    xml = _xml_file(tmp_path)
+    bridge = PremiereBridge(tmp_path, entitlement_check=lambda: False)
+    with pytest.raises(PremiereBridgeError, match="Faol litsenziya"):
+        bridge.queue_generated_xml_import(str(xml), confirmed=True)
