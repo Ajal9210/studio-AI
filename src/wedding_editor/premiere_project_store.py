@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from contextlib import closing
 import sqlite3
 import uuid
 from datetime import UTC, datetime
@@ -23,10 +24,11 @@ class PremiereProjectStore:
     SCHEMA_VERSION = 1
 
     def __init__(self, database_path: Path) -> None:
-        self.database_path = database_path.expanduser().resolve(strict=False)
-        self.database_path.parent.mkdir(parents=True, exist_ok=True)
-        if self.database_path.exists() and self.database_path.is_symlink():
+        candidate = database_path.expanduser()
+        if candidate.is_symlink():
             raise PremiereProjectStoreError("Project history database must not be a symbolic link.")
+        self.database_path = candidate.resolve(strict=False)
+        self.database_path.parent.mkdir(parents=True, exist_ok=True)
         self._initialize()
 
     def _connect(self) -> sqlite3.Connection:
@@ -38,7 +40,7 @@ class PremiereProjectStore:
 
     def _initialize(self) -> None:
         try:
-            with self._connect() as db:
+            with closing(self._connect()) as db, db:
                 db.execute("PRAGMA journal_mode = WAL")
                 db.execute(
                     """
@@ -91,8 +93,9 @@ class PremiereProjectStore:
         if sequence_id is not None:
             sequence_id = str(sequence_id).strip()[:256] or None
         project_path = snapshot.get("project", {}).get("path") if isinstance(snapshot.get("project"), dict) else None
+        project_name = snapshot.get("project", {}).get("name") if isinstance(snapshot.get("project"), dict) else None
         project_key = hashlib.sha256(
-            str(project_path or "local-premiere-project").encode("utf-8")
+            str(project_path or project_name or "local-premiere-project").encode("utf-8")
         ).hexdigest()
         sequence_identity = sequence_id or name.casefold()
         sequence_key = hashlib.sha256(sequence_identity.encode("utf-8")).hexdigest()
