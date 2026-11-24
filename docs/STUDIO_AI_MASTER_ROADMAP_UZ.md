@@ -279,3 +279,21 @@ Oldingi bosqichdagi read-only snapshot endi faqat xotirada saqlanadigan diagnost
 - Litsenziya muddati, foydalanish hisobi va xarajat/usage telemetriyasining Premiere ish jarayoni bilan yakuniy bog‘lanishi hali tugallanmagan.
 
 **Keyingi bosqich:** Premiere import qilingan sequence'ni read-only snapshot orqali qayta o‘qib, Studio AI yaratgan boshlang‘ich Timeline bilan solishtirish; foydalanuvchi kiritgan farqlarni ajratish va versiyalangan lokal loyiha sifatida saqlash. Keyin litsenziya muddati, usage hisoblagichi va Desktop holat panelini shu loyiha sessiyasiga ulash.
+
+
+### 7.2. Premiere Timeline versiyalarini lokal saqlash (2026-11-25, kodga qo‘shildi)
+
+Foydalanuvchi Premiere ichida qo‘lda qilgan o‘zgarishlarni AI qayta ishga tushirmasdan alohida saqlashi uchun panelga **Save current Timeline version** boshqaruvi qo‘shildi.
+
+- Yangi `POST /version` Bridge endpoint'i faqat read-only snapshot qabul qiladi; AI tahlil endpoint'idan alohida.
+- Desktop snapshot'ni OUTPUT ichidagi `premiere-project-history.sqlite3` SQLite bazasiga saqlaydi.
+- Har bir sequence uchun versiya raqami, vaqt, SHA-256 va snapshot saqlanadi.
+- Bir xil snapshot qayta yuborilsa yangi versiya yaratmaydi.
+- Oldingi snapshot bilan solishtirib qo‘shilgan, olib tashlangan va o‘zgargan clip'lar soni hamda track layout o‘zgarishi hisoblanadi.
+- Premiere project path/name va sequence ID versiyalarni loyihalar hamda sequence'lar bo‘yicha ajratish uchun ishlatiladi.
+- Media fayllar bazaga ko‘chirilmaydi; faqat Premiere'dan kelgan lokal path va timeline metadata saqlanadi. Hech qanday cloud upload yo‘q.
+- AI tahlil tugmasi o‘z vazifasida qoladi; versiya saqlash tugmasi AI pipeline'ni qayta ishga tushirmaydi.
+
+**Qo‘shilgan testlar:** SQLite qayta ochilganda tarix saqlanishi, bir xil snapshot uchun duplicate versiya yaratilmasligi, timing o‘zgarishini aniqlash, turli Premiere project'larni ajratish, invalid/mutable snapshot'ni rad etish, Bridge `/version` endpoint'i va CEP tugmasining alohida ishlashi.
+
+**Aniq cheklov:** versiya avtomatik fon kuzatuvi bilan emas, foydalanuvchi Premiere panelidagi **Save current Timeline version** tugmasini bosganda saqlanadi. Hozircha eski versiyani Premiere'ga avtomatik qayta tiklash yo‘q. Versiyalarni ro‘yxatlash va tanlab tiklash UI'si keyingi bosqichda qilinadi.
