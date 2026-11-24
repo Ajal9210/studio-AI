@@ -80,3 +80,37 @@ def test_project_store_rejects_mutable_or_invalid_snapshot(tmp_path: Path) -> No
     store = PremiereProjectStore(tmp_path / "history.sqlite3")
     with pytest.raises(PremiereProjectStoreError):
         store.record_snapshot(snapshot)
+
+def test_project_store_scopes_history_to_project_and_sequence(tmp_path: Path) -> None:
+    store = PremiereProjectStore(tmp_path / "history.sqlite3")
+    first = _snapshot(project_path="C:/Project/One.prproj")
+    other_project = _snapshot(project_path="C:/Project/Two.prproj")
+    store.record_snapshot(first)
+    store.record_snapshot(other_project)
+
+    versions = store.list_versions(snapshot=first)
+
+    assert len(versions) == 1
+    assert versions[0]["version_number"] == 1
+
+
+def test_project_store_get_version_returns_integrity_checked_snapshot(tmp_path: Path) -> None:
+    store = PremiereProjectStore(tmp_path / "history.sqlite3")
+    snapshot = _snapshot(project_path="C:/Project/Edit.prproj")
+    saved = store.record_snapshot(snapshot)
+
+    restored = store.get_version(saved["version_id"])
+
+    assert restored["version_id"] == saved["version_id"]
+    assert restored["version_number"] == 1
+    assert restored["snapshot"]["sequence"]["sequence_id"] == "sequence-123"
+
+
+def test_project_store_get_version_rejects_unknown_id(tmp_path: Path) -> None:
+    import pytest
+
+    from wedding_editor.premiere_project_store import PremiereProjectStoreError
+
+    store = PremiereProjectStore(tmp_path / "history.sqlite3")
+    with pytest.raises(PremiereProjectStoreError, match="not found"):
+        store.get_version("not-a-real-version")
