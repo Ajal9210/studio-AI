@@ -21,7 +21,7 @@ function createHarness(command, sharedStorage = new Map()) {
       elements.set(id, {
         id, value: id === "token" ? "t".repeat(40) : "",
         textContent: "", hidden: id === "pending" || id === "runQc",
-        disabled: id === "disconnect", handlers: {},
+        disabled: id === "disconnect" || id === "saveVersion" || id === "inspectProject", handlers: {},
         addEventListener(event, callback) { this.handlers[event] = callback; },
         click() { if (this.handlers.click) this.handlers.click(); }
       });
@@ -46,6 +46,7 @@ function createHarness(command, sharedStorage = new Map()) {
     if (url.endsWith("/health")) payload = { service: "Studio AI Bridge" };
     else if (url.endsWith("/pending")) payload = { commands: command ? [command] : [] };
     else if (url.endsWith("/inspect")) payload = { inspection: { status: "stored_locally", sequence_name: "Synthetic", clip_count: 1 } };
+    else if (url.endsWith("/version")) payload = { version: { status: "accepted", sequence_name: "Synthetic", clip_count: 1 } };
     else if (url.endsWith("/next")) payload = { command: null };
     return { ok: true, status: 200, json: async () => payload };
   }
@@ -95,6 +96,9 @@ function createHarness(command, sharedStorage = new Map()) {
     await flush();
   }, clickInspect: async () => {
     element("inspectProject").handlers.click();
+    await flush();
+  }, clickVersion: async () => {
+    element("saveVersion").handlers.click();
     await flush();
   }, get intervalCallback() { return intervalCallback; } };
 }
@@ -193,4 +197,18 @@ test("active Premiere project can be inspected before any XML import", async () 
   assert.ok(inspectPost, "read-only sequence snapshot must be sent to the local Desktop bridge");
   assert.equal(JSON.parse(inspectPost.options.body).snapshot.read_only, true);
   assert.match(app.element("status").textContent, /lokal AI tahlil pipeline/);
+});
+
+
+test("manual Timeline version capture uses its own endpoint and does not start AI analysis", async () => {
+  const app = createHarness(null);
+  await app.connect();
+  await app.clickVersion();
+
+  const request = app.requests.find(item => item.url.endsWith("/version"));
+  assert.ok(request, "version endpoint must be called");
+  assert.equal(request.options.method, "POST");
+  assert.equal(app.requests.some(item => item.url.endsWith("/inspect")), false);
+  assert.equal(app.hostCalls.filter(item => item === "inspectActiveSequence()").length, 1);
+  assert.match(app.element("status").textContent, /Timeline versiya snapshot'i Desktop/);
 });
