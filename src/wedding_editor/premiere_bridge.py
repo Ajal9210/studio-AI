@@ -451,10 +451,16 @@ class PremiereBridge:
                     raise PremiereBridgeError("Premiere restore SOURCE and OUTPUT roots must be separate.")
                 if root not in roots:
                     roots.append(root)
-        return self._enqueue_import_xml(
+        command = self._enqueue_import_xml(
             raw_path, allowed_source_root=allowed_root,
             allowed_source_roots=tuple(roots) if roots else None,
         )
+        # This path has already received explicit Desktop confirmation and
+        # entitlement approval. The CEP panel still requires its own click.
+        command["confirmation_required"] = False
+        command["user_confirmed"] = True
+        command["receipt_id"] = uuid.uuid4().hex
+        return dict(command)
 
     def _enqueue_import_xml(
         self,
