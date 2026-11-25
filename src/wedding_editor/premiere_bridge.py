@@ -177,6 +177,7 @@ class PremiereBridge:
                             "capabilities": [
                                 "preflight_handoff_package",
                                 "confirm_import_with_receipt",
+                                "revalidate_queued_xml_before_import",
                             ],
                         },
                     )
