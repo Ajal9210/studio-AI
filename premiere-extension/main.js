@@ -125,7 +125,7 @@
       "\nReady to import as a separate sequence: " + command.path;
     pendingBox.hidden = false;
     confirmButton.disabled = false;
-    confirmButton.textContent = pendingResult ? "Retry result" : "Import XML into active project";
+    confirmButton.textContent = pendingResult ? "Retry result" : "Import as new sequence";
     show(pendingResult
       ? "A previous Premiere response is waiting to be recorded. Retry result, do not import again."
       : "Desktop-approved XML is waiting for your final confirmation in Premiere.");
