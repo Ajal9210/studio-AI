@@ -3,6 +3,8 @@
   var base = "http://127.0.0.1:8765";
   var token = "";
   var timer = null;
+  var versionTimer = null;
+  var versionCaptureBusy = false;
   var pending = null;
   var pendingResult = null;
   var polling = false;
@@ -178,7 +180,10 @@
 
   function disconnect() {
     if (timer) window.clearInterval(timer);
+    if (versionTimer) window.clearInterval(versionTimer);
     timer = null;
+    versionTimer = null;
+    versionCaptureBusy = false;
     token = "";
     pending = null;
     pendingBox.hidden = true;
@@ -190,33 +195,50 @@
     versionButton.disabled = true;
   }
 
-  versionButton.addEventListener("click", function () {
-    if (!token) return;
-    versionButton.disabled = true;
-    show("Faol Timeline versiyasi o‘qilib, lokal tarixga yuborilmoqda...");
+  function captureTimelineVersion(quiet) {
+    if (!token || versionCaptureBusy) return;
+    versionCaptureBusy = true;
+    if (!quiet) {
+      versionButton.disabled = true;
+      show("Faol Timeline versiyasi o‘qilib, lokal tarixga yuborilmoqda...");
+    }
     host.evalScript("inspectActiveSequence()", function (rawSnapshot) {
       var snapshot;
       try { snapshot = JSON.parse(String(rawSnapshot || "")); }
       catch (error) {
+        versionCaptureBusy = false;
         versionButton.disabled = false;
-        show("Timeline snapshot JSON xatosi: " + error.message);
+        if (!quiet) show("Timeline snapshot JSON xatosi: " + error.message);
         return;
       }
       if (!snapshot || snapshot.status !== "read" || snapshot.read_only !== true) {
+        versionCaptureBusy = false;
         versionButton.disabled = false;
-        show("Saqlash uchun faol Premiere sequence topilmadi.");
+        if (!quiet) show("Saqlash uchun faol Premiere sequence topilmadi.");
+        return;
+      }
+      if (!token) {
+        versionCaptureBusy = false;
+        versionButton.disabled = false;
         return;
       }
       request("/version", "POST", { snapshot: snapshot }).then(function (data) {
-        versionButton.disabled = false;
         var receipt = data.version || {};
-        show("Timeline versiya snapshot'i Desktop'ga yuborildi. Sequence: " +
-          (receipt.sequence_name || "Noma’lum") + ". Desktop lokal tarixga saqlaydi.");
+        if (!quiet) {
+          show("Timeline versiya snapshot'i Desktop'ga yuborildi. Sequence: " +
+            (receipt.sequence_name || "Noma’lum") + ". Desktop lokal tarixga saqlaydi.");
+        }
       }).catch(function (error) {
-        versionButton.disabled = false;
-        show("Timeline versiyasini yuborib bo‘lmadi: " + error.message);
+        if (!quiet) show("Timeline versiyasini yuborib bo‘lmadi: " + error.message);
+      }).then(function () {
+        versionCaptureBusy = false;
+        versionButton.disabled = !token;
       });
     });
+  }
+
+  versionButton.addEventListener("click", function () {
+    captureTimelineVersion(false);
   });
 
   inspectButton.addEventListener("click", function () {
@@ -265,6 +287,10 @@
     }).then(function (data) {
       if (data.commands && data.commands.length) showPending(data.commands[0]);
       timer = window.setInterval(poll, 900);
+      versionTimer = window.setInterval(function () {
+        captureTimelineVersion(true);
+      }, 30000);
+      captureTimelineVersion(true);
       if (!pending) poll();
     }).catch(function (error) {
       if (error.message.indexOf("Bridge HTTP 401") >= 0) {
