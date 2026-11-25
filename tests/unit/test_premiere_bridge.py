@@ -465,7 +465,9 @@ def test_bridge_allows_restore_media_across_explicit_source_roots(tmp_path: Path
         str(xml), confirmed=True, source_roots=[first_root, second_root]
     )
     assert command["action"] == "import_xml"
-    assert command["confirmation_required"] is True
+    assert command["confirmation_required"] is False
+    assert command["user_confirmed"] is True
+    assert len(command["receipt_id"]) == 32
 
 
 def test_bridge_rejects_restore_media_outside_every_approved_source_root(tmp_path: Path) -> None:
