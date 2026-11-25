@@ -101,6 +101,8 @@
       command.action === "import_xml" &&
       typeof command.id === "string" && command.id.length > 0 &&
       typeof command.path === "string" && command.path.length > 0 &&
+      typeof command.xml_sha256 === "string" &&
+      /^[a-f0-9]{64}$/i.test(command.xml_sha256) &&
       command.user_confirmed === true &&
       command.confirmation_required === false &&
       typeof command.receipt_id === "string" &&
@@ -346,13 +348,23 @@
     }
     confirmButton.disabled = true;
     var command = pending;
-    var jsx = "importFcpXml(" + JSON.stringify(command.path) + ")";
-    host.evalScript(jsx, function (result) {
-      var ok = typeof result === "string" && result.indexOf("OK:") === 0;
-      submitResult(command, {
-        ok: ok,
-        message: String(result || "No host response.")
+    request("/authorize/" + command.id).then(function (authorization) {
+      if (!authorization || authorization.authorized !== true ||
+          authorization.xml_sha256 !== command.xml_sha256) {
+        throw new Error("Bridge did not authorize the unchanged XML package.");
+      }
+      var jsx = "importFcpXml(" + JSON.stringify(command.path) + ")";
+      host.evalScript(jsx, function (result) {
+        var ok = typeof result === "string" && result.indexOf("OK:") === 0;
+        submitResult(command, {
+          ok: ok,
+          message: String(result || "No host response.")
+        });
       });
+    }).catch(function (error) {
+      confirmButton.disabled = false;
+      show("Import blocked before Premiere because the queued XML could not be revalidated: " +
+           error.message);
     });
   });
 })();
