@@ -5,6 +5,7 @@ from xml.etree import ElementTree as ET
 
 import pytest
 
+from wedding_editor.premiere_bridge import PremiereBridge
 from wedding_editor.premiere_snapshot_restore import PremiereRestoreError, build_restore_xml
 
 
@@ -132,3 +133,26 @@ def test_restore_xml_rejects_speed_changed_clip_timing(tmp_path: Path) -> None:
 
     with pytest.raises(PremiereRestoreError, match="durations differ"):
         build_restore_xml(snapshot)
+
+def test_restored_multi_root_xml_passes_bridge_source_validation(tmp_path: Path) -> None:
+    output = tmp_path / "output"
+    first_root = tmp_path / "cam-a"
+    second_root = tmp_path / "cam-b"
+    output.mkdir()
+    first_root.mkdir()
+    second_root.mkdir()
+    first = first_root / "a.mp4"
+    second = second_root / "b.mov"
+    first.write_bytes(b"a")
+    second.write_bytes(b"b")
+    xml_path = output / "restored.xml"
+    xml_path.write_text(build_restore_xml(_snapshot(first, second)), encoding="utf-8")
+
+    bridge = PremiereBridge(output, entitlement_check=lambda: True)
+    command = bridge.queue_generated_xml_import(
+        str(xml_path), confirmed=True, source_roots=[first_root, second_root]
+    )
+
+    assert command["action"] == "import_xml"
+    assert command["user_confirmed"] is True
+    assert len(command["receipt_id"]) == 32
