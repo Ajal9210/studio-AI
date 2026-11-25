@@ -2028,9 +2028,10 @@ class WeddingEditorWindow:
                 parent=self.root,
             )
             return
+        output_root = self.config.output_root
         try:
             store = PremiereProjectStore(
-                self.config.output_root / "premiere-project-history.sqlite3"
+                output_root / "premiere-project-history.sqlite3"
             )
             versions = store.list_versions(snapshot=snapshot, limit=100)
         except (PremiereProjectStoreError, OSError, ValueError) as exc:
@@ -2111,6 +2112,7 @@ class WeddingEditorWindow:
             selected = tree.selection()
             if not selected:
                 return
+            restore_button.configure(state="disabled")
             try:
                 record = store.get_version(selected[0])
             except (PremiereProjectStoreError, OSError, ValueError) as exc:
@@ -2130,7 +2132,8 @@ class WeddingEditorWindow:
             selected = tree.selection()
             if not selected:
                 return
-            if self.premiere_bridge is None:
+            bridge = self.premiere_bridge
+            if bridge is None:
                 messagebox.showwarning(
                     "Premiere Bridge ulanmagan",
                     "Avval Desktop'da Bridge'ni ishga tushiring va Premiere panelini ulang.",
@@ -2155,7 +2158,7 @@ class WeddingEditorWindow:
                 })
                 if not source_roots:
                     raise PremiereRestoreError("Versiyada tiklash uchun media yo‘q.")
-                restore_dir = self.config.output_root / "premiere-restores"
+                restore_dir = output_root / "premiere-restores"
                 if restore_dir.is_symlink():
                     raise PremiereRestoreError("Restore papkasi symbolic link bo‘lishi mumkin emas.")
                 restore_dir.mkdir(parents=True, exist_ok=True)
@@ -2172,7 +2175,7 @@ class WeddingEditorWindow:
                 ):
                     detail.set("Tiklash bekor qilindi. XML lokal OUTPUT ichida saqlandi.")
                     return
-                command = self.premiere_bridge.queue_generated_xml_import(
+                command = bridge.queue_generated_xml_import(
                     str(restore_path),
                     confirmed=True,
                     source_roots=source_roots,
