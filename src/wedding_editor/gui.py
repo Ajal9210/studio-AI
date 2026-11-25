@@ -209,6 +209,7 @@ class WeddingEditorWindow:
         self._build()
         self.refresh_projects()
         self.root.after(2600, self._show_first_run_guide)
+        self.root.after(900, self._resume_cloud_worker)
         self.root.after(15_000, self._cloud_heartbeat_tick)
 
     def _report_safe_diagnostic(
@@ -856,6 +857,14 @@ class WeddingEditorWindow:
             return build_default_cloud_worker(connector, device_id)
         except (CloudConnectorError, ValueError):
             return None
+
+    def _resume_cloud_worker(self) -> None:
+        """Resume a saved Cloud session without blocking the Tk event loop."""
+        threading.Thread(
+            target=self.cloud_worker_lifecycle.start,
+            name="studio-cloud-worker-resume",
+            daemon=True,
+        ).start()
 
     def _cloud_heartbeat_tick(self) -> None:
         """Refresh the registered device heartbeat without reading local media."""
