@@ -62,6 +62,7 @@ def test_restore_xml_builds_new_sequence_with_clip_positions_and_media_paths(tmp
     assert sequence is not None
     assert sequence.findtext("name") == "Source Sequence - Restored v2"
     assert sequence.findtext("duration") == "120"
+    assert [child.tag for child in sequence][:4] == ["name", "duration", "rate", "timecode"]
     clips = sequence.findall(".//video/track/clipitem")
     assert len(clips) == 2
     assert [(item.findtext("start"), item.findtext("end")) for item in clips] == [
@@ -108,3 +109,17 @@ def test_restore_xml_reuses_media_file_declaration_for_repeated_clips(tmp_path: 
     assert len(definitions) == 2
     assert {node.findtext("pathurl") for node in definitions} == {media.as_uri()}
     assert len({node.get("id") for node in definitions}) == 2
+
+def test_restore_xml_preserves_audio_track_mapping(tmp_path: Path) -> None:
+    media = tmp_path / "camera-with-audio.mp4"
+    media.write_bytes(b"media")
+    snapshot = _snapshot(media)
+    audio_clip = dict(snapshot["video_tracks"][0]["clips"][0])
+    audio_clip["name"] = "camera audio"
+    snapshot["audio_tracks"] = [{"index": 0, "clip_count": 1, "clips": [audio_clip]}]
+
+    root = ET.fromstring(build_restore_xml(snapshot))
+    audio_clipitem = root.find(".//audio/track/clipitem")
+    assert audio_clipitem is not None
+    assert audio_clipitem.findtext("sourcetrack/mediatype") == "audio"
+    assert audio_clipitem.findtext("sourcetrack/trackindex") == "1"
