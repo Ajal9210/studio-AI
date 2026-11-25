@@ -121,14 +121,14 @@
     qcButton.disabled = true;
     var savedResult = readStoredResult(command.id);
     pendingResult = savedResult ? { command: command, result: savedResult } : null;
-    pendingText.textContent = "Verified handoff receipt: " + command.receipt_id +
-      "\nReady to import: " + command.path;
+    pendingText.textContent = "Desktop authorization receipt: " + command.receipt_id +
+      "\nReady to import as a separate sequence: " + command.path;
     pendingBox.hidden = false;
     confirmButton.disabled = false;
     confirmButton.textContent = pendingResult ? "Retry result" : "Import XML into active project";
     show(pendingResult
       ? "A previous Premiere response is waiting to be recorded. Retry result, do not import again."
-      : "Verified package is waiting for your final confirmation in Premiere.");
+      : "Desktop-approved XML is waiting for your final confirmation in Premiere.");
   }
 
   function submitResult(command, result) {
