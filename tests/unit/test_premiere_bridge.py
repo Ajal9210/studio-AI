@@ -370,6 +370,7 @@ def test_generated_xml_import_requires_entitlement_and_explicit_confirmation(
     assert command["confirmation_required"] is False
     assert command["user_confirmed"] is True
     assert len(command["receipt_id"]) == 32
+    assert len(command["xml_sha256"]) == 64
     queued = bridge._take_next_command()
     assert queued == command
     assert queued["user_confirmed"] is True
@@ -523,3 +524,25 @@ def test_bridge_restore_requires_entitlement_and_explicit_confirmation(tmp_path:
         allowed.queue_generated_xml_import(
             str(xml), confirmed=False, source_roots=[source]
         )
+
+def test_bridge_authorizes_only_unchanged_xml_immediately_before_import(tmp_path: Path) -> None:
+    bridge = PremiereBridge(tmp_path, token="unit-test-token", entitlement_check=lambda: True)
+    xml = _xml_file(tmp_path)
+    command = bridge.queue_generated_xml_import(str(xml), confirmed=True)
+    host, port = bridge.start(port=0)
+    try:
+        request = urllib.request.Request(
+            f"http://{host}:{port}/authorize/{command['id']}",
+            headers={"Authorization": "Bearer unit-test-token"},
+        )
+        with urllib.request.urlopen(request, timeout=2) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+        assert payload["authorized"] is True
+        assert payload["xml_sha256"] == command["xml_sha256"]
+
+        xml.write_text("<tampered/>", encoding="utf-8")
+        with pytest.raises(urllib.error.HTTPError) as changed:
+            urllib.request.urlopen(request, timeout=2)
+        assert changed.value.code == 409
+    finally:
+        bridge.stop()
