@@ -304,3 +304,18 @@ Foydalanuvchi Premiere ichida qo‘lda qilgan o‘zgarishlarni AI qayta ishga tu
 **Qo‘shilgan testlar:** SQLite qayta ochilganda tarix saqlanishi, bir xil snapshot uchun duplicate versiya yaratilmasligi, timing o‘zgarishini aniqlash, turli Premiere project'larni ajratish, invalid/mutable snapshot'ni rad etish, Bridge `/version` endpoint'i va CEP tugmasining alohida ishlashi.
 
 **Aniq cheklov:** versiya avtomatik fon kuzatuvi bilan emas, foydalanuvchi Premiere panelidagi **Save current Timeline version** tugmasini bosganda saqlanadi. Hozircha eski versiyani Premiere'ga avtomatik qayta tiklash yo‘q. Versiyalarni ro‘yxatlash va tanlab tiklash UI'si keyingi bosqichda qilinadi.
+
+
+### 7.3. Premiere Timeline avtomatik versiyalash (2026-11-26, kodga qo‘shildi)
+
+Timeline tarixidagi qo‘lda saqlash cheklovini kamaytirish uchun CEP paneli Bridge bilan ulanganda faol Premiere sequence'ni avtomatik kuzatadi:
+
+- Ulanish muvaffaqiyatli bo‘lganda birinchi read-only snapshot yuboriladi.
+- Keyin har 30 soniyada `inspectActiveSequence()` orqali joriy holat o‘qilib, alohida `POST /version` endpoint'iga uzatiladi.
+- Avtomatik kuzatuv AI tahlilni ishga tushirmaydi, XML import qilmaydi va Premiere loyiha/media fayllarini o‘zgartirmaydi.
+- Desktop avvalgi `PremiereProjectStore.record_snapshot()` orqali SHA-256 bo‘yicha bir xil snapshotlarni deduplikatsiya qiladi; faqat mazmuni o‘zgargan timeline yangi versiya bo‘ladi.
+- Foydalanuvchi **Save current Timeline version** tugmasi bilan navbatdagi 30 soniyani kutmasdan darhol snapshot yuborishi mumkin.
+- Bridge uzilganda avtomatik kuzatuv taymeri to‘xtatiladi; qayta ulanganda yangidan boshlanadi.
+- CEP regression testi avtomatik boshlang‘ich snapshot, davriy snapshot, alohida `/version` endpoint'i va AI `/inspect` oqimidan mustaqilligini tekshiradi.
+
+**Holat:** kod va test yangilandi; GitHub Actions'da joriy commit uchun natija hali ko‘rinmadi. Test PASS deb belgilanmaydi. Haqiqiy Premiere Pro'da 30 soniyalik kuzatuv, katta sequence hajmi, uzilish/qayta ulanish va Desktop SQLite tarixiga yozilishi workstation E2E sinovida tasdiqlanishi kerak. Avtomatik kuzatuv 30 soniyalik intervalda ishlaydi, shuning uchun interval oralig‘ida tez-tez o‘zgartirilib qaytarilgan vaqtinchalik holatlar alohida versiya sifatida saqlanmasligi mumkin.
