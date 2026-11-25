@@ -116,6 +116,10 @@ def build_restore_xml(snapshot: Any, *, sequence_name: str | None = None) -> str
                 ET.SubElement(clipitem, "in").text = str(source_in)
                 ET.SubElement(clipitem, "out").text = str(source_out)
                 ET.SubElement(clipitem, "enabled").text = "TRUE"
+                if media_type == "audio":
+                    source_track = ET.SubElement(clipitem, "sourcetrack")
+                    ET.SubElement(source_track, "mediatype").text = "audio"
+                    ET.SubElement(source_track, "trackindex").text = "1"
                 file_node = ET.SubElement(clipitem, "file", {"id": file_id})
                 ET.SubElement(file_node, "name").text = path.name
                 ET.SubElement(file_node, "pathurl").text = path.as_uri()
