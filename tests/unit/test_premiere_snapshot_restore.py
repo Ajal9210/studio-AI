@@ -93,3 +93,19 @@ def test_restore_xml_rejects_invalid_dimensions(tmp_path: Path) -> None:
     snapshot["sequence"]["frame_width"] = "0"
     with pytest.raises(PremiereRestoreError, match="dimensions"):
         build_restore_xml(snapshot)
+
+def test_restore_xml_reuses_media_file_declaration_for_repeated_clips(tmp_path: Path) -> None:
+    media = tmp_path / "same.mp4"
+    media.write_bytes(b"media")
+    snapshot = _snapshot(media, media)
+    xml = build_restore_xml(snapshot)
+    root = ET.fromstring(xml)
+
+    definitions = [
+        node for node in root.findall(".//file")
+        if node.find("pathurl") is not None
+    ]
+    references = root.findall(".//video/track/clipitem/file")
+    assert len(definitions) == 1
+    assert len(references) == 2
+    assert references[0].get("id") == references[1].get("id")
