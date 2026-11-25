@@ -78,6 +78,7 @@ def build_restore_xml(snapshot: Any, *, sequence_name: str | None = None) -> str
     ET.SubElement(sample, "height").text = str(height)
     _rate(sample, fps)
 
+    file_ids: dict[str, str] = {}
     sequence_end = 0
 
     def append_tracks(parent: ET.Element, track_key: str, media_type: str) -> None:
@@ -106,7 +107,8 @@ def build_restore_xml(snapshot: Any, *, sequence_name: str | None = None) -> str
                     raise PremiereRestoreError("Saved clip has zero or negative duration.")
                 duration = end - start
                 sequence_end = max(sequence_end, end)
-                file_id = f"studio-ai-file-{media_type}-{track_index + 1}-{clip_index + 1}"
+                key = str(path).casefold()
+                file_id = file_ids.setdefault(key, f"studio-ai-file-{len(file_ids) + 1}")
 
                 clipitem = ET.SubElement(track, "clipitem", {"id": f"{media_type}-{track_index + 1}-{clip_index + 1}"})
                 ET.SubElement(clipitem, "name").text = str(clip.get("name") or path.name)
