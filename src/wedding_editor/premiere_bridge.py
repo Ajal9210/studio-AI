@@ -524,6 +524,8 @@ class PremiereBridge:
             "confirmation_required": not desktop_confirmed,
         }
         if desktop_confirmed:
+            if authorization_receipt is None:
+                raise PremiereBridgeError("Desktop authorization receipt was not created.")
             command["user_confirmed"] = True
             command["receipt_id"] = authorization_receipt
         with self._lock:
