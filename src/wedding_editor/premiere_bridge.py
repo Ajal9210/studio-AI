@@ -196,6 +196,34 @@ class PremiereBridge:
                     with bridge._lock:
                         inspection = bridge._latest_inspection
                     self._send(200, {"inspection": inspection})
+                elif route.startswith("/authorize/"):
+                    command_id = route.rsplit("/", 1)[-1]
+                    with bridge._lock:
+                        command = bridge._commands_by_id.get(command_id)
+                    if (
+                        command is None
+                        or command.get("user_confirmed") is not True
+                        or command.get("confirmation_required") is not False
+                        or not isinstance(command.get("receipt_id"), str)
+                    ):
+                        self._send(403, {"error": "import_not_authorized"})
+                        return
+                    try:
+                        candidate = Path(str(command["path"])).resolve(strict=True)
+                        if (
+                            not candidate.is_relative_to(bridge.output_root)
+                            or not candidate.is_file()
+                            or candidate.stat().st_size > bridge.MAX_XML_BYTES
+                        ):
+                            raise OSError("Queued XML is no longer a safe OUTPUT file.")
+                        current_hash = hashlib.sha256(candidate.read_bytes()).hexdigest()
+                    except OSError:
+                        self._send(409, {"error": "queued_xml_unavailable"})
+                        return
+                    if current_hash != command.get("xml_sha256"):
+                        self._send(409, {"error": "queued_xml_changed_after_confirmation"})
+                        return
+                    self._send(200, {"authorized": True, "xml_sha256": current_hash})
                 elif route.startswith("/qc/"):
                     command_id = route.rsplit("/", 1)[-1]
                     with bridge._lock:
@@ -517,10 +545,12 @@ class PremiereBridge:
             raise PremiereBridgeError("Invalid Desktop authorization receipt.")
         authorization_receipt = receipt_id or (uuid.uuid4().hex if desktop_confirmed else None)
         command_id = uuid.uuid4().hex
+        xml_sha256 = hashlib.sha256(candidate.read_bytes()).hexdigest()
         command = {
             "id": command_id,
             "action": "import_xml",
             "path": str(candidate),
+            "xml_sha256": xml_sha256,
             "confirmation_required": not desktop_confirmed,
         }
         if desktop_confirmed:
