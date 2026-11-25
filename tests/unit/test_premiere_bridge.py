@@ -367,7 +367,9 @@ def test_generated_xml_import_requires_entitlement_and_explicit_confirmation(
         bridge.queue_generated_xml_import(str(xml), confirmed=False)
     command = bridge.queue_generated_xml_import(str(xml), confirmed=True)
     assert command["action"] == "import_xml"
-    assert command["confirmation_required"] is True
+    assert command["confirmation_required"] is False
+    assert command["user_confirmed"] is True
+    assert len(command["receipt_id"]) == 32
 
 
 def test_generated_xml_import_rejects_inactive_entitlement(tmp_path: Path) -> None:
