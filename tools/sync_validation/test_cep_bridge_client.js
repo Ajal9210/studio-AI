@@ -44,6 +44,9 @@ function createHarness(command, sharedStorage = new Map()) {
     requests.push({ url, options });
     let payload = {};
     if (url.endsWith("/health")) payload = { service: "Studio AI Bridge" };
+    else if (url.indexOf("/authorize/") >= 0) payload = {
+      authorized: true, xml_sha256: command ? command.xml_sha256 : "b".repeat(64)
+    };
     else if (url.endsWith("/pending")) payload = { commands: command ? [command] : [] };
     else if (url.endsWith("/inspect")) payload = { inspection: { status: "stored_locally", sequence_name: "Synthetic", clip_count: 1 } };
     else if (url.endsWith("/version")) payload = { version: { status: "accepted", sequence_name: "Synthetic", clip_count: 1 } };
@@ -109,7 +112,8 @@ const validCommand = () => ({
   path: "C:\\StudioAI\\OUTPUT\\timeline.xml",
   user_confirmed: true,
   confirmation_required: false,
-  receipt_id: "a".repeat(32)
+  receipt_id: "a".repeat(32),
+  xml_sha256: "b".repeat(64)
 });
 
 test("rejects raw or unconfirmed import commands before showing import UI", async () => {
@@ -117,6 +121,7 @@ test("rejects raw or unconfirmed import commands before showing import UI", asyn
     { ...validCommand(), user_confirmed: false },
     { ...validCommand(), confirmation_required: true },
     { ...validCommand(), receipt_id: "" },
+    { ...validCommand(), xml_sha256: "bad" },
     { ...validCommand(), receipt_id: "../outside" },
     { ...validCommand(), action: "run_script" },
     { ...validCommand(), path: "" }
@@ -142,6 +147,8 @@ test("valid receipt is displayed and import runs only after final click", async 
   await app.clickImport();
   assert.equal(app.hostCalls.length, 1);
   assert.match(app.hostCalls[0], /^importFcpXml\(/);
+  const authorization = app.requests.find(item => item.url.endsWith("/authorize/" + command.id));
+  assert.ok(authorization, "Bridge must revalidate the queued XML immediately before import");
   const resultPost = app.requests.find(item => item.url.endsWith("/result/" + command.id));
   assert.ok(resultPost, "host result must be sent to Bridge");
   assert.equal(JSON.parse(resultPost.options.body).ok, true);
