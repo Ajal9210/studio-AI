@@ -511,7 +511,8 @@ class PremiereBridge:
         if candidate.stat().st_size > self.MAX_XML_BYTES:
             raise PremiereBridgeError("XML file exceeds the 16 MB safety limit.")
         try:
-            root = ET.parse(candidate).getroot()
+            xml_bytes = candidate.read_bytes()
+            root = ET.fromstring(xml_bytes)
         except ET.ParseError as exc:
             raise PremiereBridgeError("XML sintaksisi noto'g'ri.") from exc
         if root.tag != "xmeml" or root.find("sequence") is None:
@@ -546,7 +547,7 @@ class PremiereBridge:
             raise PremiereBridgeError("Invalid Desktop authorization receipt.")
         authorization_receipt = receipt_id or (uuid.uuid4().hex if desktop_confirmed else None)
         command_id = uuid.uuid4().hex
-        xml_sha256 = hashlib.sha256(candidate.read_bytes()).hexdigest()
+        xml_sha256 = hashlib.sha256(xml_bytes).hexdigest()
         command = {
             "id": command_id,
             "action": "import_xml",
