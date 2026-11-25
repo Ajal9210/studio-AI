@@ -106,6 +106,10 @@ def build_restore_xml(snapshot: Any, *, sequence_name: str | None = None) -> str
                 if end <= start or source_out <= source_in:
                     raise PremiereRestoreError("Saved clip has zero or negative duration.")
                 duration = end - start
+                if duration != source_out - source_in:
+                    raise PremiereRestoreError(
+                        "Clip source and timeline durations differ; speed changes or mixed source timing cannot be restored safely."
+                    )
                 sequence_end = max(sequence_end, end)
                 key = str(path).casefold()
                 file_id = file_ids.setdefault(key, f"studio-ai-file-{len(file_ids) + 1}")
