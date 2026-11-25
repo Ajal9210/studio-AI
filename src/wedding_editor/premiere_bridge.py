@@ -393,10 +393,11 @@ class PremiereBridge:
                 raise PremiereBridgeError(
                     "Handoff package changed after preflight; create a new receipt."
                 )
-            command = self._enqueue_import_xml(str(result["xml_path"]))
-            command["confirmation_required"] = False
-            command["user_confirmed"] = True
-            command["receipt_id"] = receipt_id
+            command = self._enqueue_import_xml(
+                str(result["xml_path"]),
+                desktop_confirmed=True,
+                receipt_id=receipt_id,
+            )
             with self._lock:
                 current = self._preflight_receipts.get(receipt_id)
                 if current is None:
@@ -457,16 +458,12 @@ class PremiereBridge:
                     raise PremiereBridgeError("Premiere restore SOURCE and OUTPUT roots must be separate safe directories.")
                 if root not in roots:
                     roots.append(root)
-        command = self._enqueue_import_xml(
-            raw_path, allowed_source_root=allowed_root,
+        return self._enqueue_import_xml(
+            raw_path,
+            allowed_source_root=allowed_root,
             allowed_source_roots=tuple(roots) if roots else None,
+            desktop_confirmed=True,
         )
-        # This path has already received explicit Desktop confirmation and
-        # entitlement approval. The CEP panel still requires its own click.
-        command["confirmation_required"] = False
-        command["user_confirmed"] = True
-        command["receipt_id"] = uuid.uuid4().hex
-        return dict(command)
 
     def _enqueue_import_xml(
         self,
@@ -474,6 +471,8 @@ class PremiereBridge:
         *,
         allowed_source_root: Path | None = None,
         allowed_source_roots: tuple[Path, ...] | None = None,
+        desktop_confirmed: bool = False,
+        receipt_id: str | None = None,
     ) -> dict[str, Any]:
         candidate = Path(raw_path).resolve(strict=True)
         if not candidate.is_relative_to(self.output_root):
@@ -512,13 +511,21 @@ class PremiereBridge:
                 media_path.is_relative_to(root) for root in approved_roots
             ):
                 raise PremiereBridgeError("XML source media configured SOURCE roots tashqarisida.")
+        if receipt_id is not None and (
+            not desktop_confirmed or not re.fullmatch(r"[a-f0-9]{32}", receipt_id)
+        ):
+            raise PremiereBridgeError("Invalid Desktop authorization receipt.")
+        authorization_receipt = receipt_id or (uuid.uuid4().hex if desktop_confirmed else None)
         command_id = uuid.uuid4().hex
         command = {
             "id": command_id,
             "action": "import_xml",
             "path": str(candidate),
-            "confirmation_required": True,
+            "confirmation_required": not desktop_confirmed,
         }
+        if desktop_confirmed:
+            command["user_confirmed"] = True
+            command["receipt_id"] = authorization_receipt
         with self._lock:
             outstanding = len(self._issued_commands - self._results.keys())
             if outstanding >= self.MAX_PENDING_COMMANDS:
