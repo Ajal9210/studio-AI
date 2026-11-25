@@ -14,7 +14,7 @@ function createHarness(command, sharedStorage = new Map()) {
   const requests = [];
   const hostCalls = [];
   const storage = sharedStorage;
-  let intervalCallback = null;
+  const intervalCallbacks = [];
 
   function element(id) {
     if (!elements.has(id)) {
@@ -36,7 +36,7 @@ function createHarness(command, sharedStorage = new Map()) {
       setItem(key, value) { storage.set(key, value); },
       removeItem(key) { storage.delete(key); }
     },
-    setInterval(callback) { intervalCallback = callback; return 1; },
+    setInterval(callback) { intervalCallbacks.push(callback); return intervalCallbacks.length; },
     clearInterval() {}
   };
 
@@ -103,7 +103,7 @@ function createHarness(command, sharedStorage = new Map()) {
   }, clickVersion: async () => {
     element("saveVersion").handlers.click();
     await flush();
-  }, get intervalCallback() { return intervalCallback; } };
+  }, get intervalCallbacks() { return intervalCallbacks; } };
 }
 
 const validCommand = () => ({
@@ -216,6 +216,26 @@ test("manual Timeline version capture uses its own endpoint and does not start A
   assert.ok(request, "version endpoint must be called");
   assert.equal(request.options.method, "POST");
   assert.equal(app.requests.some(item => item.url.endsWith("/inspect")), false);
-  assert.equal(app.hostCalls.filter(item => item === "inspectActiveSequence()").length, 1);
+  assert.equal(app.hostCalls.filter(item => item === "inspectActiveSequence()").length, 2,
+    "one automatic initial snapshot and one explicit manual snapshot are expected");
+  assert.ok(app.requests.filter(item => item.url.endsWith("/version")).length >= 2);
   assert.match(app.element("status").textContent, /Timeline versiya snapshot'i Desktop/);
+});
+
+
+test("automatically captures changed Premiere timeline snapshots while paired", async () => {
+  const app = createHarness(null);
+  await app.connect();
+  assert.ok(app.requests.some(item => item.url.endsWith("/version")),
+    "connection should capture an initial local timeline snapshot");
+  assert.equal(app.hostCalls.filter(item => item === "inspectActiveSequence()").length, 1);
+  assert.equal(app.intervalCallbacks.length, 2,
+    "command polling and timeline version polling use separate intervals");
+
+  app.intervalCallbacks[1]();
+  await app.flush();
+  assert.equal(app.requests.filter(item => item.url.endsWith("/version")).length, 2,
+    "the automatic timer should submit another read-only version snapshot");
+  assert.equal(app.requests.some(item => item.url.endsWith("/inspect")), false,
+    "automatic version capture must not start AI analysis");
 });
