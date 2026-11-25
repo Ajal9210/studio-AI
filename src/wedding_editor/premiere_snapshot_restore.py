@@ -21,9 +21,8 @@ def _frame(seconds: Any, fps: Fraction, *, label: str) -> int:
         raise PremiereRestoreError(f"Invalid {label} time.") from exc
     if value < 0:
         raise PremiereRestoreError(f"Negative {label} time is not supported.")
-    return (2 * value.numerator * fps.numerator + value.denominator * fps.denominator) // (
-        2 * value.denominator * fps.denominator
-    ) * fps.denominator // fps.denominator
+    frames = value * fps
+    return (2 * frames.numerator + frames.denominator) // (2 * frames.denominator)
 
 
 def _rate(node: ET.Element, fps: Fraction) -> None:
