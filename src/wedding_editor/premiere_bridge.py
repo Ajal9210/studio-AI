@@ -421,6 +421,7 @@ class PremiereBridge:
         *,
         confirmed: bool,
         source_root: str | Path | None = None,
+        source_roots: list[str | Path] | None = None,
     ) -> dict[str, Any]:
         """Queue a generated sequence only after entitlement and user approval."""
         if self._entitlement_check is not None and not self._entitlement_check():
@@ -435,13 +436,32 @@ class PremiereBridge:
                 raise PremiereBridgeError("AI sequence SOURCE root is unavailable.") from exc
             if not allowed_root.is_dir() or allowed_root == self.output_root or allowed_root.is_relative_to(self.output_root) or self.output_root.is_relative_to(allowed_root):
                 raise PremiereBridgeError("AI sequence SOURCE and OUTPUT roots must be separate directories.")
-        return self._enqueue_import_xml(raw_path, allowed_source_root=allowed_root)
+        roots: list[Path] = []
+        if allowed_root is not None:
+            roots.append(allowed_root)
+        if source_roots is not None:
+            if not isinstance(source_roots, list) or len(source_roots) > 32:
+                raise PremiereBridgeError("Invalid SOURCE roots for Premiere restore.")
+            for raw_root in source_roots:
+                try:
+                    root = Path(raw_root).resolve(strict=True)
+                except (OSError, TypeError) as exc:
+                    raise PremiereBridgeError("A Premiere restore SOURCE root is unavailable.") from exc
+                if not root.is_dir() or root == self.output_root or root.is_relative_to(self.output_root) or self.output_root.is_relative_to(root):
+                    raise PremiereBridgeError("Premiere restore SOURCE and OUTPUT roots must be separate.")
+                if root not in roots:
+                    roots.append(root)
+        return self._enqueue_import_xml(
+            raw_path, allowed_source_root=allowed_root,
+            allowed_source_roots=tuple(roots) if roots else None,
+        )
 
     def _enqueue_import_xml(
         self,
         raw_path: str,
         *,
         allowed_source_root: Path | None = None,
+        allowed_source_roots: tuple[Path, ...] | None = None,
     ) -> dict[str, Any]:
         candidate = Path(raw_path).resolve(strict=True)
         if not candidate.is_relative_to(self.output_root):
@@ -472,9 +492,14 @@ class PremiereBridge:
                 raise PremiereBridgeError("XML ichidagi source media topilmadi.") from exc
             if not media_path.is_file():
                 raise PremiereBridgeError("XML source media regular file emas.")
-            source_root = allowed_source_root or self.source_root
-            if source_root is not None and not media_path.is_relative_to(source_root):
-                raise PremiereBridgeError("XML source media configured SOURCE root tashqarisida.")
+            approved_roots = allowed_source_roots
+            if approved_roots is None:
+                source_root = allowed_source_root or self.source_root
+                approved_roots = (source_root,) if source_root is not None else None
+            if approved_roots is not None and not any(
+                media_path.is_relative_to(root) for root in approved_roots
+            ):
+                raise PremiereBridgeError("XML source media configured SOURCE roots tashqarisida.")
         command_id = uuid.uuid4().hex
         command = {
             "id": command_id,
