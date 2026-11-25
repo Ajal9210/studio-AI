@@ -95,7 +95,7 @@ def test_restore_xml_rejects_invalid_dimensions(tmp_path: Path) -> None:
     with pytest.raises(PremiereRestoreError, match="dimensions"):
         build_restore_xml(snapshot)
 
-def test_restore_xml_reuses_media_file_declaration_for_repeated_clips(tmp_path: Path) -> None:
+def test_restore_xml_emits_complete_distinct_file_nodes_for_repeated_clips(tmp_path: Path) -> None:
     media = tmp_path / "same.mp4"
     media.write_bytes(b"media")
     snapshot = _snapshot(media, media)
