@@ -13,6 +13,7 @@ import os
 import queue
 import threading
 import tkinter as tk
+import uuid
 from datetime import datetime
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
@@ -77,6 +78,7 @@ from .orchestration import (
 from .premiere_bridge import PremiereBridge
 from .premiere_ingest import build_premiere_media_index
 from .premiere_project_store import PremiereProjectStore, PremiereProjectStoreError
+from .premiere_snapshot_restore import PremiereRestoreError, build_restore_xml
 from .render.executor import RenderExecutionResult
 from .render.plan import RenderJob
 from .render.progress import RenderProgress
@@ -2092,11 +2094,18 @@ class WeddingEditorWindow:
         detail = tk.StringVar(
             master=window,
             value=(
-                "Versiyalar faqat ushbu kompyuterda saqlanadi. "
-                "Hozircha tarixni ko‘rish va tekshirish mumkin; Premiere'ga tiklash hali yoqilmagan."
+                "Eski versiya Premiere'da yangi Sequence sifatida import qilinadi. "
+                "Asl Sequence ustidan yozilmaydi."
             ),
         )
         ttk.Label(panel, textvariable=detail, wraplength=760).pack(anchor="w", pady=(12, 8))
+        actions = ttk.Frame(panel)
+        actions.pack(fill="x", pady=(4, 0))
+        restore_button = ttk.Button(
+            actions, text="Tanlangan versiyani yangi Sequence sifatida tiklash",
+            state="disabled",
+        )
+        restore_button.pack(side="left")
 
         def inspect_selected(_event: object = None) -> None:
             selected = tree.selection()
@@ -2113,11 +2122,73 @@ class WeddingEditorWindow:
                 f"qo‘shildi {summary.get('added_clips')} | "
                 f"olib tashlandi {summary.get('removed_clips')} | "
                 f"o‘zgardi {summary.get('modified_clips')} | "
-                "Snapshot yaxlitligi tekshirildi. Restore hali mavjud emas."
+                "Snapshot yaxlitligi tekshirildi. Yangi Sequence sifatida tiklash mumkin."
             )
+            restore_button.configure(state="normal")
 
+        def restore_selected() -> None:
+            selected = tree.selection()
+            if not selected:
+                return
+            if self.premiere_bridge is None:
+                messagebox.showwarning(
+                    "Premiere Bridge ulanmagan",
+                    "Avval Desktop'da Bridge'ni ishga tushiring va Premiere panelini ulang.",
+                    parent=window,
+                )
+                return
+            try:
+                if not self._bridge_import_entitled():
+                    raise RuntimeError("Faol litsenziya bu amal uchun ruxsat bermaydi.")
+                record = store.get_version(selected[0])
+                saved_snapshot = record["snapshot"]
+                restore_name = (
+                    f"{record['sequence_name']} - Restored v{record['version_number']}"
+                )[:220]
+                xml_text = build_restore_xml(saved_snapshot, sequence_name=restore_name)
+                source_roots = sorted({
+                    str(Path(clip["media_path"]).resolve(strict=True).parent)
+                    for kind in ("video_tracks", "audio_tracks")
+                    for track in saved_snapshot[kind]
+                    for clip in track["clips"]
+                    if isinstance(clip.get("media_path"), str)
+                })
+                if not source_roots:
+                    raise PremiereRestoreError("Versiyada tiklash uchun media yo‘q.")
+                restore_dir = self.config.output_root / "premiere-restores"
+                if restore_dir.is_symlink():
+                    raise PremiereRestoreError("Restore papkasi symbolic link bo‘lishi mumkin emas.")
+                restore_dir.mkdir(parents=True, exist_ok=True)
+                restore_path = restore_dir / f"restore-{uuid.uuid4().hex}.xml"
+                self.policy.assert_writable(restore_path)
+                restore_path.write_text(xml_text, encoding="utf-8")
+                if not messagebox.askyesno(
+                    "Premiere: yangi Sequence yaratish",
+                    f"v{record['version_number']} versiyasini Premiere loyihasiga "
+                    "yangi Sequence sifatida import qilasizmi?\n\n"
+                    "Asl Sequence, loyiha va media fayllari o‘zgartirilmaydi. "
+                    "Premiere panelida ikkinchi tasdiq ham so‘raladi.",
+                    parent=window,
+                ):
+                    detail.set("Tiklash bekor qilindi. XML lokal OUTPUT ichida saqlandi.")
+                    return
+                command = self.premiere_bridge.queue_generated_xml_import(
+                    str(restore_path),
+                    confirmed=True,
+                    source_roots=source_roots,
+                )
+                detail.set(
+                    f"v{record['version_number']} uchun yangi Sequence importi navbatga qo‘shildi. "
+                    f"Buyruq: {command['id']}. Premiere panelida importni tasdiqlang."
+                )
+                restore_button.configure(state="disabled")
+            except (PremiereProjectStoreError, PremiereRestoreError, OSError, ValueError, RuntimeError) as exc:
+                detail.set(f"Tiklash amalga oshmadi: {exc}")
+                messagebox.showerror("Premiere versiyasini tiklash", str(exc), parent=window)
+
+        restore_button.configure(command=restore_selected)
         tree.bind("<<TreeviewSelect>>", inspect_selected)
-        ttk.Button(panel, text="Yopish", command=window.destroy).pack(anchor="e")
+        ttk.Button(actions, text="Yopish", command=window.destroy).pack(side="right")
 
     def _poll_premiere_inspection(self) -> None:
         if self.premiere_bridge is None:
