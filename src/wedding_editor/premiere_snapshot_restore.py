@@ -78,7 +78,6 @@ def build_restore_xml(snapshot: Any, *, sequence_name: str | None = None) -> str
     _rate(sample, fps)
 
     file_ids: dict[str, str] = {}
-    file_durations: dict[str, int] = {}
     sequence_end = 0
 
     def append_tracks(parent: ET.Element, track_key: str, media_type: str) -> None:
@@ -109,7 +108,6 @@ def build_restore_xml(snapshot: Any, *, sequence_name: str | None = None) -> str
                 sequence_end = max(sequence_end, end)
                 key = str(path).casefold()
                 file_id = file_ids.setdefault(key, f"studio-ai-file-{len(file_ids) + 1}")
-                file_durations[key] = max(file_durations.get(key, 0), source_out)
 
                 clipitem = ET.SubElement(track, "clipitem", {"id": f"{media_type}-{track_index + 1}-{clip_index + 1}"})
                 ET.SubElement(clipitem, "name").text = str(clip.get("name") or path.name)
