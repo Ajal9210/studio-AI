@@ -77,8 +77,6 @@ def build_restore_xml(snapshot: Any, *, sequence_name: str | None = None) -> str
     ET.SubElement(sample, "height").text = str(height)
     _rate(sample, fps)
 
-    file_ids: dict[str, str] = {}
-    defined_files: set[str] = set()
     sequence_end = 0
 
     def append_tracks(parent: ET.Element, track_key: str, media_type: str) -> None:
@@ -107,8 +105,7 @@ def build_restore_xml(snapshot: Any, *, sequence_name: str | None = None) -> str
                     raise PremiereRestoreError("Saved clip has zero or negative duration.")
                 duration = end - start
                 sequence_end = max(sequence_end, end)
-                key = str(path).casefold()
-                file_id = file_ids.setdefault(key, f"studio-ai-file-{len(file_ids) + 1}")
+                file_id = f"studio-ai-file-{media_type}-{track_index + 1}-{clip_index + 1}"
 
                 clipitem = ET.SubElement(track, "clipitem", {"id": f"{media_type}-{track_index + 1}-{clip_index + 1}"})
                 ET.SubElement(clipitem, "name").text = str(clip.get("name") or path.name)
@@ -119,15 +116,11 @@ def build_restore_xml(snapshot: Any, *, sequence_name: str | None = None) -> str
                 ET.SubElement(clipitem, "in").text = str(source_in)
                 ET.SubElement(clipitem, "out").text = str(source_out)
                 ET.SubElement(clipitem, "enabled").text = "TRUE"
-                if key not in defined_files:
-                    file_node = ET.SubElement(clipitem, "file", {"id": file_id})
-                    ET.SubElement(file_node, "name").text = path.name
-                    ET.SubElement(file_node, "pathurl").text = path.as_uri()
-                    ET.SubElement(file_node, "duration").text = str(source_out)
-                    _rate(file_node, fps)
-                    defined_files.add(key)
-                else:
-                    ET.SubElement(clipitem, "file", {"id": file_id})
+                file_node = ET.SubElement(clipitem, "file", {"id": file_id})
+                ET.SubElement(file_node, "name").text = path.name
+                ET.SubElement(file_node, "pathurl").text = path.as_uri()
+                ET.SubElement(file_node, "duration").text = str(source_out)
+                _rate(file_node, fps)
                 ET.SubElement(clipitem, "logginginfo")
                 ET.SubElement(clipitem, "labels")
             ET.SubElement(track, "enabled").text = "TRUE"
