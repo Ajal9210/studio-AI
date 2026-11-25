@@ -257,6 +257,7 @@ def test_premiere_analysis_worker_builds_index_then_runs_existing_pipeline(
     assert result["premiere_ingest_counts"]["videos"] == 2
     assert result["premiere_source"] == "active_sequence_snapshot"
     assert result["premiere_source_root"] == str(policy.sources[0])
+    assert result["premiere_source_roots"] == [str(root) for root in policy.sources]
     assert calls[0] == ("ingest", snapshot, config)
     assert calls[1][0] == "pipeline"
     assert calls[1][1] == index_path
