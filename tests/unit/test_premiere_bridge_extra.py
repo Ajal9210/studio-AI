@@ -511,3 +511,20 @@ def test_bridge_server_enforces_license_before_import_confirmation(tmp_path: Pat
         bridge.confirm_package_import(receipt["receipt_id"], confirmed=True)
 
     assert bridge._take_next_command() is None
+
+def test_confirmed_package_command_is_fully_authorized_before_queue_visibility(
+    tmp_path: Path,
+) -> None:
+    source, output, manifest = _synthetic_handoff(tmp_path)
+    bridge = PremiereBridge(output, source_root=source)
+    receipt = bridge.preflight_package(str(manifest))
+
+    command = bridge.confirm_package_import(receipt["receipt_id"], confirmed=True)
+    visible = bridge._take_next_command()
+
+    assert visible == command
+    assert visible is not None
+    assert visible["user_confirmed"] is True
+    assert visible["confirmation_required"] is False
+    assert visible["receipt_id"] == receipt["receipt_id"]
+    assert len(visible["xml_sha256"]) == 64
