@@ -440,3 +440,78 @@ def test_bridge_manual_version_endpoint_uses_separate_callback(tmp_path: Path) -
         assert inspected == []
     finally:
         bridge.stop()
+
+def test_bridge_allows_restore_media_across_explicit_source_roots(tmp_path: Path) -> None:
+    output = tmp_path / "output"
+    first_root = tmp_path / "camera-a"
+    second_root = tmp_path / "camera-b"
+    output.mkdir()
+    first_root.mkdir()
+    second_root.mkdir()
+    first = first_root / "a.mp4"
+    second = second_root / "b.mov"
+    first.write_bytes(b"a")
+    second.write_bytes(b"b")
+    xml = output / "restore.xml"
+    xml.write_text(
+        '<?xml version="1.0"?><xmeml version="5"><sequence><name>Restored</name>'
+        '<media><video><track><clipitem><file id="a"><pathurl>' + first.as_uri() +
+        '</pathurl></file></clipitem><clipitem><file id="b"><pathurl>' + second.as_uri() +
+        '</pathurl></file></clipitem></track></video></media></sequence></xmeml>',
+        encoding="utf-8",
+    )
+    bridge = PremiereBridge(output, entitlement_check=lambda: True)
+    command = bridge.queue_generated_xml_import(
+        str(xml), confirmed=True, source_roots=[first_root, second_root]
+    )
+    assert command["action"] == "import_xml"
+    assert command["confirmation_required"] is True
+
+
+def test_bridge_rejects_restore_media_outside_every_approved_source_root(tmp_path: Path) -> None:
+    output = tmp_path / "output"
+    approved = tmp_path / "approved"
+    outside = tmp_path / "outside"
+    output.mkdir()
+    approved.mkdir()
+    outside.mkdir()
+    media = outside / "private.mp4"
+    media.write_bytes(b"x")
+    xml = output / "restore.xml"
+    xml.write_text(
+        '<?xml version="1.0"?><xmeml version="5"><sequence><media><video><track>'
+        '<clipitem><file id="a"><pathurl>' + media.as_uri() +
+        '</pathurl></file></clipitem></track></video></media></sequence></xmeml>',
+        encoding="utf-8",
+    )
+    bridge = PremiereBridge(output, entitlement_check=lambda: True)
+    with pytest.raises(PremiereBridgeError, match="SOURCE roots"):
+        bridge.queue_generated_xml_import(
+            str(xml), confirmed=True, source_roots=[approved]
+        )
+
+
+def test_bridge_restore_requires_entitlement_and_explicit_confirmation(tmp_path: Path) -> None:
+    output = tmp_path / "output"
+    source = tmp_path / "source"
+    output.mkdir()
+    source.mkdir()
+    media = source / "clip.mp4"
+    media.write_bytes(b"x")
+    xml = output / "restore.xml"
+    xml.write_text(
+        '<?xml version="1.0"?><xmeml version="5"><sequence><media><video><track>'
+        '<clipitem><file id="a"><pathurl>' + media.as_uri() +
+        '</pathurl></file></clipitem></track></video></media></sequence></xmeml>',
+        encoding="utf-8",
+    )
+    denied = PremiereBridge(output, entitlement_check=lambda: False)
+    with pytest.raises(PremiereBridgeError, match="litsenziya"):
+        denied.queue_generated_xml_import(
+            str(xml), confirmed=True, source_roots=[source]
+        )
+    allowed = PremiereBridge(output, entitlement_check=lambda: True)
+    with pytest.raises(PremiereBridgeError, match="Explicit"):
+        allowed.queue_generated_xml_import(
+            str(xml), confirmed=False, source_roots=[source]
+        )
