@@ -123,3 +123,12 @@ def test_restore_xml_preserves_audio_track_mapping(tmp_path: Path) -> None:
     assert audio_clipitem is not None
     assert audio_clipitem.findtext("sourcetrack/mediatype") == "audio"
     assert audio_clipitem.findtext("sourcetrack/trackindex") == "1"
+
+def test_restore_xml_rejects_speed_changed_clip_timing(tmp_path: Path) -> None:
+    media = tmp_path / "retimed.mp4"
+    media.write_bytes(b"media")
+    snapshot = _snapshot(media)
+    snapshot["video_tracks"][0]["clips"][0]["end_seconds"] = 3.0
+
+    with pytest.raises(PremiereRestoreError, match="durations differ"):
+        build_restore_xml(snapshot)
