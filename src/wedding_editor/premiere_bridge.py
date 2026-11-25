@@ -440,15 +440,21 @@ class PremiereBridge:
         if allowed_root is not None:
             roots.append(allowed_root)
         if source_roots is not None:
-            if not isinstance(source_roots, list) or len(source_roots) > 32:
+            if not isinstance(source_roots, list) or len(source_roots) > 256:
                 raise PremiereBridgeError("Invalid SOURCE roots for Premiere restore.")
             for raw_root in source_roots:
                 try:
                     root = Path(raw_root).resolve(strict=True)
                 except (OSError, TypeError) as exc:
                     raise PremiereBridgeError("A Premiere restore SOURCE root is unavailable.") from exc
-                if not root.is_dir() or root == self.output_root or root.is_relative_to(self.output_root) or self.output_root.is_relative_to(root):
-                    raise PremiereBridgeError("Premiere restore SOURCE and OUTPUT roots must be separate.")
+                if (
+                    not root.is_dir()
+                    or root == Path(root.anchor)
+                    or root == self.output_root
+                    or root.is_relative_to(self.output_root)
+                    or self.output_root.is_relative_to(root)
+                ):
+                    raise PremiereBridgeError("Premiere restore SOURCE and OUTPUT roots must be separate safe directories.")
                 if root not in roots:
                     roots.append(root)
         command = self._enqueue_import_xml(
