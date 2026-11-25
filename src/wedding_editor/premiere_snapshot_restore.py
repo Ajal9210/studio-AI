@@ -147,4 +147,4 @@ def build_restore_xml(snapshot: Any, *, sequence_name: str | None = None) -> str
     if sequence_end <= 0:
         raise PremiereRestoreError("Saved sequence has no clips to restore.")
     ET.SubElement(seq, "duration").text = str(sequence_end)
-    return ET.tostring(root, encoding="unicode", xml_declaration=True)
+    return ET.tostring(root, encoding="utf-8", xml_declaration=True).decode("utf-8")
