@@ -370,6 +370,10 @@ def test_generated_xml_import_requires_entitlement_and_explicit_confirmation(
     assert command["confirmation_required"] is False
     assert command["user_confirmed"] is True
     assert len(command["receipt_id"]) == 32
+    queued = bridge._take_next_command()
+    assert queued == command
+    assert queued["user_confirmed"] is True
+    assert queued["confirmation_required"] is False
 
 
 def test_generated_xml_import_rejects_inactive_entitlement(tmp_path: Path) -> None:
