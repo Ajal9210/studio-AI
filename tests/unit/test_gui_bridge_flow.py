@@ -225,7 +225,7 @@ def test_premiere_analysis_worker_builds_index_then_runs_existing_pipeline(
 
     calls: list[object] = []
     index_path = tmp_path / "premiere-index.json"
-    policy = SimpleNamespace(output_root=tmp_path / "output", sources=(tmp_path / "media",))
+    policy = SimpleNamespace(output_root=tmp_path / "output", sources=(tmp_path / "media-a", tmp_path / "media-b"))
 
     def fake_ingest(snapshot, *, config):
         calls.append(("ingest", snapshot, config))
