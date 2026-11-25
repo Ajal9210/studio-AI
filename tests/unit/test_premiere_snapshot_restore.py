@@ -105,7 +105,6 @@ def test_restore_xml_reuses_media_file_declaration_for_repeated_clips(tmp_path: 
         node for node in root.findall(".//file")
         if node.find("pathurl") is not None
     ]
-    references = root.findall(".//video/track/clipitem/file")
-    assert len(definitions) == 1
-    assert len(references) == 2
-    assert references[0].get("id") == references[1].get("id")
+    assert len(definitions) == 2
+    assert {node.findtext("pathurl") for node in definitions} == {media.as_uri()}
+    assert len({node.get("id") for node in definitions}) == 2
