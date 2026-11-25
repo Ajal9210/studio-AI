@@ -5,6 +5,7 @@
   var timer = null;
   var versionTimer = null;
   var versionCaptureBusy = false;
+  var versionCaptureGeneration = 0;
   var pending = null;
   var pendingResult = null;
   var polling = false;
@@ -183,6 +184,7 @@
     if (versionTimer) window.clearInterval(versionTimer);
     timer = null;
     versionTimer = null;
+    versionCaptureGeneration += 1;
     versionCaptureBusy = false;
     token = "";
     pending = null;
@@ -198,11 +200,14 @@
   function captureTimelineVersion(quiet) {
     if (!token || versionCaptureBusy) return;
     versionCaptureBusy = true;
+    var captureGeneration = versionCaptureGeneration;
+    var captureToken = token;
     if (!quiet) {
       versionButton.disabled = true;
       show("Faol Timeline versiyasi o‘qilib, lokal tarixga yuborilmoqda...");
     }
     host.evalScript("inspectActiveSequence()", function (rawSnapshot) {
+      if (captureGeneration !== versionCaptureGeneration || token !== captureToken) return;
       var snapshot;
       try { snapshot = JSON.parse(String(rawSnapshot || "")); }
       catch (error) {
@@ -223,14 +228,17 @@
         return;
       }
       request("/version", "POST", { snapshot: snapshot }).then(function (data) {
+        if (captureGeneration !== versionCaptureGeneration || token !== captureToken) return;
         var receipt = data.version || {};
         if (!quiet) {
           show("Timeline versiya snapshot'i Desktop'ga yuborildi. Sequence: " +
             (receipt.sequence_name || "Noma’lum") + ". Desktop lokal tarixga saqlaydi.");
         }
       }).catch(function (error) {
+        if (captureGeneration !== versionCaptureGeneration || token !== captureToken) return;
         if (!quiet) show("Timeline versiyasini yuborib bo‘lmadi: " + error.message);
       }).then(function () {
+        if (captureGeneration !== versionCaptureGeneration || token !== captureToken) return;
         versionCaptureBusy = false;
         versionButton.disabled = !token;
       });
