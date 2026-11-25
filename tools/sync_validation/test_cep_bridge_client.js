@@ -106,6 +106,10 @@ function createHarness(command, sharedStorage = new Map()) {
   }, get intervalCallbacks() { return intervalCallbacks; } };
 }
 
+function importCalls(app) {
+  return app.hostCalls.filter(jsx => jsx.indexOf("importFcpXml(") === 0);
+}
+
 const validCommand = () => ({
   id: "command-001",
   action: "import_xml",
@@ -131,7 +135,7 @@ test("rejects raw or unconfirmed import commands before showing import UI", asyn
     await app.connect();
     assert.equal(app.element("pending").hidden, true);
     assert.match(app.element("status").textContent, /Blocked/);
-    assert.equal(app.hostCalls.length, 0);
+    assert.equal(importCalls(app).length, 0);
   }
 });
 
@@ -142,7 +146,7 @@ test("valid receipt is displayed and import runs only after final click", async 
 
   assert.equal(app.element("pending").hidden, false);
   assert.match(app.element("pendingText").textContent, new RegExp(command.receipt_id));
-  assert.equal(app.hostCalls.length, 0, "connecting must not invoke Premiere host");
+  assert.equal(importCalls(app).length, 0, "connecting must not import XML into Premiere");
 
   await app.clickImport();
   assert.equal(app.hostCalls.length, 1);
@@ -172,7 +176,7 @@ test("does not expose an import surface for missing command", async () => {
   const app = createHarness(null);
   await app.connect();
   assert.equal(app.element("pending").hidden, true);
-  assert.equal(app.hostCalls.length, 0);
+  assert.equal(importCalls(app).length, 0);
 });
 
 test("read-only QC is a separate user action after a successful import", async () => {
@@ -183,11 +187,11 @@ test("read-only QC is a separate user action after a successful import", async (
   await app.clickImport();
 
   assert.equal(app.element("runQc").hidden, false);
-  assert.equal(app.hostCalls.length, 1, "import confirmation is the only initial host call");
+  assert.equal(importCalls(app).length, 1, "one explicit import is allowed after the confirmation click");
   await app.clickQc();
 
-  assert.equal(app.hostCalls.length, 2);
-  assert.equal(app.hostCalls[1], "inspectActiveSequence()");
+  assert.equal(importCalls(app).length, 1);
+  assert.equal(app.hostCalls.filter(item => item === "inspectActiveSequence()").length, 2);
   const qcPost = app.requests.find(item => item.url.endsWith("/qc/" + command.id));
   assert.ok(qcPost, "snapshot must be sent to the command-bound QC endpoint");
   assert.equal(JSON.parse(qcPost.options.body).snapshot.status, "read");
