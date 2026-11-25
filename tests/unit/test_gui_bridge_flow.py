@@ -275,8 +275,10 @@ def test_gui_queues_generated_premiere_timeline_without_manifest_picker(
     calls: list[object] = []
 
     class FakeBridge:
-        def queue_generated_xml_import(self, path: str, *, confirmed: bool, source_root=None):
-            calls.append((path, confirmed, source_root))
+        def queue_generated_xml_import(
+            self, path: str, *, confirmed: bool, source_root=None, source_roots=None
+        ):
+            calls.append((path, confirmed, source_root, source_roots))
             return {"id": "f" * 32}
 
     _allow_active_license(monkeypatch)
@@ -290,10 +292,11 @@ def test_gui_queues_generated_premiere_timeline_without_manifest_picker(
     window.premiere_bridge = FakeBridge()
     window.auto_xml_path = xml
     window.premiere_sequence_source_root = tmp_path / "media"
+    window.premiere_sequence_source_roots = [tmp_path / "media-a", tmp_path / "media-b"]
     window.root = SimpleNamespace()
     window.send_to_premiere()
 
-    assert calls == [(str(xml), True, tmp_path / "media")]
+    assert calls == [(str(xml), True, None, [tmp_path / "media-a", tmp_path / "media-b"])]
     assert "Premiere paneli navbatiga qo'shildi" in window.preview_status.text
 
 
