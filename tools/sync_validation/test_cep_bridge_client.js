@@ -149,8 +149,8 @@ test("valid receipt is displayed and import runs only after final click", async 
   assert.equal(importCalls(app).length, 0, "connecting must not import XML into Premiere");
 
   await app.clickImport();
-  assert.equal(app.hostCalls.length, 1);
-  assert.match(app.hostCalls[0], /^importFcpXml\(/);
+  assert.equal(importCalls(app).length, 1);
+  assert.match(importCalls(app)[0], /^importFcpXml\(/);
   const authorization = app.requests.find(item => item.url.endsWith("/authorize/" + command.id));
   assert.ok(authorization, "Bridge must revalidate the queued XML immediately before import");
   const resultPost = app.requests.find(item => item.url.endsWith("/result/" + command.id));
