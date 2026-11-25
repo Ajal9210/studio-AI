@@ -63,6 +63,7 @@ def build_restore_xml(snapshot: Any, *, sequence_name: str | None = None) -> str
     root = ET.Element("xmeml", {"version": "5"})
     seq = ET.SubElement(root, "sequence", {"id": "studio-ai-restored-sequence"})
     ET.SubElement(seq, "name").text = name
+    duration_node = ET.SubElement(seq, "duration")
     _rate(seq, fps)
     timecode = ET.SubElement(seq, "timecode")
     _rate(timecode, fps)
@@ -143,5 +144,5 @@ def build_restore_xml(snapshot: Any, *, sequence_name: str | None = None) -> str
 
     if sequence_end <= 0:
         raise PremiereRestoreError("Saved sequence has no clips to restore.")
-    ET.SubElement(seq, "duration").text = str(sequence_end)
+    duration_node.text = str(sequence_end)
     return ET.tostring(root, encoding="utf-8", xml_declaration=True).decode("utf-8")
