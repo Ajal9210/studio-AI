@@ -6,7 +6,11 @@ from xml.etree import ElementTree as ET
 import pytest
 
 from wedding_editor.premiere_bridge import PremiereBridge
-from wedding_editor.premiere_snapshot_restore import PremiereRestoreError, build_restore_xml
+from wedding_editor.premiere_snapshot_restore import (
+    RESTORE_LIMITATIONS,
+    PremiereRestoreError,
+    build_restore_xml,
+)
 
 
 def _snapshot(media_a: Path, media_b: Path | None = None) -> dict:
@@ -62,6 +66,7 @@ def test_restore_xml_builds_new_sequence_with_clip_positions_and_media_paths(tmp
 
     assert sequence is not None
     assert sequence.findtext("name") == "Source Sequence - Restored v2"
+    assert sequence.get("id", "").startswith("studio-ai-restored-sequence-")
     assert sequence.findtext("duration") == "120"
     assert [child.tag for child in sequence][:4] == ["name", "duration", "rate", "timecode"]
     clips = sequence.findall(".//video/track/clipitem")
@@ -156,3 +161,21 @@ def test_restored_multi_root_xml_passes_bridge_source_validation(tmp_path: Path)
     assert command["action"] == "import_xml"
     assert command["user_confirmed"] is True
     assert len(command["receipt_id"]) == 32
+
+
+def test_each_restore_xml_uses_a_unique_sequence_identifier(tmp_path: Path) -> None:
+    media = tmp_path / "clip.mp4"
+    media.write_bytes(b"media")
+    snapshot = _snapshot(media)
+
+    first = ET.fromstring(build_restore_xml(snapshot)).find("sequence")
+    second = ET.fromstring(build_restore_xml(snapshot)).find("sequence")
+
+    assert first is not None and second is not None
+    assert first.get("id") != second.get("id")
+
+
+def test_restore_limitations_are_explicitly_documented() -> None:
+    assert any("Effects" in item for item in RESTORE_LIMITATIONS)
+    assert any("frame rates" in item for item in RESTORE_LIMITATIONS)
+    assert any("Speed-changed" in item for item in RESTORE_LIMITATIONS)
