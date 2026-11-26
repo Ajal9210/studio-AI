@@ -222,6 +222,20 @@
         if (!quiet) show("Saqlash uchun faol Premiere sequence topilmadi.");
         return;
       }
+      if (!snapshot.project || typeof snapshot.project.path !== "string" ||
+          !snapshot.project.path.trim()) {
+        versionCaptureBusy = false;
+        versionButton.disabled = false;
+        if (!quiet) show("Timeline tarixini boshlashdan oldin Premiere project'ni saqlang.");
+        return;
+      }
+      if (!snapshot.sequence || typeof snapshot.sequence.sequence_id !== "string" ||
+          !snapshot.sequence.sequence_id.trim()) {
+        versionCaptureBusy = false;
+        versionButton.disabled = false;
+        if (!quiet) show("Timeline tarixini xavfsiz bog‘lash uchun sequence ID topilmadi.");
+        return;
+      }
       if (!token) {
         versionCaptureBusy = false;
         versionButton.disabled = false;
