@@ -339,4 +339,4 @@ Timeline tarixidagi qo‘lda saqlash cheklovini kamaytirish uchun CEP paneli Bri
 - Windows project path separatorlari bir xil ko‘rinishga normallashtiriladi, harf registri bir xil hisoblanadi.
 - Regression testlar project path yo‘qligi va sequence ID yo‘qligida history write rad etilishini tekshiradi.
 
-**Holat:** kod va testlar branchga qo‘shildi. Hozirgi branch head uchun workflow natijasi mavjud emas. Oldingi ko‘rinadigan PR tekshiruvlarida joblar `failure` bo‘lgan, lekin job step/log ma'lumotlari mavjud bo‘lmagan; test PASS hali tasdiqlanmagan.
+**Holat:** kod va testlar branchga qo‘shildi. Joriy head `23b87e6` uchun Desktop Cloud Connector, Web checks, Web quality va Cloud API workflow'lari `failure` ko‘rsatdi. To‘rtta jobning ham `steps` maydoni `null`, loglarni olish esa `BlobNotFound` bilan yakunlandi. Shuning uchun bu workflow'lar testlarni ishga tushirib FAIL qilganini ko‘rsatmaydi, ammo testlar bajarilib PASS bo‘lganini ham tasdiqlamaydi. `pytest`/CEP regression suite joriy kodda hali haqiqiy runnerda bajarilmagan.
