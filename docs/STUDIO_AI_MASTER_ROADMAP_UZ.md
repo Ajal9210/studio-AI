@@ -319,3 +319,14 @@ Timeline tarixidagi qo‘lda saqlash cheklovini kamaytirish uchun CEP paneli Bri
 - CEP regression testi avtomatik boshlang‘ich snapshot, davriy snapshot, alohida `/version` endpoint'i va AI `/inspect` oqimidan mustaqilligini tekshiradi.
 
 **Holat:** kod va CEP regression testlari yangilandi. Oxirgi ko‘rinadigan PR checks oldingi commit `717595c` uchun Desktop Cloud Connector, Web checks, Web quality va Cloud API workflow'larida `failure` ko‘rsatdi, biroq to‘rtta jobning ham `steps=[]`; loglarni olish `BlobNotFound` bilan yakunlandi. Bu test assertion'lari bajarilib FAIL bo‘lganini isbotlamaydi, lekin PASS ham emas. Keyingi kod commit `2313b42` uchun hozircha PR workflow natijasi ko‘rinmadi. CEP client testi ushbu branchga push triggeri bor desktop integration workflow'ida bajarilishi kerak; uning PASS natijasi hali olinmagan. Haqiqiy Premiere Pro'da 30 soniyalik kuzatuv, katta sequence hajmi, uzilish/qayta ulanish va Desktop SQLite tarixiga yozilishi workstation E2E sinovida tasdiqlanishi kerak. Avtomatik kuzatuv 30 soniyalik intervalda ishlaydi, shuning uchun interval oralig‘ida tez-tez o‘zgartirilib qaytarilgan vaqtinchalik holatlar alohida versiya sifatida saqlanmasligi mumkin.
+
+
+### 7.4. Timeline restore aniqligi va xavfsizligi (2026-11-26, kodga qo‘shildi)
+
+- Har bir tiklash XML'i yangi UUID asosidagi sequence ID oladi; ketma-ket restore/import urinishlari bir xil statik sequence ID'ga tayanmaydi.
+- Restore imkoniyati endi foydalanuvchiga aniq `best-effort` sifatida ko‘rsatiladi. U asosiy clip joylashuvi va in/out vaqtlarini qaytaradi, lekin effektlar, transitionlar, keyframe'lar, nested sequence metadata, source frame rate va audio channel mapping snapshotda saqlanmagan.
+- Source va timeline duration farq qiladigan speed-changed kliplar xavfsizlik uchun rad etiladi.
+- Desktop tarix oynasi ham, importdan oldingi tasdiq oynasi ham tiklash cheklovlarini ko‘rsatadi.
+- Regression testlar har bir restore uchun unique sequence ID va restore limitation ro‘yxati mavjudligini tekshiradi.
+
+**Holat:** kod va testlar branchga qo‘shildi. CI runnerda testlar hali PASS sifatida tasdiqlanmagan; Premiere Pro'da XML import va timeline fidelity ham hali real workstation sinovidan o‘tmagan. Bu funksiya to‘liq native Premiere project restore emas, faqat mavjud snapshot ma'lumotlaridan yangi basic sequence yaratishdir.
