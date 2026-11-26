@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import math
+import uuid
 from fractions import Fraction
 from pathlib import Path
 from typing import Any
@@ -12,6 +13,13 @@ from wedding_editor.premiere_qc import PremiereQcError, validate_read_only_snaps
 
 class PremiereRestoreError(ValueError):
     """A saved Premiere snapshot cannot safely become an importable sequence."""
+
+
+RESTORE_LIMITATIONS = (
+    "Effects, transitions, keyframes, and nested sequence metadata are not captured.",
+    "Original source frame rates and audio channel mappings are not captured.",
+    "Speed-changed clips are rejected when source and timeline durations differ.",
+)
 
 
 def _frame(seconds: Any, fps: Fraction, *, label: str) -> int:
@@ -61,7 +69,9 @@ def build_restore_xml(snapshot: Any, *, sequence_name: str | None = None) -> str
         raise PremiereRestoreError("Restore sequence name cannot be empty.")
 
     root = ET.Element("xmeml", {"version": "5"})
-    seq = ET.SubElement(root, "sequence", {"id": "studio-ai-restored-sequence"})
+    seq = ET.SubElement(
+        root, "sequence", {"id": f"studio-ai-restored-sequence-{uuid.uuid4().hex}"}
+    )
     ET.SubElement(seq, "name").text = name
     duration_node = ET.SubElement(seq, "duration")
     _rate(seq, fps)
