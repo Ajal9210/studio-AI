@@ -113,7 +113,7 @@ class PremiereProjectStore:
                 "Save the Premiere project before creating timeline history; "
                 "a stable project path is required."
             )
-        normalized_path = project_path.strip().replace("\\\\", "/").rstrip("/").casefold()
+        normalized_path = project_path.strip().replace("\\", "/").rstrip("/").casefold()
         project_key = hashlib.sha256(normalized_path.encode("utf-8")).hexdigest()
         sequence_key = hashlib.sha256(sequence_id.encode("utf-8")).hexdigest()
         return project_key, sequence_key, name, sequence_id
