@@ -114,3 +114,29 @@ def test_project_store_get_version_rejects_unknown_id(tmp_path: Path) -> None:
     store = PremiereProjectStore(tmp_path / "history.sqlite3")
     with pytest.raises(PremiereProjectStoreError, match="not found"):
         store.get_version("not-a-real-version")
+
+
+def test_project_store_rejects_unsaved_project_without_stable_path(tmp_path: Path) -> None:
+    import pytest
+
+    from wedding_editor.premiere_project_store import PremiereProjectStoreError
+
+    snapshot = _snapshot(project_path="C:/Project/Edit.prproj")
+    snapshot["project"]["path"] = None
+    store = PremiereProjectStore(tmp_path / "history.sqlite3")
+
+    with pytest.raises(PremiereProjectStoreError, match="Save the Premiere project"):
+        store.record_snapshot(snapshot)
+
+
+def test_project_store_rejects_snapshot_without_sequence_id(tmp_path: Path) -> None:
+    import pytest
+
+    from wedding_editor.premiere_project_store import PremiereProjectStoreError
+
+    snapshot = _snapshot(project_path="C:/Project/Edit.prproj")
+    snapshot["sequence"]["sequence_id"] = None
+    store = PremiereProjectStore(tmp_path / "history.sqlite3")
+
+    with pytest.raises(PremiereProjectStoreError, match="sequence ID"):
+        store.record_snapshot(snapshot)
