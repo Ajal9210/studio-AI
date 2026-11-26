@@ -330,3 +330,13 @@ Timeline tarixidagi qo‘lda saqlash cheklovini kamaytirish uchun CEP paneli Bri
 - Regression testlar har bir restore uchun unique sequence ID va restore limitation ro‘yxati mavjudligini tekshiradi.
 
 **Holat:** kod va testlar branchga qo‘shildi. CI runnerda testlar hali PASS sifatida tasdiqlanmagan; Premiere Pro'da XML import va timeline fidelity ham hali real workstation sinovidan o‘tmagan. Bu funksiya to‘liq native Premiere project restore emas, faqat mavjud snapshot ma'lumotlaridan yangi basic sequence yaratishdir.
+
+
+### 7.5. Timeline tarixida project/sequence identifikatsiyasi (2026-11-26, kodga qo‘shildi)
+
+- Tarix endi faqat Premiere project'ning haqiqiy `project.path` qiymati va sequence'ning `sequence_id` qiymati mavjud bo‘lganda yoziladi.
+- Saqlanmagan project yoki sequence ID aniqlanmagan holatda nomga yoki umumiy fallback kalitga suyanib turli project tarixlarini aralashtirish o‘rniga yozuv rad etiladi.
+- Windows project path separatorlari bir xil ko‘rinishga normallashtiriladi, harf registri bir xil hisoblanadi.
+- Regression testlar project path yo‘qligi va sequence ID yo‘qligida history write rad etilishini tekshiradi.
+
+**Holat:** kod va testlar branchga qo‘shildi. Hozirgi branch head uchun workflow natijasi mavjud emas. Oldingi ko‘rinadigan PR tekshiruvlarida joblar `failure` bo‘lgan, lekin job step/log ma'lumotlari mavjud bo‘lmagan; test PASS hali tasdiqlanmagan.
