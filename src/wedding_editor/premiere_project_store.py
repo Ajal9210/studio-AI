@@ -93,21 +93,29 @@ class PremiereProjectStore:
             ) from exc
 
     @staticmethod
-    def _identity(snapshot: dict[str, Any]) -> tuple[str, str, str, str | None]:
+    def _identity(snapshot: dict[str, Any]) -> tuple[str, str, str, str]:
         sequence = snapshot["sequence"]
-        name = str(sequence.get("name") or "Untitled sequence").strip()[:256]
+        name = str(sequence.get("name") or "").strip()[:256]
         sequence_id = sequence.get("sequence_id")
-        if sequence_id is not None:
-            sequence_id = str(sequence_id).strip()[:256] or None
+        if not isinstance(sequence_id, str) or not sequence_id.strip():
+            raise ValueError(
+                "Premiere sequence ID is unavailable; history cannot be safely scoped."
+            )
+        sequence_id = sequence_id.strip()[:256]
+        if not name:
+            raise ValueError("Premiere sequence name is unavailable.")
+
         project = snapshot.get("project")
         project = project if isinstance(project, dict) else {}
         project_path = project.get("path")
-        project_name = project.get("name")
-        project_key = hashlib.sha256(
-            str(project_path or project_name or "local-premiere-project").encode("utf-8")
-        ).hexdigest()
-        sequence_identity = sequence_id or name.casefold()
-        sequence_key = hashlib.sha256(sequence_identity.encode("utf-8")).hexdigest()
+        if not isinstance(project_path, str) or not project_path.strip():
+            raise ValueError(
+                "Save the Premiere project before creating timeline history; "
+                "a stable project path is required."
+            )
+        normalized_path = project_path.strip().replace("\\\\", "/").rstrip("/").casefold()
+        project_key = hashlib.sha256(normalized_path.encode("utf-8")).hexdigest()
+        sequence_key = hashlib.sha256(sequence_id.encode("utf-8")).hexdigest()
         return project_key, sequence_key, name, sequence_id
 
     @staticmethod
