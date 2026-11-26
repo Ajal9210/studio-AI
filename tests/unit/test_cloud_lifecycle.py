@@ -104,3 +104,68 @@ def test_factory_exception_is_reported_without_exposing_details() -> None:
 def test_invalid_join_timeout_is_rejected() -> None:
     with pytest.raises(ValueError):
         CloudWorkerLifecycle(lambda: None, lambda: True, join_timeout_seconds=61.0)
+
+
+def test_restart_stops_old_worker_before_persisting_and_starting_replacement() -> None:
+    old_worker = FakeWorker()
+    new_worker = FakeWorker()
+    workers = iter((old_worker, new_worker))
+    events: list[str] = []
+
+    def factory() -> FakeWorker:
+        events.append("factory")
+        return next(workers)
+
+    lifecycle = CloudWorkerLifecycle(factory, lambda: True)
+
+    assert lifecycle.start() == "started"
+    assert old_worker.started.wait(1.0)
+    assert lifecycle.restart(before_start=lambda: events.append("persist")) == "started"
+    assert old_worker.release.is_set()
+    assert new_worker.started.wait(1.0)
+    assert events == ["factory", "persist", "factory"]
+
+    assert lifecycle.stop(timeout_seconds=1.0) is True
+
+
+def test_restart_does_not_replace_worker_when_old_worker_cannot_stop() -> None:
+    old_worker = FakeWorker(stoppable=False)
+    factory_calls: list[bool] = []
+    persisted: list[bool] = []
+    lifecycle = CloudWorkerLifecycle(
+        lambda: factory_calls.append(True) or old_worker,
+        lambda: True,
+    )
+
+    assert lifecycle.start() == "started"
+    assert old_worker.started.wait(1.0)
+    assert lifecycle.restart(
+        before_start=lambda: persisted.append(True),
+        timeout_seconds=0.01,
+    ) == "stop_failed"
+    assert lifecycle.running is True
+    assert factory_calls == [True]
+    assert persisted == []
+
+    old_worker.release.set()
+    assert lifecycle.stop(timeout_seconds=1.0) is True
+
+
+def test_restart_does_not_start_worker_when_session_persistence_fails() -> None:
+    old_worker = FakeWorker()
+    factory_calls: list[bool] = []
+    lifecycle = CloudWorkerLifecycle(
+        lambda: factory_calls.append(True) or old_worker,
+        lambda: True,
+    )
+
+    assert lifecycle.start() == "started"
+    assert old_worker.started.wait(1.0)
+
+    def fail_persist() -> None:
+        raise RuntimeError("private local path must not escape")
+
+    assert lifecycle.restart(before_start=fail_persist) == "session_update_failed"
+    assert old_worker.release.is_set()
+    assert lifecycle.running is False
+    assert factory_calls == [True]
