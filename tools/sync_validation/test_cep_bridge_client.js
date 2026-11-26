@@ -9,7 +9,7 @@ const source = fs.readFileSync(
   "utf8"
 );
 
-function createHarness(command, sharedStorage = new Map()) {
+function createHarness(command, sharedStorage = new Map(), snapshotOverrides = {}) {
   const elements = new Map();
   const requests = [];
   const hostCalls = [];
@@ -61,12 +61,13 @@ function createHarness(command, sharedStorage = new Map()) {
       this.evalScript = (jsx, callback) => {
         hostCalls.push(jsx);
         if (jsx === "inspectActiveSequence()") {
-          callback(JSON.stringify({
+          callback(JSON.stringify(Object.assign({
             schema: "studio-ai-premiere-sequence-snapshot/1",
             status: "read",
             read_only: true,
             project_modified: false,
             source_media_modified: false,
+            project: { path: "C:\\Synthetic\\project.prproj", name: "Synthetic" },
             sequence: {
               name: "Synthetic", sequence_id: "seq-1", timebase_ticks: "8467200000",
               fps_estimate: 30, frame_width: "1920", frame_height: "1080"
@@ -76,7 +77,7 @@ function createHarness(command, sharedStorage = new Map()) {
               out_seconds: 1, media_name: "synthetic.mp4", media_path: "C:\\\\Synthetic\\\\synthetic.mp4"
             }]}],
             audio_tracks: []
-          }));
+          }, snapshotOverrides)));
         } else {
           callback("OK: synthetic host accepted request");
         }
@@ -242,4 +243,30 @@ test("automatically captures changed Premiere timeline snapshots while paired", 
     "the automatic timer should submit another read-only version snapshot");
   assert.equal(app.requests.some(item => item.url.endsWith("/inspect")), false,
     "automatic version capture must not start AI analysis");
+});
+
+
+test("does not store timeline history for an unsaved Premiere project", async () => {
+  const app = createHarness(null, new Map(), { project: { path: null, name: "Untitled" } });
+  await app.connect();
+
+  assert.equal(app.requests.some(item => item.url.endsWith("/version")), false,
+    "automatic history capture must wait until the project has a stable saved path");
+  assert.equal(app.hostCalls.filter(item => item === "inspectActiveSequence()").length, 1);
+
+  await app.clickVersion();
+  assert.equal(app.requests.some(item => item.url.endsWith("/version")), false);
+  assert.match(app.element("status").textContent, /project'ni saqlang/);
+});
+
+
+test("does not store timeline history when Premiere sequence ID is unavailable", async () => {
+  const app = createHarness(null, new Map(), {
+    sequence: { name: "Synthetic", sequence_id: null }
+  });
+  await app.connect();
+
+  assert.equal(app.requests.some(item => item.url.endsWith("/version")), false);
+  await app.clickVersion();
+  assert.match(app.element("status").textContent, /sequence ID topilmadi/);
 });
