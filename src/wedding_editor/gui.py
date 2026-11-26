@@ -2135,7 +2135,7 @@ class WeddingEditorWindow:
                 f"qo‘shildi {summary.get('added_clips')} | "
                 f"olib tashlandi {summary.get('removed_clips')} | "
                 f"o‘zgardi {summary.get('modified_clips')} | "
-                "Snapshot yaxlitligi tekshirildi. Tiklash bazaviy klip joylashuvi va in/out nuqtalarini qaytaradi; effektlar, transitionlar, keyframe, source FPS va audio channel mapping tiklanmaydi."
+                f"Snapshot yaxlitligi tekshirildi. Tiklash cheklovlari: {' '.join(RESTORE_LIMITATIONS)}"
             )
             restore_button.configure(state="normal")
 
