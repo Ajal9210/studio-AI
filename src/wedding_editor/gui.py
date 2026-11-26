@@ -2106,7 +2106,8 @@ class WeddingEditorWindow:
             master=window,
             value=(
                 "Eski versiya Premiere'da yangi Sequence sifatida import qilinadi. "
-                "Asl Sequence ustidan yozilmaydi."
+                "Asl Sequence ustidan yozilmaydi. "
+                f"Tiklash cheklovlari: {' '.join(RESTORE_LIMITATIONS)}"
             ),
         )
         ttk.Label(panel, textvariable=detail, wraplength=760).pack(anchor="w", pady=(12, 8))
@@ -2179,8 +2180,7 @@ class WeddingEditorWindow:
                     "Premiere: yangi Sequence yaratish",
                     f"v{record['version_number']} versiyasini Premiere loyihasiga "
                     "yangi Sequence sifatida import qilasizmi?\n\n"
-                    "Bu bazaviy tiklash: effektlar, transitionlar, keyframe, source FPS va audio channel mapping saqlanmagan. "
-                    "Speed-changed kliplar qo‘llab-quvvatlanmaydi. "
+                    f"Bu bazaviy tiklash. Cheklovlar: {' '.join(RESTORE_LIMITATIONS)} "
                     "Asl Sequence, loyiha va media fayllari o‘zgartirilmaydi. "
                     "Premiere panelida ikkinchi tasdiq ham so‘raladi.",
                     parent=window,
