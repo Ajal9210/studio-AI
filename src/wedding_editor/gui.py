@@ -78,7 +78,11 @@ from .orchestration import (
 from .premiere_bridge import PremiereBridge
 from .premiere_ingest import build_premiere_media_index
 from .premiere_project_store import PremiereProjectStore, PremiereProjectStoreError
-from .premiere_snapshot_restore import PremiereRestoreError, build_restore_xml
+from .premiere_snapshot_restore import (
+    RESTORE_LIMITATIONS,
+    PremiereRestoreError,
+    build_restore_xml,
+)
 from .render.executor import RenderExecutionResult
 from .render.plan import RenderJob
 from .render.progress import RenderProgress
@@ -2130,7 +2134,7 @@ class WeddingEditorWindow:
                 f"qo‘shildi {summary.get('added_clips')} | "
                 f"olib tashlandi {summary.get('removed_clips')} | "
                 f"o‘zgardi {summary.get('modified_clips')} | "
-                "Snapshot yaxlitligi tekshirildi. Yangi Sequence sifatida tiklash mumkin."
+                "Snapshot yaxlitligi tekshirildi. Tiklash bazaviy klip joylashuvi va in/out nuqtalarini qaytaradi; effektlar, transitionlar, keyframe, source FPS va audio channel mapping tiklanmaydi."
             )
             restore_button.configure(state="normal")
 
@@ -2175,6 +2179,8 @@ class WeddingEditorWindow:
                     "Premiere: yangi Sequence yaratish",
                     f"v{record['version_number']} versiyasini Premiere loyihasiga "
                     "yangi Sequence sifatida import qilasizmi?\n\n"
+                    "Bu bazaviy tiklash: effektlar, transitionlar, keyframe, source FPS va audio channel mapping saqlanmagan. "
+                    "Speed-changed kliplar qo‘llab-quvvatlanmaydi. "
                     "Asl Sequence, loyiha va media fayllari o‘zgartirilmaydi. "
                     "Premiere panelida ikkinchi tasdiq ham so‘raladi.",
                     parent=window,
