@@ -1084,7 +1084,6 @@ class WeddingEditorWindow:
                     if password:
                         result = CloudConnector.login(base_url, email, password)
                         access_token = str(result["access_token"])
-                        self.cloud_session_store.save_token(access_token)
                     else:
                         access_token = self.cloud_session_store.load_token() or ""
                         if not access_token:
@@ -1098,14 +1097,21 @@ class WeddingEditorWindow:
                         ),
                     )
                     connector.heartbeat(device_id, "ready")
-                    self.cloud_session_store.save_settings(
-                        {
-                            "base_url": base_url,
-                            "device_id": device_id,
-                            "diagnostics_upload_consent": diagnostics_upload_consent,
-                        }
+
+                    def persist_session() -> None:
+                        self.cloud_session_store.save_settings(
+                            {
+                                "base_url": base_url,
+                                "device_id": device_id,
+                                "diagnostics_upload_consent": diagnostics_upload_consent,
+                            }
+                        )
+                        if password:
+                            self.cloud_session_store.save_token(access_token)
+
+                    worker_status = self.cloud_worker_lifecycle.restart(
+                        before_start=persist_session
                     )
-                    worker_status = self.cloud_worker_lifecycle.start()
                     worker_messages = {
                         "started": "Cloud fon vazifalari ishga tushdi.",
                         "already_running": "Cloud fon vazifalari allaqachon ishlayapti.",
@@ -1119,13 +1125,21 @@ class WeddingEditorWindow:
                         ),
                         "not_configured": "Fon vazifalari uchun sessiya sozlamalari mavjud emas.",
                         "start_failed": "Cloud fon vazifalarini ishga tushirib bo'lmadi.",
+                        "stop_failed": (
+                            "Eski Cloud fon vazifasi xavfsiz to'xtamadi. "
+                            "Yangi sessiya saqlanmadi va worker almashtirilmadi."
+                        ),
+                        "session_update_failed": (
+                            "Yangi Cloud sessiyasini saqlab bo'lmadi; "
+                            "fon vazifasi ishga tushmadi."
+                        ),
                     }
                     self._flush_diagnostic_queue(base_url, access_token)
                     message = (
                         "Ulandi. Qurilma hisobingizga ro'yxatdan o'tdi. "
                         + worker_messages[worker_status]
                     )
-                    success = True
+                    success = worker_status not in {"stop_failed", "session_update_failed"}
                 except (CloudConnectorError, TokenStoreError, OSError, ValueError) as exc:
                     message, success = str(exc), False
                 self.root.after(0, lambda: complete(message, success))
