@@ -338,5 +338,6 @@ Timeline tarixidagi qo‘lda saqlash cheklovini kamaytirish uchun CEP paneli Bri
 - Saqlanmagan project yoki sequence ID aniqlanmagan holatda nomga yoki umumiy fallback kalitga suyanib turli project tarixlarini aralashtirish o‘rniga yozuv rad etiladi.
 - Windows project path separatorlari bir xil ko‘rinishga normallashtiriladi, harf registri bir xil hisoblanadi.
 - Regression testlar project path yo‘qligi va sequence ID yo‘qligida history write rad etilishini tekshiradi.
+- CEP paneli ham `/version` so‘rovini yuborishdan oldin project path va sequence ID ni tekshiradi. Saqlanmagan project uchun har 30 soniyada xato yozuvlar/diagnostikalar yig‘ilmaydi; qo‘lda saqlashda foydalanuvchiga project'ni avval saqlash xabari chiqadi.
 
 **Holat:** kod va testlar branchga qo‘shildi. Joriy head `23b87e6` uchun Desktop Cloud Connector, Web checks, Web quality va Cloud API workflow'lari `failure` ko‘rsatdi. To‘rtta jobning ham `steps` maydoni `null`, loglarni olish esa `BlobNotFound` bilan yakunlandi. Shuning uchun bu workflow'lar testlarni ishga tushirib FAIL qilganini ko‘rsatmaydi, ammo testlar bajarilib PASS bo‘lganini ham tasdiqlamaydi. `pytest`/CEP regression suite joriy kodda hali haqiqiy runnerda bajarilmagan.
