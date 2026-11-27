@@ -244,8 +244,7 @@ class WeddingEditorWindow:
                 os.replace(temporary, report_path)
 
             try:
-                saved = self.cloud_session_store.load_settings()
-                token = self.cloud_session_store.load_token()
+                saved, token = self.cloud_session_store.load_session()
             except TokenStoreError:
                 return
             # Error reports stay local unless the user explicitly opted in.
@@ -827,8 +826,7 @@ class WeddingEditorWindow:
     def _cloud_worker_license_active(self) -> bool:
         """Require both the Cloud subscription and the signed local device entitlement."""
         try:
-            settings = self.cloud_session_store.load_settings()
-            token = self.cloud_session_store.load_token()
+            settings, token = self.cloud_session_store.load_session()
             base_url = str(settings.get("base_url") or "").strip()
             if not token or not base_url:
                 return False
@@ -844,8 +842,7 @@ class WeddingEditorWindow:
     def _build_cloud_worker(self) -> DesktopCloudWorker | None:
         """Build a metadata-only worker from the current saved session, without starting it."""
         try:
-            settings = self.cloud_session_store.load_settings()
-            token = self.cloud_session_store.load_token()
+            settings, token = self.cloud_session_store.load_session()
         except TokenStoreError:
             return None
         base_url = str(settings.get("base_url") or "").strip()
@@ -869,8 +866,7 @@ class WeddingEditorWindow:
     def _cloud_heartbeat_tick(self) -> None:
         """Refresh the registered device heartbeat without reading local media."""
         try:
-            settings = self.cloud_session_store.load_settings()
-            token = self.cloud_session_store.load_token()
+            settings, token = self.cloud_session_store.load_session()
         except TokenStoreError:
             settings, token = {}, None
         base_url = str(settings.get("base_url", "")).strip()
@@ -895,8 +891,7 @@ class WeddingEditorWindow:
     def _sync_cloud_device_capabilities(self) -> None:
         """Publish the currently running local Bridge capability, never a guess."""
         try:
-            settings = self.cloud_session_store.load_settings()
-            token = self.cloud_session_store.load_token()
+            settings, token = self.cloud_session_store.load_session()
         except TokenStoreError:
             return
         base_url = str(settings.get("base_url", "")).strip()
@@ -935,8 +930,7 @@ class WeddingEditorWindow:
             "quality_inspector": ("AI Quality Inspector", "partial"),
         }
         try:
-            settings = self.cloud_session_store.load_settings()
-            token = self.cloud_session_store.load_token()
+            settings, token = self.cloud_session_store.load_session()
             if not token:
                 messagebox.showinfo(
                     "Litsenziya imkoniyatlari",
@@ -1002,8 +996,7 @@ class WeddingEditorWindow:
             font=("Segoe UI", 9),
         ).pack(anchor="w", pady=(6, 14))
         try:
-            saved = self.cloud_session_store.load_settings()
-            token = self.cloud_session_store.load_token()
+            saved, token = self.cloud_session_store.load_session()
         except TokenStoreError as exc:
             saved, token = {}, None
             initial_error = str(exc)
@@ -1099,15 +1092,14 @@ class WeddingEditorWindow:
                     connector.heartbeat(device_id, "ready")
 
                     def persist_session() -> None:
-                        self.cloud_session_store.save_settings(
+                        self.cloud_session_store.save_session(
+                            access_token if password else None,
                             {
                                 "base_url": base_url,
                                 "device_id": device_id,
                                 "diagnostics_upload_consent": diagnostics_upload_consent,
-                            }
+                            },
                         )
-                        if password:
-                            self.cloud_session_store.save_token(access_token)
 
                     worker_status = self.cloud_worker_lifecycle.restart(
                         before_start=persist_session
@@ -1151,8 +1143,7 @@ class WeddingEditorWindow:
         def disconnect() -> None:
             def worker() -> None:
                 try:
-                    access_token = self.cloud_session_store.load_token()
-                    settings = self.cloud_session_store.load_settings()
+                    settings, access_token = self.cloud_session_store.load_session()
                     logout_url = str(settings.get("base_url") or CloudConnector.discover_base_url())
                     if not self.cloud_worker_lifecycle.stop():
                         raise CloudConnectorError(

@@ -13,6 +13,9 @@ class _SessionStore:
     def load_token(self) -> str:
         return "test-token"
 
+    def load_session(self) -> tuple[dict[str, str], str]:
+        return self.load_settings(), self.load_token()
+
 
 class _IdleConnector:
     def __init__(self) -> None:

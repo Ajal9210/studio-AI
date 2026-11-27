@@ -7,6 +7,7 @@ import ctypes
 import json
 import os
 import re
+import threading
 import uuid
 from pathlib import Path
 from typing import Any
@@ -104,62 +105,117 @@ class CloudSessionStore:
         self.data_dir = data_dir or default_data_dir()
         self.token_path = self.data_dir / "cloud-session.bin"
         self.settings_path = self.data_dir / "cloud-settings.json"
+        self._lock = threading.RLock()
 
     def save_token(self, token: str) -> None:
-        if not isinstance(token, str) or not token.strip() or len(token) > 4096:
-            raise TokenStoreError("Cloud token formati noto'g'ri.")
-        self._atomic_write(self.token_path, _MAGIC + _protect(token.strip().encode("utf-8")))
+        with self._lock:
+            if not isinstance(token, str) or not token.strip() or len(token) > 4096:
+                raise TokenStoreError("Cloud token formati noto'g'ri.")
+            self._atomic_write(
+                self.token_path, _MAGIC + _protect(token.strip().encode("utf-8"))
+            )
 
     def load_token(self) -> str | None:
-        try:
-            payload = self.token_path.read_bytes()
-        except FileNotFoundError:
-            return None
-        except OSError as exc:
-            raise TokenStoreError("Cloud sessiya faylini o'qib bo'lmadi.") from exc
-        if not payload.startswith(_MAGIC):
-            raise TokenStoreError("Cloud sessiya fayli tanilmadi va xavfsizlik uchun ochilmadi.")
-        try:
-            token = _unprotect(payload[len(_MAGIC) :]).decode("utf-8")
-        except (UnicodeDecodeError, OSError) as exc:
-            raise TokenStoreError("Cloud sessiyasini ochib bo'lmadi.") from exc
-        if not token or len(token) > 4096:
-            raise TokenStoreError("Cloud sessiya qiymati yaroqsiz.")
-        return token
+        with self._lock:
+            try:
+                payload = self.token_path.read_bytes()
+            except FileNotFoundError:
+                return None
+            except OSError as exc:
+                raise TokenStoreError("Cloud sessiya faylini o'qib bo'lmadi.") from exc
+            if not payload.startswith(_MAGIC):
+                raise TokenStoreError(
+                    "Cloud sessiya fayli tanilmadi va xavfsizlik uchun ochilmadi."
+                )
+            try:
+                token = _unprotect(payload[len(_MAGIC) :]).decode("utf-8")
+            except (UnicodeDecodeError, OSError) as exc:
+                raise TokenStoreError("Cloud sessiyasini ochib bo'lmadi.") from exc
+            if not token or len(token) > 4096:
+                raise TokenStoreError("Cloud sessiya qiymati yaroqsiz.")
+            return token
+
+    def load_session(self) -> tuple[dict[str, Any], str | None]:
+        """Read settings and token under one lock so callers never mix sessions."""
+        with self._lock:
+            return self.load_settings(), self.load_token()
 
     def clear_token(self) -> None:
-        with contextlib.suppress(FileNotFoundError):
-            self.token_path.unlink()
+        with self._lock:
+            with contextlib.suppress(FileNotFoundError):
+                self.token_path.unlink()
 
     def load_settings(self) -> dict[str, Any]:
-        try:
-            value = json.loads(self.settings_path.read_text(encoding="utf-8"))
-        except FileNotFoundError:
-            return {}
-        except (OSError, json.JSONDecodeError) as exc:
-            raise TokenStoreError("Cloud sozlamalarini o'qib bo'lmadi.") from exc
-        return value if isinstance(value, dict) else {}
+        with self._lock:
+            try:
+                value = json.loads(self.settings_path.read_text(encoding="utf-8"))
+            except FileNotFoundError:
+                return {}
+            except (OSError, json.JSONDecodeError) as exc:
+                raise TokenStoreError("Cloud sozlamalarini o'qib bo'lmadi.") from exc
+            return value if isinstance(value, dict) else {}
 
-    def save_settings(self, values: dict[str, Any]) -> None:
+    @staticmethod
+    def _settings_payload(values: dict[str, Any]) -> bytes:
         safe = {
             "base_url": str(values.get("base_url", "")).strip()[:512],
             "device_id": str(values.get("device_id", "")).strip()[:128],
             # Default-deny: missing/invalid values never grant upload consent.
             "diagnostics_upload_consent": values.get("diagnostics_upload_consent") is True,
         }
-        self._atomic_write(
-            self.settings_path, json.dumps(safe, ensure_ascii=True, sort_keys=True).encode("utf-8")
-        )
+        return json.dumps(safe, ensure_ascii=True, sort_keys=True).encode("utf-8")
+
+    def save_settings(self, values: dict[str, Any]) -> None:
+        with self._lock:
+            self._atomic_write(self.settings_path, self._settings_payload(values))
+
+    def save_session(self, token: str | None, values: dict[str, Any]) -> None:
+        """Replace token/settings together; roll the token back if settings cannot commit."""
+        with self._lock:
+            token_payload: bytes | None = None
+            previous_token: bytes | None = None
+            if token is not None:
+                if not isinstance(token, str) or not token.strip() or len(token) > 4096:
+                    raise TokenStoreError("Cloud token formati noto'g'ri.")
+                token_payload = _MAGIC + _protect(token.strip().encode("utf-8"))
+                try:
+                    previous_token = self.token_path.read_bytes()
+                except FileNotFoundError:
+                    previous_token = None
+                except OSError as exc:
+                    raise TokenStoreError(
+                        "Cloud sessiyasini yangilashdan oldin eski holatni o'qib bo'lmadi."
+                    ) from exc
+
+            settings_payload = self._settings_payload(values)
+            if token_payload is not None:
+                self._atomic_write(self.token_path, token_payload)
+            try:
+                self._atomic_write(self.settings_path, settings_payload)
+            except TokenStoreError:
+                if token_payload is not None:
+                    try:
+                        if previous_token is None:
+                            with contextlib.suppress(FileNotFoundError):
+                                self.token_path.unlink()
+                        else:
+                            self._atomic_write(self.token_path, previous_token)
+                    except (OSError, TokenStoreError) as rollback_error:
+                        raise TokenStoreError(
+                            "Cloud sessiyasini xavfsiz tiklab bo'lmadi; qayta login talab qilinadi."
+                        ) from rollback_error
+                raise
 
     def load_or_create_device_id(self) -> str:
-        settings = self.load_settings()
-        current = settings.get("device_id")
-        if isinstance(current, str) and _DEVICE_ID.fullmatch(current):
-            return current
-        device_id = "studio-" + uuid.uuid4().hex
-        settings["device_id"] = device_id
-        self.save_settings(settings)
-        return device_id
+        with self._lock:
+            settings = self.load_settings()
+            current = settings.get("device_id")
+            if isinstance(current, str) and _DEVICE_ID.fullmatch(current):
+                return current
+            device_id = "studio-" + uuid.uuid4().hex
+            settings["device_id"] = device_id
+            self.save_settings(settings)
+            return device_id
 
     def _atomic_write(self, path: Path, payload: bytes) -> None:
         try:
