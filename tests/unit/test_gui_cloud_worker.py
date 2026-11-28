@@ -72,3 +72,49 @@ def test_gui_resumes_saved_cloud_worker_on_a_background_thread() -> None:
     assert started.wait(1.0)
     assert observed == [("studio-cloud-worker-resume", True)]
     assert threading.get_ident() == caller_thread
+
+
+def test_diagnostic_flush_requires_the_exact_saved_session_and_consent() -> None:
+    cases = [
+        (
+            {"base_url": "https://cloud.example", "diagnostics_upload_consent": True},
+            "test-token",
+            True,
+        ),
+        (
+            {"base_url": "https://cloud.example", "diagnostics_upload_consent": False},
+            "test-token",
+            False,
+        ),
+        (
+            {"base_url": "https://cloud.example", "diagnostics_upload_consent": True},
+            "stale-token",
+            False,
+        ),
+        (
+            {"base_url": "https://other-cloud.example", "diagnostics_upload_consent": True},
+            "test-token",
+            False,
+        ),
+    ]
+
+    for settings, saved_token, expected in cases:
+        class SessionStore:
+            def load_session(self):
+                return settings, saved_token
+
+        window = object.__new__(gui.WeddingEditorWindow)
+        window.cloud_session_store = SessionStore()
+        flushed: list[tuple[str, str]] = []
+        window._flush_diagnostic_queue = (
+            lambda base_url, token: flushed.append((base_url, token))
+        )
+
+        result = window._flush_diagnostic_queue_for_saved_session(
+            "https://cloud.example", "test-token"
+        )
+
+        assert result is expected
+        assert flushed == (
+            [("https://cloud.example", "test-token")] if expected else []
+        )
