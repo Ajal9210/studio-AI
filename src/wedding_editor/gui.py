@@ -290,6 +290,24 @@ class WeddingEditorWindow:
         except (CloudConnectorError, OSError, ValueError):
             return
 
+    def _flush_diagnostic_queue_for_saved_session(
+        self, base_url: str, expected_token: str
+    ) -> bool:
+        """Flush reports only for the exact persisted session with explicit consent."""
+        try:
+            settings, saved_token = self.cloud_session_store.load_session()
+        except TokenStoreError:
+            return False
+        if (
+            not expected_token
+            or saved_token != expected_token
+            or str(settings.get("base_url") or "").strip() != base_url
+            or settings.get("diagnostics_upload_consent") is not True
+        ):
+            return False
+        self._flush_diagnostic_queue(base_url, saved_token)
+        return True
+
     def _handle_tk_callback_exception(
         self, exc_type: type[BaseException], exc_value: BaseException, traceback_obj: object
     ) -> None:
@@ -1126,7 +1144,10 @@ class WeddingEditorWindow:
                             "fon vazifasi ishga tushmadi."
                         ),
                     }
-                    self._flush_diagnostic_queue(base_url, access_token)
+                    if worker_status not in {"stop_failed", "session_update_failed"}:
+                        self._flush_diagnostic_queue_for_saved_session(
+                            base_url, access_token
+                        )
                     message = (
                         "Ulandi. Qurilma hisobingizga ro'yxatdan o'tdi. "
                         + worker_messages[worker_status]
