@@ -105,6 +105,7 @@ def test_diagnostic_flush_requires_the_exact_saved_session_and_consent() -> None
 
         window = object.__new__(gui.WeddingEditorWindow)
         window.cloud_session_store = SessionStore()
+        window.cloud_worker_lifecycle = gui.CloudWorkerLifecycle(lambda: None, lambda: False)
         flushed: list[tuple[str, str]] = []
         window._flush_diagnostic_queue = (
             lambda base_url, token: flushed.append((base_url, token))

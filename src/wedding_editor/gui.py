@@ -254,7 +254,7 @@ class WeddingEditorWindow:
             base_url = str(saved.get("base_url") or DEFAULT_CLOUD_API_URL).strip()
             if token and base_url:
                 threading.Thread(
-                    target=self._flush_diagnostic_queue,
+                    target=self._flush_diagnostic_queue_for_saved_session,
                     args=(base_url, token),
                     name="studio-error-report",
                     daemon=True,
@@ -293,20 +293,21 @@ class WeddingEditorWindow:
     def _flush_diagnostic_queue_for_saved_session(
         self, base_url: str, expected_token: str
     ) -> bool:
-        """Flush reports only for the exact persisted session with explicit consent."""
-        try:
-            settings, saved_token = self.cloud_session_store.load_session()
-        except TokenStoreError:
-            return False
-        if (
-            not expected_token
-            or saved_token != expected_token
-            or str(settings.get("base_url") or "").strip() != base_url
-            or settings.get("diagnostics_upload_consent") is not True
-        ):
-            return False
-        self._flush_diagnostic_queue(base_url, saved_token)
-        return True
+        """Flush reports only while the exact persisted, consented session is current."""
+        with self.cloud_worker_lifecycle.account_operation():
+            try:
+                settings, saved_token = self.cloud_session_store.load_session()
+            except TokenStoreError:
+                return False
+            if (
+                not expected_token
+                or saved_token != expected_token
+                or str(settings.get("base_url") or "").strip() != base_url
+                or settings.get("diagnostics_upload_consent") is not True
+            ):
+                return False
+            self._flush_diagnostic_queue(base_url, saved_token)
+            return True
 
     def _handle_tk_callback_exception(
         self, exc_type: type[BaseException], exc_value: BaseException, traceback_obj: object
@@ -893,13 +894,24 @@ class WeddingEditorWindow:
             state = "busy" if self.rendering or self.auto_running else "ready"
 
             def send_heartbeat() -> None:
-                try:
-                    connector = CloudConnector(CloudConfig(base_url, token))
-                    connector.heartbeat(device_id, state)
-                    self._flush_diagnostic_queue(base_url, token)
-                except (CloudConnectorError, OSError, ValueError):
-                    # A transient outage is retried on the next scheduled heartbeat.
-                    return
+                with self.cloud_worker_lifecycle.account_operation():
+                    try:
+                        current_settings, current_token = self.cloud_session_store.load_session()
+                    except TokenStoreError:
+                        return
+                    if (
+                        current_token != token
+                        or str(current_settings.get("base_url") or "").strip() != base_url
+                        or str(current_settings.get("device_id") or "").strip() != device_id
+                    ):
+                        return
+                    try:
+                        connector = CloudConnector(CloudConfig(base_url, token))
+                        connector.heartbeat(device_id, state)
+                        self._flush_diagnostic_queue_for_saved_session(base_url, token)
+                    except (CloudConnectorError, OSError, ValueError):
+                        # A transient outage is retried on the next scheduled heartbeat.
+                        return
 
             threading.Thread(
                 target=send_heartbeat, name="studio-cloud-heartbeat", daemon=True
@@ -922,12 +934,23 @@ class WeddingEditorWindow:
         state = "busy" if self.rendering or self.auto_running else "ready"
 
         def sync() -> None:
-            try:
-                connector = CloudConnector(CloudConfig(base_url, token))
-                connector.register_device(device_id, capabilities)
-                connector.heartbeat(device_id, state)
-            except (CloudConnectorError, OSError, ValueError):
-                return
+            with self.cloud_worker_lifecycle.account_operation():
+                try:
+                    current_settings, current_token = self.cloud_session_store.load_session()
+                except TokenStoreError:
+                    return
+                if (
+                    current_token != token
+                    or str(current_settings.get("base_url") or "").strip() != base_url
+                    or str(current_settings.get("device_id") or "").strip() != device_id
+                ):
+                    return
+                try:
+                    connector = CloudConnector(CloudConfig(base_url, token))
+                    connector.register_device(device_id, capabilities)
+                    connector.heartbeat(device_id, state)
+                except (CloudConnectorError, OSError, ValueError):
+                    return
 
         threading.Thread(
             target=sync, name="studio-cloud-capability-sync", daemon=True
@@ -1100,8 +1123,8 @@ class WeddingEditorWindow:
                             access_token = self.cloud_session_store.load_token() or ""
                             if not access_token:
                                 raise CloudConnectorError(
-                                "Avval email va parol bilan tizimga kiring."
-                            )
+                                    "Avval email va parol bilan tizimga kiring."
+                                )
                         connector = CloudConnector(CloudConfig(base_url, access_token))
                         device_id = self.cloud_session_store.load_or_create_device_id()
                         connector.register_device(
@@ -1118,7 +1141,9 @@ class WeddingEditorWindow:
                                 {
                                     "base_url": base_url,
                                     "device_id": device_id,
-                                    "diagnostics_upload_consent": diagnostics_upload_consent,
+                                    "diagnostics_upload_consent": (
+                                        diagnostics_upload_consent
+                                    ),
                                 },
                             )
 
@@ -1127,17 +1152,25 @@ class WeddingEditorWindow:
                         )
                         worker_messages = {
                             "started": "Cloud fon vazifalari ishga tushdi.",
-                            "already_running": "Cloud fon vazifalari allaqachon ishlayapti.",
+                            "already_running": (
+                                "Cloud fon vazifalari allaqachon ishlayapti."
+                            ),
                             "not_entitled": (
                                 "Faol Cloud obunasi va qurilmaga bog'langan imzolangan "
-                                "litsenziya tasdiqlanmadi; fon vazifalari ishga tushmadi."
+                                "litsenziya tasdiqlanmadi; fon vazifalari "
+                                "ishga tushmadi."
                             ),
                             "no_handlers": (
-                                "Fon vazifalari hozircha o'chiq: xavfsiz task handlerlar "
+                                "Fon vazifalari hozircha o'chiq: xavfsiz "
+                                "task handlerlar "
                                 "hali ro'yxatdan o'tkazilmagan."
                             ),
-                            "not_configured": "Fon vazifalari uchun sessiya sozlamalari mavjud emas.",
-                            "start_failed": "Cloud fon vazifalarini ishga tushirib bo'lmadi.",
+                            "not_configured": (
+                                "Fon vazifalari uchun sessiya sozlamalari mavjud emas."
+                            ),
+                            "start_failed": (
+                                "Cloud fon vazifalarini ishga tushirib bo'lmadi."
+                            ),
                             "stop_failed": (
                                 "Eski Cloud fon vazifasi xavfsiz to'xtamadi. "
                                 "Yangi sessiya saqlanmadi va worker almashtirilmadi."
@@ -1147,7 +1180,10 @@ class WeddingEditorWindow:
                                 "fon vazifasi ishga tushmadi."
                             ),
                         }
-                        if worker_status not in {"stop_failed", "session_update_failed"}:
+                        if worker_status not in {
+                            "stop_failed",
+                            "session_update_failed",
+                        }:
                             self._flush_diagnostic_queue_for_saved_session(
                                 base_url, access_token
                             )
@@ -1159,36 +1195,57 @@ class WeddingEditorWindow:
                             "stop_failed",
                             "session_update_failed",
                         }
-                    except (CloudConnectorError, TokenStoreError, OSError, ValueError) as exc:
+                    except (
+                        CloudConnectorError,
+                        TokenStoreError,
+                        OSError,
+                        ValueError,
+                    ) as exc:
                         message, success = str(exc), False
                     self.root.after(0, lambda: complete(message, success))
 
             status_var.set("Cloud bilan xavfsiz ulanish tekshirilmoqda...")
             set_busy(True)
-            threading.Thread(target=worker, name="studio-cloud-login", daemon=True).start()
+            threading.Thread(
+                target=worker, name="studio-cloud-login", daemon=True
+            ).start()
 
         def disconnect() -> None:
             def worker() -> None:
                 with self.cloud_worker_lifecycle.account_operation():
                     try:
                         settings, access_token = self.cloud_session_store.load_session()
-                        logout_url = str(settings.get("base_url") or CloudConnector.discover_base_url())
+                        logout_url = str(
+                            settings.get("base_url") or CloudConnector.discover_base_url()
+                        )
                         if not self.cloud_worker_lifecycle.stop():
                             raise CloudConnectorError(
-                                "Cloud fon vazifasi xavfsiz to'xtamadi; sessiya bekor qilinmadi."
+                                "Cloud fon vazifasi xavfsiz to'xtamadi; "
+                                "sessiya bekor qilinmadi."
                             )
                         if access_token and logout_url:
-                            CloudConnector(CloudConfig(logout_url, access_token)).logout()
+                            CloudConnector(
+                                CloudConfig(logout_url, access_token)
+                            ).logout()
                         self.cloud_session_store.clear_token()
-                        message = "Cloud sessiyasi bekor qilindi va lokal token tozalandi."
+                        message = (
+                            "Cloud sessiyasi bekor qilindi va lokal token tozalandi."
+                        )
                         success = True
-                    except (CloudConnectorError, TokenStoreError, OSError, ValueError) as exc:
+                    except (
+                        CloudConnectorError,
+                        TokenStoreError,
+                        OSError,
+                        ValueError,
+                    ) as exc:
                         message, success = f"Chiqish bajarilmadi: {exc}", False
                     self.root.after(0, lambda: complete(message, success))
 
             status_var.set("Cloud sessiyasi bekor qilinmoqda...")
             set_busy(True)
-            threading.Thread(target=worker, name="studio-cloud-logout", daemon=True).start()
+            threading.Thread(
+                target=worker, name="studio-cloud-logout", daemon=True
+            ).start()
 
         actions = tk.Frame(panel, bg="#182332")
         actions.pack(fill="x")
