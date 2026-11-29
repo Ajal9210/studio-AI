@@ -169,3 +169,40 @@ def test_restart_does_not_start_worker_when_session_persistence_fails() -> None:
     assert old_worker.release.is_set()
     assert lifecycle.running is False
     assert factory_calls == [True]
+
+
+
+def test_account_operations_serialize_login_and_logout_transitions() -> None:
+    lifecycle = CloudWorkerLifecycle(lambda: None, lambda: False)
+    login_entered = threading.Event()
+    release_login = threading.Event()
+    logout_attempting = threading.Event()
+    logout_entered = threading.Event()
+
+    def login_transition() -> None:
+        with lifecycle.account_operation():
+            login_entered.set()
+            assert release_login.wait(1.0)
+
+    def logout_transition() -> None:
+        assert login_entered.wait(1.0)
+        logout_attempting.set()
+        with lifecycle.account_operation():
+            logout_entered.set()
+
+    login_thread = threading.Thread(target=login_transition)
+    logout_thread = threading.Thread(target=logout_transition)
+    login_thread.start()
+    logout_thread.start()
+
+    assert login_entered.wait(1.0)
+    assert logout_attempting.wait(1.0)
+    assert not logout_entered.wait(0.05)
+
+    release_login.set()
+    login_thread.join(1.0)
+    logout_thread.join(1.0)
+
+    assert not login_thread.is_alive()
+    assert not logout_thread.is_alive()
+    assert logout_entered.is_set()

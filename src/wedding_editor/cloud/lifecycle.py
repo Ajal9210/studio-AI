@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from typing import Literal, Protocol
 
 
@@ -53,6 +54,12 @@ class CloudWorkerLifecycle:
     def running(self) -> bool:
         with self._lock:
             return self._thread is not None and self._thread.is_alive()
+
+    @contextmanager
+    def account_operation(self) -> Iterator[None]:
+        """Serialize a complete Cloud login/logout transaction with worker lifecycle calls."""
+        with self._operation_lock:
+            yield
 
     def start(self) -> WorkerStartResult:
         """Start at most one daemon thread; any missing authorization fails closed."""
