@@ -11,6 +11,7 @@ from wedding_editor.cloud.worker import (
     SUPPORTED_TASK_TYPES,
     CloudTaskEnvelope,
     DesktopCloudWorker,
+    WorkerCycleResult,
 )
 
 
@@ -277,3 +278,22 @@ def test_supported_task_types_are_fixed_and_known():
     assert {
         "creative_plan", "media_analysis", "storyboard", "script", "audio_analysis"
     } == SUPPORTED_TASK_TYPES
+
+def test_run_forever_retries_unexpected_cycle_errors_with_bounded_backoff():
+    instance = worker(FakeConnector(), poll_interval=1.0, max_backoff=4.0)
+    attempts = 0
+    delays: list[float] = []
+
+    def fail_then_stop():
+        nonlocal attempts
+        attempts += 1
+        if attempts <= 3:
+            raise RuntimeError("C:\\Users\\private\\secret.mp4")
+        return WorkerCycleResult("stopped")
+
+    instance.run_once = fail_then_stop
+    instance._wait = delays.append
+    instance.run_forever()
+
+    assert attempts == 4
+    assert delays == [1.0, 2.0, 4.0]

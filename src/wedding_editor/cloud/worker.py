@@ -277,7 +277,12 @@ class DesktopCloudWorker:
         """Poll with bounded exponential backoff until stop() is requested."""
         delay = self._poll_interval
         while not self._stop_event.is_set():
-            outcome = self.run_once()
+            try:
+                outcome = self.run_once()
+            except Exception:
+                # Keep the worker alive after unexpected cycle failures without
+                # exposing exception text that may contain local paths or secrets.
+                outcome = WorkerCycleResult("retry")
             if outcome.status == "stopped":
                 break
             if outcome.status == "retry":
