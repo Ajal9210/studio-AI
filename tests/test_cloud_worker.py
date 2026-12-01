@@ -279,6 +279,7 @@ def test_supported_task_types_are_fixed_and_known():
         "creative_plan", "media_analysis", "storyboard", "script", "audio_analysis"
     } == SUPPORTED_TASK_TYPES
 
+
 def test_run_forever_retries_unexpected_cycle_errors_with_bounded_backoff():
     instance = worker(FakeConnector(), poll_interval=1.0, max_backoff=4.0)
     attempts = 0
