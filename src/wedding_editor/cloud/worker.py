@@ -67,6 +67,10 @@ class WorkerCancelledError(Exception):
     """Raised by a cooperative handler after a user cancellation request."""
 
 
+class WorkerStopRequestedError(Exception):
+    """Raised when local application shutdown interrupts an active task."""
+
+
 class WorkerProtocolError(ValueError):
     """Raised when a Cloud task or handler result violates the metadata contract."""
 
@@ -81,15 +85,19 @@ class CancellationToken:
         *,
         clock: Callable[[], float] = time.monotonic,
         minimum_poll_interval: float = 2.0,
+        stop_event: threading.Event | None = None,
     ) -> None:
         self._connector = connector
         self._task_id = task_id
+        self._stop_event = stop_event
         self._clock = clock
         self._minimum_poll_interval = minimum_poll_interval
         self._last_check = float("-inf")
         self._cancelled = False
 
     def raise_if_cancelled(self, *, force: bool = False) -> None:
+        if self._stop_event is not None and self._stop_event.is_set():
+            raise WorkerStopRequestedError
         if self._cancelled:
             raise WorkerCancelledError
         now = self._clock()
@@ -248,11 +256,16 @@ class DesktopCloudWorker:
             self._safe_fail(task_id, "This desktop does not support the task type.")
             return WorkerCycleResult("rejected", task_id)
 
-        token = CancellationToken(self._connector, task_id)
+        token = CancellationToken(
+            self._connector, task_id, stop_event=self._stop_event
+        )
         try:
             token.raise_if_cancelled(force=True)
             result = _validate_metadata(handler(envelope, token))
             token.raise_if_cancelled(force=True)
+        except WorkerStopRequestedError:
+            # Local shutdown is not a user cancellation; leave lease recovery to Cloud.
+            return WorkerCycleResult("stopped", task_id)
         except WorkerCancelledError:
             self._safe_fail(task_id, "Task cancelled by user.")
             return WorkerCycleResult("cancelled", task_id)

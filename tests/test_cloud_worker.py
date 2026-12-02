@@ -178,6 +178,33 @@ def test_handler_exception_is_reported_without_exception_details():
     ]
 
 
+def test_local_stop_during_handler_exits_without_completing_or_failing_task():
+    connector = FakeConnector(task())
+    handler_started = threading.Event()
+    release_handler = threading.Event()
+
+    def cooperative(
+        _envelope: CloudTaskEnvelope, cancellation: Any
+    ) -> Mapping[str, Any]:
+        handler_started.set()
+        assert release_handler.wait(2.0)
+        cancellation.raise_if_cancelled(force=True)
+        return {"summary": "Should not be submitted"}
+
+    instance = worker(connector, {"script": cooperative})
+    worker_thread = threading.Thread(target=instance.run_forever)
+    worker_thread.start()
+
+    assert handler_started.wait(1.0)
+    instance.stop()
+    release_handler.set()
+    worker_thread.join(1.0)
+
+    assert not worker_thread.is_alive()
+    assert connector.completed == []
+    assert connector.failed == []
+
+
 def test_cancel_request_is_cooperative_and_terminal():
     connector = FakeConnector(task())
 
