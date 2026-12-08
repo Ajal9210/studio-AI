@@ -247,6 +247,45 @@ def test_local_paths_and_media_payloads_never_reach_cloud(bad_result):
     assert connector.failed[0][2] == "Task handler failed."
 
 
+
+@pytest.mark.parametrize(
+    "bad_result",
+    [
+        {"access_token": "synthetic-token"},
+        {"refresh_token": "synthetic-token"},
+        {"api_key": "synthetic-key"},
+        {"password": "synthetic-password"},
+        {"secret": "synthetic-secret"},
+        {"credential": "synthetic-credential"},
+        {"nested": {"authorization": "Bearer synthetic-token"}},
+        {"items": [{"auth_token": "synthetic-token"}]},
+        {"private_key": "synthetic-private-key"},
+    ],
+)
+def test_sensitive_credentials_never_reach_cloud(bad_result):
+    connector = FakeConnector(task())
+
+    def unsafe(_envelope: CloudTaskEnvelope, _token: Any) -> Mapping[str, Any]:
+        return bad_result
+
+    result = worker(connector, {"script": unsafe}).run_once()
+    assert result.status == "failed"
+    assert connector.completed == []
+    assert connector.failed[0][2] == "Task handler failed."
+
+
+def test_safe_metadata_keys_remain_allowed():
+    connector = FakeConnector(task())
+
+    def safe(_envelope: CloudTaskEnvelope, _token: Any) -> Mapping[str, Any]:
+        return {"summary": "Ready", "token_count": 3, "secretary_name": "Not a credential"}
+
+    result = worker(connector, {"script": safe}).run_once()
+    assert result.status == "completed"
+    assert connector.completed[0][2] == {
+        "summary": "Ready", "token_count": 3, "secretary_name": "Not a credential"
+    }
+
 def test_malformed_claimed_task_is_failed_without_handler_dispatch():
     connector = FakeConnector(task(profile="../unsafe"))
     result = worker(connector).run_once()

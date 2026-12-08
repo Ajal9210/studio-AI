@@ -137,8 +137,18 @@ def _validate_metadata(value: Mapping[str, Any]) -> dict[str, Any]:
                 if not isinstance(key, str):
                     raise WorkerProtocolError("Task result keys must be strings.")
                 normalized = re.sub(r"[^a-z0-9]+", "_", key.lower()).strip("_")
-                if normalized in _FORBIDDEN_KEYS or normalized.endswith(("_path", "_filename", "_file_name", "_uri")):
-                    raise WorkerProtocolError("Local file fields are not allowed in Cloud results.")
+                key_parts = set(filter(None, normalized.split("_")))
+                sensitive_key_parts = {
+                    "token", "password", "secret", "credential", "authorization", "bearer",
+                }
+                if (
+                    normalized in _FORBIDDEN_KEYS
+                    or normalized.endswith(("_path", "_filename", "_file_name", "_uri"))
+                    or bool(key_parts & sensitive_key_parts)
+                    or "api_key" in normalized
+                    or "private_key" in normalized
+                ):
+                    raise WorkerProtocolError("Sensitive or local file fields are not allowed in Cloud results.")
                 clean[key[:128]] = visit(child, depth + 1)
             return clean
         if isinstance(item, (list, tuple)):
