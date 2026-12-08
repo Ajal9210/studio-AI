@@ -254,6 +254,7 @@ def test_local_paths_and_media_payloads_never_reach_cloud(bad_result):
         {"access_token": "synthetic-token"},
         {"refresh_token": "synthetic-token"},
         {"api_key": "synthetic-key"},
+        {"apiKey": "synthetic-key"},
         {"password": "synthetic-password"},
         {"secret": "synthetic-secret"},
         {"credential": "synthetic-credential"},

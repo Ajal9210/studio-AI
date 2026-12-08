@@ -145,6 +145,7 @@ def _validate_metadata(value: Mapping[str, Any]) -> dict[str, Any]:
                     normalized in _FORBIDDEN_KEYS
                     or normalized.endswith(("_path", "_filename", "_file_name", "_uri"))
                     or bool(key_parts & sensitive_key_parts)
+                    or normalized in {"apikey", "privatekey"}
                     or "api_key" in normalized
                     or "private_key" in normalized
                 ):
