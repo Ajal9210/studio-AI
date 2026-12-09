@@ -1,7 +1,9 @@
 name: Windows desktop real-test candidate build
 
 on:
-  # Manual only: beta distribution and automatic package builds are paused.
+  push:
+    branches:
+      - beta/windows-desktop-distribution
   workflow_dispatch:
 
 permissions:
