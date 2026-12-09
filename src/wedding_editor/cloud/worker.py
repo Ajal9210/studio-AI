@@ -136,20 +136,35 @@ def _validate_metadata(value: Mapping[str, Any]) -> dict[str, Any]:
             for key, child in item.items():
                 if not isinstance(key, str):
                     raise WorkerProtocolError("Task result keys must be strings.")
-                normalized = re.sub(r"[^a-z0-9]+", "_", key.lower()).strip("_")
-                key_parts = set(filter(None, normalized.split("_")))
-                sensitive_key_parts = {
-                    "token", "password", "secret", "credential", "authorization", "bearer",
+                snake_key = re.sub(r"([A-Z]+)([A-Z][a-z])", r"\1_\2", key)
+                snake_key = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", snake_key)
+                normalized = re.sub(r"[^a-z0-9]+", "_", snake_key.lower()).strip("_")
+                sensitive_names = {
+                    "token", "password", "secret", "credential", "authorization",
+                    "bearer", "api_key", "private_key",
                 }
+                sensitive_suffixes = (
+                    "_token", "_password", "_secret", "_credential",
+                    "_authorization", "_bearer", "_api_key", "_private_key",
+                )
+                sensitive_prefixes = (
+                    "password_", "secret_", "credential_", "authorization_",
+                    "bearer_", "api_key_", "private_key_",
+                )
+                sensitive_key = (
+                    normalized in sensitive_names
+                    or normalized.endswith(sensitive_suffixes)
+                    or normalized.startswith(sensitive_prefixes)
+                    or (normalized.startswith("token_") and normalized != "token_count")
+                )
                 if (
                     normalized in _FORBIDDEN_KEYS
                     or normalized.endswith(("_path", "_filename", "_file_name", "_uri"))
-                    or bool(key_parts & sensitive_key_parts)
-                    or normalized in {"apikey", "privatekey"}
-                    or "api_key" in normalized
-                    or "private_key" in normalized
+                    or sensitive_key
                 ):
-                    raise WorkerProtocolError("Sensitive or local file fields are not allowed in Cloud results.")
+                    raise WorkerProtocolError(
+                        "Sensitive or local file fields are not allowed in Cloud results."
+                    )
                 clean[key[:128]] = visit(child, depth + 1)
             return clean
         if isinstance(item, (list, tuple)):

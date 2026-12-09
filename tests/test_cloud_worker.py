@@ -253,8 +253,12 @@ def test_local_paths_and_media_payloads_never_reach_cloud(bad_result):
     [
         {"access_token": "synthetic-token"},
         {"refresh_token": "synthetic-token"},
+        {"accessToken": "synthetic-token"},
+        {"refreshToken": "synthetic-token"},
+        {"sessionToken": "synthetic-token"},
         {"api_key": "synthetic-key"},
         {"apiKey": "synthetic-key"},
+        {"privateKey": "synthetic-private-key"},
         {"password": "synthetic-password"},
         {"secret": "synthetic-secret"},
         {"credential": "synthetic-credential"},
@@ -288,7 +292,22 @@ def test_safe_metadata_keys_remain_allowed():
     }
 
 def test_malformed_claimed_task_is_failed_without_handler_dispatch():
-    connector = FakeConnector(task(profile="../unsafe"))
+    class MalformedClaimConnector(FakeConnector):
+        def claim_task(
+            self,
+            device_id: str,
+            supported_task_types: list[str] | None = None,
+            supported_profiles: list[str] | None = None,
+        ) -> dict[str, Any]:
+            self.claimed_types = supported_task_types
+            self.claimed_profiles = supported_profiles
+            assert self.task is not None
+            claimed = dict(self.task)
+            claimed["status"] = "running"
+            self.task["status"] = "running"
+            return {"task": claimed}
+
+    connector = MalformedClaimConnector(task(profile="../unsafe"))
     result = worker(connector).run_once()
     assert result.status == "rejected"
     assert connector.completed == []
