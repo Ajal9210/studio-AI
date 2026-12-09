@@ -5,8 +5,8 @@ import pytest
 from wedding_editor.analysis.wedding_events import (
     WeddingEventLabel,
     WeddingEventObservation,
-    WeddingEvidence,
     WeddingEventsDocument,
+    WeddingEvidence,
 )
 from wedding_editor.cloud.handlers import (
     build_cloud_task_handlers,
@@ -65,7 +65,12 @@ def _run(
         "shot_index": {"shot-001": ["media-001", 50, 250]},
     }
     envelope = CloudTaskEnvelope("task-001", "creative_plan", profile, prompt, payload)
-    return handler(envelope, CancellationToken())
+
+    class RunningTaskConnector:
+        def get_task(self, task_id: str) -> dict[str, str]:
+            return {"id": task_id, "status": "running"}
+
+    return handler(envelope, CancellationToken(RunningTaskConnector(), "task-001"))
 
 
 def test_builds_canonical_20_stage_plan_from_validated_evidence() -> None:

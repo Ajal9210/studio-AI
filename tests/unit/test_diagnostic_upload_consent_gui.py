@@ -16,6 +16,9 @@ class _Store:
     def load_token(self) -> str:
         return "test-token"
 
+    def load_session(self) -> tuple[dict[str, object], str]:
+        return self.load_settings(), self.load_token()
+
 
 def test_diagnostic_report_stays_local_without_explicit_consent(
     tmp_path: Path, monkeypatch

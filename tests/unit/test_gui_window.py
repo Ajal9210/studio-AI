@@ -129,6 +129,14 @@ def _write_index(output: Path, source: Path, files: list[dict[str, object]]) -> 
     return path
 
 
+def _activate_test_project(window: WeddingEditorWindow, config: AppConfig) -> None:
+    assert config.output_root is not None
+    folder = config.output_root / "project-20260101-000000-media-test"
+    folder.mkdir(exist_ok=True)
+    window.active_project_path = folder
+    window.active_project_payload = {"project_id": folder.name, "title": "Test project"}
+
+
 def _video_record(identifier: str = "m1") -> dict[str, object]:
     return {
         "id": identifier,
@@ -275,6 +283,7 @@ def test_open_project_reports_unknown_profile(
 
 
 def test_select_media_index_returns_when_cancelled(window: WeddingEditorWindow) -> None:
+    _activate_test_project(window, window.config)
     window.select_media_index()
 
     assert window.media_index_path is None
@@ -284,6 +293,7 @@ def test_select_media_index_returns_when_cancelled(window: WeddingEditorWindow) 
 def test_select_media_index_accepts_explicit_user_source_root(
     window: WeddingEditorWindow, config: AppConfig, monkeypatch
 ) -> None:
+    _activate_test_project(window, config)
     outside = config.project_root / "user-selected-originals"
     outside.mkdir()
     _dialogs_on(window).path = str(outside)
@@ -301,6 +311,7 @@ def test_select_media_index_accepts_explicit_user_source_root(
 def test_select_media_index_summarizes_videos_photos_audio(
     window: WeddingEditorWindow, config: AppConfig
 ) -> None:
+    _activate_test_project(window, config)
     source = config.source_roots[0]
     (source / "a.jpg").write_bytes(b"photo")
     (source / "b.wav").write_bytes(b"audio")
@@ -320,6 +331,7 @@ def test_select_media_index_summarizes_videos_photos_audio(
 def test_select_media_index_without_videos_sets_hint(
     window: WeddingEditorWindow, config: AppConfig
 ) -> None:
+    _activate_test_project(window, config)
     source = config.source_roots[0] / "photos-only"
     source.mkdir()
     (source / "a.jpg").write_bytes(b"photo")
@@ -818,8 +830,7 @@ def test_cloud_worker_requires_active_cloud_and_signed_license(
     from types import SimpleNamespace
 
     window.cloud_session_store = SimpleNamespace(
-        load_settings=lambda: {"base_url": "https://cloud.example"},
-        load_token=lambda: "test-token",
+        load_session=lambda: ({"base_url": "https://cloud.example"}, "test-token"),
     )
 
     class FakeConnector:
@@ -850,29 +861,35 @@ def test_cloud_worker_requires_active_cloud_and_signed_license(
     assert window._cloud_worker_license_active() is False
 
 
-def test_build_cloud_worker_stays_dormant_until_handlers_are_registered(
+def test_build_cloud_worker_registers_handler_but_does_not_start_it(
     window: WeddingEditorWindow, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from types import SimpleNamespace
 
     window.cloud_session_store = SimpleNamespace(
-        load_settings=lambda: {
-            "base_url": "https://cloud.example",
-            "device_id": "desktop-test-0001",
-        },
-        load_token=lambda: "test-token",
+        load_session=lambda: (
+            {"base_url": "https://cloud.example", "device_id": "desktop-test-0001"},
+            "test-token",
+        ),
     )
 
     class FakeConnector:
+        claim_calls = 0
+
         def __init__(self, _config: object) -> None:
             pass
+
+        def claim_task(self, *_args: object, **_kwargs: object) -> dict[str, object]:
+            type(self).claim_calls += 1
+            return {"task": None}
 
     monkeypatch.setattr(gui, "CloudConnector", FakeConnector)
 
     worker = window._build_cloud_worker()
 
     assert worker is not None
-    assert worker.enabled is False
+    assert worker.enabled is True
+    assert FakeConnector.claim_calls == 0
 
 
 def test_on_close_keeps_window_open_when_cloud_worker_does_not_stop(
@@ -1060,6 +1077,7 @@ def test_media_folder_selection_generates_index_and_starts_analysis(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     assert config.source_roots
+    _activate_test_project(window, config)
     started: list[str] = []
     monkeypatch.setattr(
         gui.filedialog,
@@ -1115,8 +1133,7 @@ def test_license_feature_status_distinguishes_selected_and_unselected_modules(
     from types import SimpleNamespace
 
     window.cloud_session_store = SimpleNamespace(
-        load_settings=lambda: {"base_url": "https://cloud.example"},
-        load_token=lambda: "test-token",
+        load_session=lambda: ({"base_url": "https://cloud.example"}, "test-token"),
     )
 
     class FakeConnector:
@@ -1147,4 +1164,4 @@ def test_license_feature_status_distinguishes_selected_and_unselected_modules(
     assert "✓ Ishlaydi" in messages["message"]
     assert "◐ Qisman ishlaydi" in messages["message"]
     assert "◷ Jarayonda" in messages["message"]
-    assert "✕ Tanlanmagan: litsenziyada yo‘q" in messages["message"]
+    assert "✕ Tanlanmagan: litsenziyada yo\u2018q" in messages["message"]

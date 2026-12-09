@@ -24,21 +24,23 @@ def test_wedding_profile_writes_twenty_scene_review_plan(
         "id": "wedding-camera-1",
         "relative_path": "camera.mp4",
         "extension": ".mp4",
-        "duration_seconds": 2.0,
+        "duration_seconds": 8.0,
         "streams": [
             {
                 "codec_type": "video", "avg_frame_rate": "25/1",
-                "duration": "2.0", "nb_frames": "50",
+                "duration": "8.0", "nb_frames": "200",
                 "width": 1920, "height": 1080,
             },
             {
                 "codec_type": "audio", "sample_rate": "48000",
-                "channels": 2, "duration": "2.0",
+                "channels": 2, "duration": "8.0",
             },
         ],
     }
     index.write_text(
-        json.dumps({"schema": "wedding-media-index/1", "source_root": str(source), "files": [record]}),
+        json.dumps(
+            {"schema": "wedding-media-index/1", "source_root": str(source), "files": [record]}
+        ),
         encoding="utf-8",
     )
     config = AppConfig(source_roots=(source,), output_root=output)
@@ -47,13 +49,13 @@ def test_wedding_profile_writes_twenty_scene_review_plan(
     def fake_analysis(index_path: Path, *, policy: Any, writer: Any, params: Any, limit=None):
         document = ShotsDocument(
             media_id="wedding-camera-1", relative_path="camera.mp4",
-            fps_num=25, fps_den=1, duration_frames=50, width=1920, height=1080,
+            fps_num=25, fps_den=1, duration_frames=200, width=1920, height=1080,
             detector={"name": "test"}, library={"test": "fixture"},
             shots=(
                 {"id": "wedding-shot-1", "media_id": "wedding-camera-1",
-                 "start_frame": 0, "end_frame": 25, "scene_score": 1.0},
+                 "start_frame": 0, "end_frame": 100, "scene_score": 1.0},
                 {"id": "wedding-shot-2", "media_id": "wedding-camera-1",
-                 "start_frame": 25, "end_frame": 50, "scene_score": 1.0},
+                 "start_frame": 100, "end_frame": 200, "scene_score": 1.0},
             ),
         )
         writer.write_json("shots.json", {
