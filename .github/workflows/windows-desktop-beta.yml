@@ -29,7 +29,13 @@ jobs:
         shell: pwsh
         run: |
           $archive = Join-Path $env:RUNNER_TEMP "ffmpeg.zip"
-          Invoke-WebRequest -Uri "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip" -OutFile $archive
+          Invoke-WebRequest -Uri "https://www.gyan.dev/ffmpeg/builds/packages/ffmpeg-9.0.2-essentials_build.zip" -OutFile $archive
+          $archiveExpected = @{ size = 114768076; sha256 = "60f467265b1e312373dbcd92200c2618a74850f98d3d078e94296bb3fa2047ba" }
+          $archiveFile = Get-Item $archive
+          $archiveHash = (Get-FileHash $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($archiveFile.Length -ne $archiveExpected.size -or $archiveHash -ne $archiveExpected.sha256) {
+            throw "FFmpeg archive pinned hajm yoki SHA-256 tekshiruvidan o'tmadi."
+          }
           $extract = Join-Path $env:RUNNER_TEMP "ffmpeg"
           Expand-Archive -Path $archive -DestinationPath $extract -Force
           $bin = Get-ChildItem -Path $extract -Directory -Recurse | Where-Object { (Test-Path (Join-Path $_.FullName "ffmpeg.exe")) -and (Test-Path (Join-Path $_.FullName "ffprobe.exe")) } | Select-Object -First 1

@@ -11,8 +11,8 @@ DefaultDirName={localappdata}\Programs\Studio AI
 DefaultGroupName=Studio AI
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
-ArchitecturesAllowed=x64
-ArchitecturesInstallIn64BitMode=x64
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=..\..\dist
 OutputBaseFilename=StudioAI-RealTestCandidate-Windows-x64-Setup
 Compression=lzma2/fast
@@ -64,7 +64,7 @@ ru.InstallRussian=Установить русский язык
 [Code]
 function SelectedAppLanguage: String;
 begin
-  Result := 'uz';
+  Result := ActiveLanguage();
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
@@ -79,6 +79,7 @@ begin
     ForceDirectories(SettingsDir);
     SettingsFile := SettingsDir + '\language.json';
     LanguageCode := SelectedAppLanguage();
-    SaveStringToFile(SettingsFile, '{"language":"' + LanguageCode + '"}', False);
+    if not FileExists(SettingsFile) then
+      SaveStringToFile(SettingsFile, '{"language":"' + LanguageCode + '"}', False);
   end;
 end;
