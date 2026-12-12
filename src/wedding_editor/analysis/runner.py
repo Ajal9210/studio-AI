@@ -12,6 +12,7 @@ from wedding_editor.core.safe_io import SafeWriter
 from wedding_editor.core.source_reader import SourceReader
 
 from .media_model import build_media_file
+from .source_paths import resolve_index_record_path
 from .scene_detector import detect_shots
 from .scene_params import SceneParams
 from .shots_io import ShotsDocument, merge_shards, read_shard, write_shard
@@ -39,9 +40,16 @@ def run_scene_detection(
         raise MediaError(f"Unable to read media index: {index_file}", hint=str(exc)) from exc
     if not isinstance(index, dict) or index.get("schema") != "wedding-media-index/1":
         raise MediaError("Unsupported media index schema.")
-    source_root = Path(index["source_root"]).resolve()
-    if policy.role_of(source_root) is not PathRole.SOURCE:
-        raise MediaError("Index source_root is not an approved source.")
+    raw_roots = index.get("source_roots")
+    if isinstance(raw_roots, list) and raw_roots:
+        roots = [Path(str(value)).resolve(strict=True) for value in raw_roots]
+        if any(policy.role_of(root) is not PathRole.SOURCE for root in roots):
+            raise MediaError("Index source_roots are not approved sources.")
+        source_root = roots[0]
+    else:
+        source_root = Path(index["source_root"]).resolve()
+        if policy.role_of(source_root) is not PathRole.SOURCE:
+            raise MediaError("Index source_root is not an approved source.")
     raw_records = index.get("files")
     if not isinstance(raw_records, list):
         raise MediaError("Media index files field must be a list.")
@@ -76,11 +84,12 @@ def run_scene_detection(
                     {"media_id": media.id, "error": "Existing shard invalid; never overwritten."}
                 )
             continue
-        source_path = (source_root / media.path).resolve()
-        if policy.role_of(source_path) is not PathRole.SOURCE or not source_path.is_file():
-            failed.append(
-                {"media_id": media.id, "error": "Source path missing or outside source root."}
+        try:
+            source_path = resolve_index_record_path(
+                record, source_root=source_root, policy=policy
             )
+        except MediaError as exc:
+            failed.append({"media_id": media.id, "error": str(exc)})
             continue
         try:
             shots = detect_shots(source_path, media, params, policy=policy, source_reader=reader)

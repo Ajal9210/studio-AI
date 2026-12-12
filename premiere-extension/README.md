@@ -13,15 +13,17 @@ This is a local CEP panel source for Premiere Pro 2023 (host version 23.x).
 
 ## Development installation
 
-Copy this folder's contents into:
+Close Premiere Pro first. Replace the entire existing extension folder with this repository folder's contents:
 
 %APPDATA%\Adobe\CEP\extensions\AIEditorBridge
+
+Do not merge with an older copy. The panel bundle version is 1.0.1. Restart Premiere Pro after copying. If the panel still has no "Local Bridge token" password field, Premiere is loading a different or stale extension folder.
 
 If Premiere does not list unsigned development extensions, configure Adobe CEP PlayerDebugMode for the installed CEP runtime according to Adobe's developer documentation, then restart Premiere. Do not change registry settings automatically.
 
 In Premiere, open Window > Extensions (Legacy) > AI Editor Bridge.
 
-Start the bridge from AI Editor, copy the displayed token into the panel, and connect. After generating an XML, use "XML'ni Premiere'ga uzatish". Review the XML path in the panel and click the import confirmation only when the correct separate Premiere project is active.
+Start the bridge from AI Editor. Its pairing dialog copies the device token to the clipboard. In the updated Premiere panel, paste that token into the "Local Bridge token" password field and click Connect. The token is stored locally for this Premiere installation. Never send the token to support or paste it into chat. After generating an XML, use "XML'ni Premiere'ga uzatish". Review the XML path in the panel and click the import confirmation only when the correct separate Premiere project is active.
 
 The panel source has not yet been installed or tested inside Premiere on this computer.
 

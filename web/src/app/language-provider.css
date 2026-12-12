@@ -1,0 +1,4 @@
+.global-language-switch{position:fixed;z-index:1000;top:14px;right:18px;display:flex;gap:3px;padding:4px;border:1px solid rgba(205,185,255,.2);border-radius:999px;background:rgba(16,13,25,.88);backdrop-filter:blur(16px);box-shadow:0 8px 30px rgba(0,0,0,.22)}
+.global-language-switch button{border:0;border-radius:999px;background:transparent;color:#b9b0c9;padding:7px 10px;font:600 10px/1.2 inherit;letter-spacing:.08em;cursor:pointer}
+.global-language-switch button.active{background:#d9c6ff;color:#21172e}
+@media(max-width:600px){.global-language-switch{top:auto;bottom:12px;right:12px}.global-language-switch button{padding:8px 10px}}

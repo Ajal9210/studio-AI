@@ -1,0 +1,58 @@
+name: Full integration regression tests
+
+on:
+  push:
+    branches:
+      - beta/fix-and-test
+      - beta/windows-desktop-distribution
+      - work/phase-1-integration-candidate
+      - work/phase-2-staff-security
+      - work/phase-4-web-cloud-workspace
+      - work/real-workstation-validation
+
+  pull_request:
+    branches:
+      - beta/windows-desktop-distribution
+      - feature/device-worker-lease-recovery
+      - work/phase-2-staff-security
+      - work/phase-1-integration-candidate
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: full-integration-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  desktop-python:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install desktop and test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e .
+          python -m pip install pytest pytest-cov hypothesis
+      - name: Compile desktop and validation modules
+        run: python -m compileall -q src tests tools/sync_validation
+      - name: Run complete desktop and connector test suite
+        run: python -m pytest -q
+
+  cep-client:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Run CEP Bridge client tests
+        run: node tools/sync_validation/test_cep_bridge_client.js

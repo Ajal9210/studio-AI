@@ -15,8 +15,10 @@ from pathlib import Path
 from typing import Any
 
 from wedding_editor.analysis import params_from_config
+from wedding_editor.analysis.edit_decisions import build_edit_decisions
 from wedding_editor.analysis.edl_builder import build_edl
 from wedding_editor.analysis.media_model import build_media_file
+from wedding_editor.analysis.source_paths import resolve_index_record_path
 from wedding_editor.analysis.quality import score_documents
 from wedding_editor.analysis.runner import run_scene_detection
 from wedding_editor.analysis.shots_io import SHOTS_SCHEMA, ShotsDocument
@@ -35,6 +37,10 @@ from wedding_editor.core.timeline_models import TimelineProject
 from wedding_editor.render.edl_adapter import build_render_job_from_edl
 from wedding_editor.render.plan import ResolvedAudioAsset, ResolvedAudioStream, ResolvedMediaAsset
 from wedding_editor.render.presets import get_render_preset
+from wedding_editor.wedding_scenario import (
+    build_wedding_scene_review_plan,
+    load_wedding_scenario,
+)
 
 
 def _claim_output(policy: ProtectionPolicy) -> SafeWriter:
@@ -134,6 +140,7 @@ def run_auto_pipeline(
     *,
     config: AppConfig,
     policy: ProtectionPolicy,
+    writer: SafeWriter | None = None,
     limit: int | None = None,
     sequence_name: str = "AI Editor Auto Edit",
     profile_id: str | None = None,
@@ -160,9 +167,16 @@ def run_auto_pipeline(
         raise MediaError("Media index JSON o'qilmadi.", hint=str(exc)) from exc
     if not isinstance(payload, dict) or payload.get("schema") != "wedding-media-index/1":
         raise MediaError("Media index sxemasi wedding-media-index/1 bo'lishi kerak.")
-    source_root = Path(str(payload.get("source_root", ""))).resolve(strict=True)
-    if policy.role_of(source_root) is not PathRole.SOURCE:
-        raise MediaError("Media index source_root tasdiqlangan SOURCE emas.")
+    raw_roots = payload.get("source_roots")
+    if isinstance(raw_roots, list) and raw_roots:
+        source_roots = [Path(str(value)).resolve(strict=True) for value in raw_roots]
+        if any(policy.role_of(root) is not PathRole.SOURCE for root in source_roots):
+            raise MediaError("Media index source_roots tasdiqlangan SOURCE emas.")
+        source_root = source_roots[0]
+    else:
+        source_root = Path(str(payload.get("source_root", ""))).resolve(strict=True)
+        if policy.role_of(source_root) is not PathRole.SOURCE:
+            raise MediaError("Media index source_root tasdiqlangan SOURCE emas.")
     records = payload.get("files")
     if not isinstance(records, list) or not records:
         raise MediaError("Media index ichida fayllar ro'yxati bo'sh.")
@@ -179,7 +193,18 @@ def run_auto_pipeline(
     if not video_records:
         raise MediaError("Tahlil qilish uchun video topilmadi.")
 
-    writer = _claim_output(policy)
+    if writer is None:
+        writer = _claim_output(policy)
+    else:
+        writer.ensure_root(fresh=False)
+        workspace = writer.root.resolve(strict=True)
+        approved_output = policy.output_root.resolve(strict=True)
+        if (
+            not workspace.is_relative_to(approved_output)
+            or policy.role_of(workspace) is not PathRole.OUTPUT
+        ):
+            raise MediaError("Provided job workspace is outside the approved OUTPUT root.")
+
     analysis_modules = (
         set(profile.analysis_modules)
         if profile is not None
@@ -227,6 +252,18 @@ def run_auto_pipeline(
             "Tahlil natijasidagi shots.json validatsiyadan o'tmadi.", hint=str(exc)
         ) from exc
 
+    wedding_review_path: str | None = None
+    if profile is not None and profile.project_type == "wedding":
+        wedding_scenario = load_wedding_scenario()
+        detected_shot_ids = [
+            shot.id for document in documents for shot in document.shots
+        ]
+        wedding_review_plan = build_wedding_scene_review_plan(
+            wedding_scenario, detected_shot_ids
+        )
+        writer.write_json("wedding_scene_review.json", wedding_review_plan)
+        wedding_review_path = str(writer.root / "wedding_scene_review.json")
+
     sequence = EDLSchema(
         sequence_fps_num=profile.fps_num if profile else config.export.sequence_fps_num,
         sequence_fps_den=profile.fps_den if profile else config.export.sequence_fps_den,
@@ -251,9 +288,9 @@ def run_auto_pipeline(
         if record is None:
             raise MediaError(f"EDL media ID indexda topilmadi: {media_id}")
         media = build_media_file(record)
-        source_path = (source_root / media.path).resolve(strict=True)
-        if policy.role_of(source_path) is not PathRole.SOURCE or not source_path.is_file():
-            raise MediaError(f"Manba fayli SOURCE chegarasidan tashqarida: {media.path}")
+        source_path = resolve_index_record_path(
+            record, source_root=source_root, policy=policy
+        )
         media_paths[media_id] = str(source_path)
         media_durations[media_id] = media.duration_frames
         audio_streams[media_id] = _audio_streams_from_record(record)
@@ -291,16 +328,9 @@ def run_auto_pipeline(
     music_duration_frames: int | None = None
     music_id: str | None = None
     if music_record is not None:
-        relative_music = Path(str(music_record.get("relative_path", "")))
-        if relative_music.is_absolute() or ".." in relative_music.parts:
-            raise MediaError("Music path escapes the approved source root.")
-        music_path = (source_root / relative_music).resolve(strict=True)
-        if (
-            not music_path.is_file()
-            or not music_path.is_relative_to(source_root)
-            or policy.role_of(music_path) is not PathRole.SOURCE
-        ):
-            raise MediaError("Music source is outside the approved SOURCE root.")
+        music_path = resolve_index_record_path(
+            music_record, source_root=source_root, policy=policy
+        )
         try:
             music_seconds = float(music_record["duration_seconds"])
         except (KeyError, TypeError, ValueError) as exc:
@@ -310,12 +340,82 @@ def run_auto_pipeline(
         music_duration_frames = round(music_seconds * sequence.fps)
         music_id = str(music_record.get("id", "")) or None
 
-    edl = build_edl(
-        documents,
-        selected_shot_ids=quality_report["selected_shot_ids"],
-        sequence=sequence,
-        music_id=music_id,
-    )
+    edit_decisions_payload: dict[str, Any] | None = None
+    if profile is not None:
+        raw_scores = quality_report.get("shots", [])
+        if not isinstance(raw_scores, list):
+            raise MediaError("Quality report shots must be a list.")
+        score_map: dict[str, float] = {}
+        for item in raw_scores:
+            if not isinstance(item, dict):
+                continue
+            shot_id = item.get("shot_id")
+            total = item.get("total")
+            if (
+                isinstance(shot_id, str)
+                and isinstance(total, (int, float))
+                and not isinstance(total, bool)
+                and math.isfinite(float(total))
+            ):
+                score_map[shot_id] = float(total)
+        raw_eligible_ids = quality_report.get("selected_shot_ids", [])
+        if not isinstance(raw_eligible_ids, list) or not all(
+            isinstance(shot_id, str) for shot_id in raw_eligible_ids
+        ):
+            raise MediaError("Quality report selected_shot_ids is invalid.")
+        eligible_ids = set(raw_eligible_ids)
+        decision_result = build_edit_decisions(
+            documents,
+            score_map,
+            profile,
+            sequence=sequence,
+            minimum_quality=0.0,
+            music_id=music_id,
+            eligible_shot_ids=eligible_ids,
+        )
+        edl = decision_result.edl
+        selected_ids_after_pacing = [
+            decision.shot_id for decision in decision_result.decisions if decision.selected
+        ]
+        quality_report["selected_shot_ids"] = selected_ids_after_pacing
+        quality_report["selected_count"] = len(selected_ids_after_pacing)
+        quality_report["selection_ratio"] = round(
+            len(selected_ids_after_pacing) / max(1, int(quality_report["shot_count"])),
+            4,
+        )
+        quality_report["profile_pacing"] = {
+            "minimum_seconds": profile.shot_min_seconds,
+            "maximum_seconds": profile.shot_max_seconds,
+            "excluded_short_shots": sum(
+                decision.reason == "shorter_than_profile_minimum"
+                for decision in decision_result.decisions
+            ),
+            "long_shots_recommended_for_review": sum(
+                decision.reason == "selected_long_shot_review_recommended"
+                for decision in decision_result.decisions
+            ),
+        }
+        edit_decisions_payload = {
+            "schema": "ai-editor-edit-decisions/1",
+            "profile_id": profile.profile_id,
+            "decisions": [
+                {
+                    "shot_id": decision.shot_id,
+                    "selected": decision.selected,
+                    "score": decision.score,
+                    "duration_seconds": round(decision.duration_seconds, 4),
+                    "reason": decision.reason,
+                }
+                for decision in decision_result.decisions
+            ],
+        }
+    else:
+        edl = build_edl(
+            documents,
+            selected_shot_ids=quality_report["selected_shot_ids"],
+            sequence=sequence,
+            music_id=music_id,
+        )
 
     render_job_report: dict[str, Any] = {
         "schema": "ai-editor-render-job-report/1",
@@ -421,6 +521,8 @@ def run_auto_pipeline(
         audio_streams=audio_streams,
     )
     writer.write_json("quality_report.json", quality_report)
+    if edit_decisions_payload is not None:
+        writer.write_json("edit_decisions.json", edit_decisions_payload)
     writer.write_json("edl.json", edl.model_dump(mode="json"))
     writer.write_text("premiere_import.xml", xml_text)
     report = {
@@ -451,13 +553,13 @@ def run_auto_pipeline(
             ["camera_sync"] if "camera_sync" not in analysis_modules else []
         ),
         "profile_settings_applied": (
-            ["sequence_format", "sequence_name"]
+            ["sequence_format", "sequence_name", "shot_pacing"]
             + (["camera_sync"] if "camera_sync" in analysis_modules else [])
             if profile is not None
             else ["user_export_configuration"]
         ),
         "profile_settings_pending": (
-            ["shot_pacing", "transition_effects", "color_look", "beat_sync"]
+            ["transition_effects", "color_look", "beat_sync"]
             if profile is not None
             else []
         ),
@@ -466,6 +568,12 @@ def run_auto_pipeline(
         "shots": sum(len(item.shots) for item in documents),
         "selected_shots": len(quality_report["selected_shot_ids"]),
         "quality_report": str(writer.root / "quality_report.json"),
+        "edit_decisions": (
+            str(writer.root / "edit_decisions.json")
+            if edit_decisions_payload is not None
+            else None
+        ),
+        "profile_pacing": quality_report.get("profile_pacing"),
         "music_included": music_path is not None,
         "original_audio_included": any(audio_streams.values()),
         "original_audio_track_count": max(
@@ -482,6 +590,12 @@ def run_auto_pipeline(
         in {"mixed_original_audio_and_music", "music_only"},
         "edl_json": str(writer.root / "edl.json"),
         "sync_report": str(writer.root / "sync_report.json"),
+        "wedding_scene_review": wedding_review_path,
+        "wedding_scene_classification_status": (
+            "pending_semantic_scene_classifier"
+            if wedding_review_path is not None
+            else "not_applicable"
+        ),
         "sync_status": sync_report["status"],
         "automatic_timeline_alignment": False,
         "source_policy": "read_only",

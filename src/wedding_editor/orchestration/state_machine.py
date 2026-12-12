@@ -14,7 +14,10 @@ class InvalidJobTransitionError(ValueError):
 _TRANSITIONS: dict[JobState, frozenset[JobState]] = {
     JobState.CREATED: frozenset({JobState.PREFLIGHT}),
     JobState.PREFLIGHT: frozenset({JobState.INGESTING, JobState.WAITING_FOR_USER}),
-    JobState.INGESTING: frozenset({JobState.ANALYZING, JobState.WAITING_FOR_USER}),
+    # A composite local adapter may perform analysis, sync, planning and QC atomically.
+    JobState.INGESTING: frozenset(
+        {JobState.ANALYZING, JobState.QUALITY_CHECK, JobState.WAITING_FOR_USER}
+    ),
     JobState.ANALYZING: frozenset(
         {JobState.SYNCHRONIZING, JobState.PLANNING, JobState.WAITING_FOR_USER}
     ),

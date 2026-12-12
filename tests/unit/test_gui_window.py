@@ -10,6 +10,7 @@ from __future__ import annotations
 import contextlib
 import json
 import queue
+import threading
 import tkinter as tk
 from pathlib import Path
 from tkinter import ttk
@@ -20,7 +21,7 @@ import pytest
 import wedding_editor.gui as gui
 from wedding_editor.core.config import AppConfig
 from wedding_editor.core.errors import ConfigError
-from wedding_editor.core.policy import build_policy
+from wedding_editor.core.policy import PathRole, build_policy
 from wedding_editor.gui import PROJECT_SCHEMA, WeddingEditorWindow
 
 MEDIA_INDEX_SCHEMA = "wedding-media-index/1"
@@ -54,6 +55,10 @@ class FakeDialogs:
         self.calls.append(("openfilename", args))
         return self.path
 
+    def askdirectory(self, *args: object, **_kwargs: object) -> str:
+        self.calls.append(("askdirectory", args))
+        return self.path
+
     @property
     def last(self) -> tuple[str, tuple[object, ...]]:
         return self.calls[-1]
@@ -82,7 +87,10 @@ def _dialogs_on(window: WeddingEditorWindow) -> FakeDialogs:
 
 @pytest.fixture
 def tk_root() -> tk.Tk:
-    root = tk.Tk()
+    try:
+        root = tk.Tk()
+    except tk.TclError as exc:
+        pytest.skip(f"Tk/Tcl GUI runtime is unavailable on this CI runner: {exc}")
     root.withdraw()
     yield root
     with contextlib.suppress(tk.TclError):
@@ -270,60 +278,57 @@ def test_select_media_index_returns_when_cancelled(window: WeddingEditorWindow) 
     window.select_media_index()
 
     assert window.media_index_path is None
-    assert _dialogs_on(window).last[0] == "openfilename"
+    assert _dialogs_on(window).last[0] == "askdirectory"
 
 
-def test_select_media_index_rejects_invalid_payload(
-    window: WeddingEditorWindow, config: AppConfig
+def test_select_media_index_accepts_explicit_user_source_root(
+    window: WeddingEditorWindow, config: AppConfig, monkeypatch
 ) -> None:
-    assert config.output_root is not None
-    bad = config.output_root / "bad.json"
-    bad.write_text(json.dumps({"schema": "other"}), encoding="utf-8")
-    _dialogs_on(window).path = str(bad)
+    outside = config.project_root / "user-selected-originals"
+    outside.mkdir()
+    _dialogs_on(window).path = str(outside)
+    monkeypatch.setattr(window, "start_premiere_bridge", lambda: None)
+    monkeypatch.setattr(window, "start_ai_core_montage", lambda: None)
 
     window.select_media_index()
 
-    assert window.media_index_path is None
-    assert _dialogs_on(window).last[0] == "error"
+    assert window.media_index_path is not None
+    assert window.media_index_path.is_file()
+    assert window.policy.role_of(outside) is PathRole.SOURCE
+    assert _dialogs_on(window).last[0] == "info"
 
 
 def test_select_media_index_summarizes_videos_photos_audio(
     window: WeddingEditorWindow, config: AppConfig
 ) -> None:
-    assert config.output_root is not None
     source = config.source_roots[0]
-    records: list[dict[str, object]] = [
-        _video_record("m1"),
-        {"id": "p1", "relative_path": "a.jpg", "extension": ".jpg"},
-        {"id": "a1", "relative_path": "b.wav", "extension": ".wav", "duration_seconds": "x"},
-    ]
-    index = _write_index(config.output_root, source, records)
-    _dialogs_on(window).path = str(index)
+    (source / "a.jpg").write_bytes(b"photo")
+    (source / "b.wav").write_bytes(b"audio")
+    _dialogs_on(window).path = str(source)
+    window.start_ai_core_montage = lambda: None  # type: ignore[method-assign]
 
     window.select_media_index()
 
-    assert window.media_index_path == index
+    assert window.media_index_path is not None
+    assert window.media_index_path.is_file()
     assert len(window.video_choice_by_label) == 1
     assert window.video_combo.cget("values") == tuple(window.video_choice_by_label)
-    assert "3 yozuv" in str(window.media_status.cget("text"))
+    assert "3 fayl" in str(window.media_status.cget("text"))
     assert _dialogs_on(window).last[0] == "info"
 
 
 def test_select_media_index_without_videos_sets_hint(
     window: WeddingEditorWindow, config: AppConfig
 ) -> None:
-    assert config.output_root is not None
-    index = _write_index(
-        config.output_root,
-        config.source_roots[0],
-        [{"id": "p1", "relative_path": "a.jpg", "extension": ".jpg"}],
-    )
-    _dialogs_on(window).path = str(index)
+    source = config.source_roots[0] / "photos-only"
+    source.mkdir()
+    (source / "a.jpg").write_bytes(b"photo")
+    _dialogs_on(window).path = str(source)
 
     window.select_media_index()
 
     assert window.video_choice_by_label == {}
-    assert window.video_combo.get() == "Indeksda video klip topilmadi"
+    assert window.video_combo.get() == "Video fayl topilmadi"
 
 
 # --- single clip render ----------------------------------------------------
@@ -425,6 +430,88 @@ def test_poll_render_result_reschedules_when_empty(
 
 
 # --- auto montage ----------------------------------------------------------
+
+
+
+def test_start_ai_core_montage_requires_index(window: WeddingEditorWindow) -> None:
+    window.start_ai_core_montage()
+
+    assert "Avval media indeksini tanlang" in str(window.preview_status.cget("text"))
+    assert window.auto_running is False
+
+
+def test_ai_core_worker_stops_at_review_checkpoint(
+    window: WeddingEditorWindow, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    assert window.policy.output_root is not None
+    plan = SimpleNamespace(
+        request=SimpleNamespace(job_id="synthetic-job"),
+        policy=window.policy,
+    )
+    checkpoint = SimpleNamespace(job_state=SimpleNamespace(value="waiting_for_user"))
+    monkeypatch.setattr(gui, "build_desktop_pipeline_plan", lambda *_a, **_k: plan)
+    monkeypatch.setattr(gui, "run_desktop_pipeline_job", lambda *_a, **_k: checkpoint)
+    results: queue.Queue[tuple[bool, dict[str, object] | Exception]] = queue.Queue()
+
+    WeddingEditorWindow._ai_core_worker(
+        tmp_path / "index.json",
+        window.config,
+        window.policy,
+        "wedding_cinematic",
+        results,
+        threading.Event(),
+    )
+
+    succeeded, report = results.get_nowait()
+    assert succeeded is True
+    assert isinstance(report, dict)
+    assert report["_ai_core_state"] == "waiting_for_user"
+    assert report["_ai_core_plan"] is plan
+    assert report["_ai_core_checkpoint"] is checkpoint
+
+
+def test_ai_core_resume_worker_requires_explicit_approval(
+    window: WeddingEditorWindow, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    plan = SimpleNamespace(
+        request=SimpleNamespace(job_id="synthetic-job"),
+        policy=window.policy,
+    )
+    checkpoint = SimpleNamespace(job_state=SimpleNamespace(value="waiting_for_user"))
+    completed = SimpleNamespace(job_state=SimpleNamespace(value="completed"))
+    captured: dict[str, object] = {}
+
+    def fake_run(_plan: object, **kwargs: object) -> object:
+        captured.update(kwargs)
+        approval = kwargs["approval_granted"]
+        assert callable(approval)
+        assert approval(checkpoint) is True
+        assert kwargs["resume_from"] is checkpoint
+        return completed
+
+    monkeypatch.setattr(gui, "run_desktop_pipeline_job", fake_run)
+    results: queue.Queue[tuple[bool, dict[str, object] | Exception]] = queue.Queue()
+
+    WeddingEditorWindow._ai_core_resume_worker(
+        plan, checkpoint, results, threading.Event()
+    )
+
+    succeeded, report = results.get_nowait()
+    assert succeeded is True
+    assert isinstance(report, dict)
+    assert report["_ai_core_state"] == "completed"
+
+
+def test_cancel_ai_core_montage_requests_safe_cancellation(
+    window: WeddingEditorWindow,
+) -> None:
+    window.auto_running = True
+    window.ai_core_cancel_event = threading.Event()
+
+    window.cancel_ai_core_montage()
+
+    assert window.ai_core_cancel_event.is_set()
+    assert "Bekor qilish so'rovi yuborildi" in str(window.preview_status.cget("text"))
 
 
 def test_start_auto_montage_requires_index(window: WeddingEditorWindow) -> None:
@@ -565,9 +652,29 @@ def test_poll_auto_result_reschedules_when_empty(
 # --- premiere bridge -------------------------------------------------------
 
 
+def _allow_test_license(monkeypatch: pytest.MonkeyPatch) -> None:
+    class _Decision:
+        state = "active"
+        can_start_jobs = True
+
+    class _Runtime:
+        def status(self) -> _Decision:
+            return _Decision()
+
+    class _Credential:
+        token = "test-token"
+
+    class _Store:
+        def load_or_create(self) -> _Credential:
+            return _Credential()
+
+    monkeypatch.setattr(gui, "_create_license_runtime", _Runtime)
+    monkeypatch.setattr(gui, "BridgeCredentialStore", _Store)
+
+
 class FakeBridge:
-    def __init__(self) -> None:
-        self.token = "test-token"
+    def __init__(self, *_args: object, **kwargs: object) -> None:
+        self.token = str(kwargs.get("token") or "test-token")
         self.stopped = False
 
     def start(self) -> tuple[str, int]:
@@ -579,19 +686,35 @@ class FakeBridge:
     def enqueue_import_xml(self, path: str) -> dict[str, str]:
         return {"id": "abc123", "path": path}
 
+    def preflight_package(self, _path: str) -> dict[str, object]:
+        return {
+            "receipt_id": "r" * 32,
+            "media_count": 2,
+            "xml_sha256": "a" * 64,
+        }
+
+    def confirm_package_import(self, _receipt_id: str, *, confirmed: bool) -> dict[str, str]:
+        assert confirmed is True
+        return {"id": "abc123"}
+
 
 def test_start_premiere_bridge_success(
     window: WeddingEditorWindow, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(gui, "PremiereBridge", lambda _root: FakeBridge())
+    _allow_test_license(monkeypatch)
+    window.active_source_root = None
+    monkeypatch.setattr(gui, "PremiereBridge", lambda _root, **kwargs: FakeBridge(**kwargs))
+    shown_tokens: list[str] = []
+    monkeypatch.setattr(window, "_show_bridge_pairing_token", shown_tokens.append)
 
     window.start_premiere_bridge()
 
+    assert shown_tokens == ["test-token"]
     assert isinstance(window.premiere_bridge, FakeBridge)
     assert str(window.bridge_button.cget("state")) == "disabled"
     status = str(window.preview_status.cget("text"))
     assert "127.0.0.1:8123" in status
-    assert "test-token" in status
+    assert "clipboard" in status.lower()
 
 
 def test_start_premiere_bridge_is_idempotent(window: WeddingEditorWindow) -> None:
@@ -605,7 +728,9 @@ def test_start_premiere_bridge_is_idempotent(window: WeddingEditorWindow) -> Non
 def test_start_premiere_bridge_reports_os_error(
     window: WeddingEditorWindow, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    def boom(_root: object) -> FakeBridge:
+    _allow_test_license(monkeypatch)
+
+    def boom(_root: object, **_kwargs: object) -> FakeBridge:
         raise OSError("port band")
 
     monkeypatch.setattr(gui, "PremiereBridge", boom)
@@ -622,45 +747,52 @@ def test_send_to_premiere_requires_bridge(window: WeddingEditorWindow) -> None:
     assert "Avval Premiere Bridge'ni yoqing" in str(window.preview_status.cget("text"))
 
 
-def test_send_to_premiere_requires_xml(window: WeddingEditorWindow) -> None:
+def test_send_to_premiere_requires_xml(
+    window: WeddingEditorWindow, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _allow_test_license(monkeypatch)
     window.premiere_bridge = FakeBridge()  # type: ignore[assignment]
 
     window.send_to_premiere()
 
-    assert "Premiere XML topilmadi" in str(window.preview_status.cget("text"))
+    assert "Handoff manifest tanlanmadi" in str(window.preview_status.cget("text"))
 
 
 def test_send_to_premiere_reports_enqueue_error(
-    window: WeddingEditorWindow, config: AppConfig
+    window: WeddingEditorWindow, config: AppConfig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    _allow_test_license(monkeypatch)
     assert config.output_root is not None
-    xml = config.output_root / "x.xml"
-    xml.write_text("<xmeml/>", encoding="utf-8")
+    manifest = config.output_root / "handoff.json"
+    manifest.write_text("{}", encoding="utf-8")
     bridge = FakeBridge()
 
-    def boom(_path: str) -> dict[str, str]:
+    def boom(_receipt_id: str, *, confirmed: bool) -> dict[str, str]:
         raise ValueError("navbat to'la")
 
-    bridge.enqueue_import_xml = boom  # type: ignore[method-assign]
+    bridge.confirm_package_import = boom  # type: ignore[method-assign]
     window.premiere_bridge = bridge  # type: ignore[assignment]
-    window.auto_xml_path = xml
+    _dialogs_on(window).path = str(manifest)
 
     window.send_to_premiere()
 
-    assert "XML uzatilmadi: navbat to'la" in str(window.preview_status.cget("text"))
+    assert "Import navbatga qo'shilmadi: navbat to'la" in str(window.preview_status.cget("text"))
 
 
-def test_send_to_premiere_queues_command(window: WeddingEditorWindow, config: AppConfig) -> None:
+def test_send_to_premiere_queues_command(
+    window: WeddingEditorWindow, config: AppConfig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _allow_test_license(monkeypatch)
     assert config.output_root is not None
-    xml = config.output_root / "x.xml"
-    xml.write_text("<xmeml/>", encoding="utf-8")
+    manifest = config.output_root / "handoff.json"
+    manifest.write_text("{}", encoding="utf-8")
     window.premiere_bridge = FakeBridge()  # type: ignore[assignment]
-    window.auto_xml_path = xml
+    _dialogs_on(window).path = str(manifest)
 
     window.send_to_premiere()
 
     status = str(window.preview_status.cget("text"))
-    assert "XML Premiere paneliga yuborildi" in status
+    assert "Import buyrug'i navbatga qo'shildi" in status
     assert "abc123" in status
 
 
@@ -835,3 +967,100 @@ def test_create_project_falls_back_to_default_slug(config: AppConfig) -> None:
 
     assert folder.name.endswith("-tuy")
     assert payload["title"] == "😀🎬"
+
+
+
+def test_media_folder_selection_generates_index_and_starts_analysis(
+    window: WeddingEditorWindow,
+    config: AppConfig,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    assert config.source_roots
+    started: list[str] = []
+    monkeypatch.setattr(
+        gui.filedialog,
+        "askdirectory",
+        lambda **_kwargs: str(config.source_roots[0]),
+        raising=False,
+    )
+    monkeypatch.setattr(
+        window,
+        "start_ai_core_montage",
+        lambda: started.append("started"),
+    )
+
+    window.select_media_index()
+
+    assert window.media_index_path is not None
+    assert window.media_index_path.is_file()
+    assert window.media_index_path.parent.name == "media-indexes"
+    assert len(window.video_choice_by_label) == 1
+    assert started == ["started"]
+    assert (config.source_roots[0] / "original.mp4").read_bytes() == b"original-media-placeholder"
+    assert _dialogs_on(window).last[0] == "info"
+
+
+
+def test_diagnostic_json_is_created_automatically_without_exposing_exception_text(
+    window: WeddingEditorWindow,
+    tmp_path: Path,
+) -> None:
+    from wedding_editor.cloud.session import CloudSessionStore
+
+    window.cloud_session_store = CloudSessionStore(tmp_path / "studio-data")
+    window._report_safe_diagnostic(
+        "GUI_CALLBACK_FAILED",
+        "gui_callback",
+        RuntimeError("C:/Users/private/Videos/secret.mp4"),
+    )
+
+    reports = list((tmp_path / "studio-data" / "diagnostics").glob("*.json"))
+    assert len(reports) == 1
+    payload = json.loads(reports[0].read_text(encoding="utf-8"))
+    assert payload["error_code"] == "GUI_CALLBACK_FAILED"
+    assert payload["action"] == "gui_callback"
+    assert "secret.mp4" not in reports[0].read_text(encoding="utf-8")
+    assert "C:/Users/private" not in reports[0].read_text(encoding="utf-8")
+
+
+
+def test_license_feature_status_distinguishes_selected_and_unselected_modules(
+    window: WeddingEditorWindow,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from types import SimpleNamespace
+
+    window.cloud_session_store = SimpleNamespace(
+        load_settings=lambda: {"base_url": "https://cloud.example"},
+        load_token=lambda: "test-token",
+    )
+
+    class FakeConnector:
+        def __init__(self, _config: object) -> None:
+            pass
+
+        def get_license(self) -> dict[str, object]:
+            return {
+                "plan_code": "automatic_montage",
+                "subscription_status": "active",
+                "selected_features": [
+                    "media_analyzer",
+                    "scene_intelligence",
+                    "synchronization",
+                ],
+            }
+
+    messages: dict[str, str] = {}
+    monkeypatch.setattr(gui, "CloudConnector", FakeConnector)
+    monkeypatch.setattr(
+        gui.messagebox,
+        "showinfo",
+        lambda title, message, **_kwargs: messages.update(title=title, message=message),
+    )
+
+    window.show_license_features()
+
+    assert "✓ Ishlaydi" in messages["message"]
+    assert "◐ Qisman ishlaydi" in messages["message"]
+    assert "◷ Jarayonda" in messages["message"]
+    assert "✕ Tanlanmagan: litsenziyada yo‘q" in messages["message"]

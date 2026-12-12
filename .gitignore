@@ -76,3 +76,10 @@ tools/uv.zip
 
 # Local editor state
 .vscode/*.code-workspace
+
+# Monorepo web and cloud API generated/local data
+web/node_modules/
+web/.next/
+cloud-api/.env
+cloud-api/*.db
+cloud-api/**/*.db

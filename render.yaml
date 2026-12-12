@@ -1,0 +1,46 @@
+services:
+  - type: web
+    name: studio-ai-web-beta
+    runtime: node
+    plan: free
+    region: singapore
+    rootDir: web
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    healthCheckPath: /
+    autoDeployTrigger: off
+    envVars:
+      # Enter the API's public HTTPS origin from the Render dashboard.
+      - key: STUDIO_API_BASE_URL
+        sync: false
+
+  - type: web
+    name: studio-ai-api-beta
+    runtime: python
+    plan: free
+    region: singapore
+    rootDir: cloud-api
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/v1/ready
+    autoDeployTrigger: off
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: SESSION_SECRET_KEY
+        generateValue: true
+      - key: BETA_INVITE_CODE
+        sync: false
+      - key: FRONTEND_BASE_URL
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
+      # Optional: configure both client values to enable Google OAuth.
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: GOOGLE_REDIRECT_URI
+        sync: false

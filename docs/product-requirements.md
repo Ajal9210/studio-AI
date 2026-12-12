@@ -5,6 +5,20 @@ Publisher: **KARIMOV PRODUCTION**
 
 ## Product boundary
 
+Studio AI is a full AI assistant that works inside Adobe Premiere Pro. Premiere is
+the creative workspace; Studio AI is not a standalone replacement video editor.
+The Premiere panel is the primary AI assistant interface, Desktop is a small
+background Bridge/Cloud helper, and the website personal account is the complete
+activity, usage, payment and monthly reporting centre.
+
+The Premiere panel must focus on conversational creative assistance and real
+editing capabilities. It must not become an activity-history, billing or
+diagnostics dashboard. Desktop shows concise connection/sync status and limited
+recent information, then directs users to the website for complete reports.
+Full details and acceptance criteria are defined in
+[Studio AI Product Experience Contract](STUDIO_AI_PRODUCT_EXPERIENCE_CONTRACT.md).
+
+
 Studio AI is a universal AI video-production assistant that prepares and controls
 editing workflows with Adobe Premiere Pro. It is not a replacement for Premiere
 and is not limited to wedding editing.

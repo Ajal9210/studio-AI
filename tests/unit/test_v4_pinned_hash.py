@@ -7,6 +7,7 @@ Barcha testlar **sintetik** paket bilan ishlaydi (``tmp_path`` ichida). Real
 from __future__ import annotations
 
 import hashlib
+import os
 from pathlib import Path
 
 import pytest
@@ -193,6 +194,7 @@ class TestVerify:
             pinned.binary("ffplay.exe")
 
 
+@pytest.mark.skipif(os.name != "nt", reason="Exclusive Win32 file handles require Windows")
 class TestOpenVerified:
     def test_open_verified_yields_metadata(self, pkg) -> None:
         _root, bin_dir, _lock = pkg

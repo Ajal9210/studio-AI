@@ -97,6 +97,30 @@ def test_invalid_quality_threshold_is_rejected(threshold: float) -> None:
         build_edit_decisions((_document(),), {}, _profile(), minimum_quality=threshold)
 
 
+
+def test_float_scores_apply_profile_pacing_and_quality_eligibility() -> None:
+    result = build_edit_decisions(
+        (_document(),),
+        {"shot-1": 0.8, "shot-2": 0.9, "shot-3": 0.95},
+        _profile(minimum=1.1),
+        minimum_quality=0.0,
+        eligible_shot_ids={"shot-1", "shot-2"},
+    )
+    assert [item.shot_id for item in result.decisions if item.selected] == ["shot-1"]
+    assert result.decisions[1].reason == "shorter_than_profile_minimum"
+    assert result.decisions[2].reason == "below_quality_threshold"
+
+
+@pytest.mark.parametrize("score", [True, -0.1, 1.1, float("nan")])
+def test_invalid_float_scores_are_rejected(score: float) -> None:
+    with pytest.raises(MediaError, match="between 0 and 1"):
+        build_edit_decisions(
+            (_document(),),
+            {"shot-1": score},
+            _profile(),
+        )
+
+
 def test_no_qualifying_shots_is_rejected() -> None:
     with pytest.raises(MediaError, match="No shots passed"):
         build_edit_decisions(

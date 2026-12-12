@@ -1,6 +1,6 @@
 [project]
 name = "ai-editor"
-version = "0.1.0"
+version = "0.0.1.1"
 description = "Studio AI: universal video production assistant with local media protection and Adobe Premiere integration"
 readme = "README.md"
 requires-python = ">=3.12,<3.13"

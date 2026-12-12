@@ -10,9 +10,14 @@ aniqlanadi.
 
 from __future__ import annotations
 
+import contextlib
+import hashlib
 import json
 import math
+import os
 import subprocess
+import tempfile
+from uuid import uuid4
 from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
@@ -40,6 +45,7 @@ __all__ = [
     "_resolve_indexed_source",
     "build_video_choices",
     "count_video_records",
+    "create_media_index",
     "render_single_clip_preview",
     "summarize_media_index",
 ]
@@ -52,6 +58,168 @@ AUDIO_EXTENSIONS = frozenset({".wav", ".mp3", ".m4a", ".aac", ".flac"})
 ToolRunner = Callable[..., subprocess.CompletedProcess[str]]
 ReaderFactory = Callable[[ProtectionPolicy], SourceReader]
 PinnedLoader = Callable[[Path], PinnedTools]
+
+
+
+def create_media_index(
+    source_root: Path,
+    index_path: Path,
+    policy: ProtectionPolicy,
+    *,
+    config: AppConfig | None = None,
+    runner: ToolRunner | None = None,
+    pinned_loader: PinnedLoader | None = None,
+    max_files: int = 100_000,
+    selected_paths: set[Path] | None = None,
+) -> dict[str, int]:
+    """Build a metadata-only index, optionally restricted to exact selected files."""
+    source = source_root.resolve(strict=True)
+    if not source.is_dir() or policy.role_of(source) is not PathRole.SOURCE:
+        raise ValueError("Tanlangan media papkasi ruxsat etilgan SOURCE ichida bo'lishi kerak.")
+    target = index_path.resolve(strict=False)
+    policy.assert_writable(target)
+    if target.exists():
+        raise FileExistsError("Media indeksi mavjud. Asl fayl ustiga yozilmadi.")
+
+    pinned = None
+    tools_dir: Path | None = None
+    if config is not None:
+        if runner is None or pinned_loader is None:
+            raise ValueError("FFprobe metadata indexing requires the pinned tool runner.")
+        tools_dir = config.ffmpeg_dir.resolve(strict=True)
+        if policy.tools_dir != tools_dir:
+            raise ValueError("FFprobe tools papkasi himoya siyosatidagi pinned papkaga mos emas.")
+        pinned = pinned_loader(tools_dir)
+
+    records: list[dict[str, object]] = []
+    counts = {"videos": 0, "photos": 0, "audio": 0}
+    extensions = AUTO_VIDEO_EXTENSIONS | PHOTO_EXTENSIONS | AUDIO_EXTENSIONS
+    selected: set[Path] | None = None
+    if selected_paths is not None:
+        selected = set()
+        for raw_path in selected_paths:
+            candidate = Path(raw_path)
+            if candidate.is_symlink():
+                raise ValueError("Selected media paths must not be symbolic links.")
+            resolved = candidate.resolve(strict=True)
+            if not resolved.is_file() or not resolved.is_relative_to(source):
+                raise ValueError("Selected media must be files inside the approved SOURCE root.")
+            if policy.role_of(resolved) is not PathRole.SOURCE:
+                raise ValueError("Selected media is outside the approved SOURCE policy.")
+            if resolved.suffix.casefold() not in extensions:
+                raise ValueError(f"Unsupported selected media type: {resolved.suffix}")
+            selected.add(resolved)
+        if not selected:
+            raise ValueError("At least one selected media file is required.")
+    for current, dirs, names in os.walk(source, followlinks=False):
+        current_path = Path(current)
+        dirs[:] = sorted(
+            name for name in dirs
+            if not (current_path / name).is_symlink()
+        )
+        for name in sorted(names):
+            candidate = current_path / name
+            if candidate.is_symlink() or not candidate.is_file():
+                continue
+            if selected is not None and candidate.resolve(strict=True) not in selected:
+                continue
+            extension = candidate.suffix.casefold()
+            if extension not in extensions:
+                continue
+            try:
+                stat = candidate.stat()
+                relative = candidate.relative_to(source).as_posix()
+            except OSError:
+                continue
+
+            format_data: dict[str, object] = {}
+            streams: list[dict[str, object]] = []
+            if config is not None and runner is not None and tools_dir is not None:
+                probe_args = [
+                    "-v", "error",
+                    "-show_entries",
+                    "format=filename,format_name,duration,size,bit_rate:"
+                    "stream=index,codec_type,codec_name,width,height,pix_fmt,r_frame_rate,"
+                    "avg_frame_rate,sample_rate,channels,channel_layout,duration,duration_ts,"
+                    "time_base,start_time,start_pts",
+                    "-of", "json",
+                    str(candidate),
+                ]
+                probe = runner(
+                    config.ffprobe_exe,
+                    probe_args,
+                    tools_dir=tools_dir,
+                    policy=policy,
+                    input_paths=[candidate],
+                    pinned=pinned,
+                    timeout=30.0,
+                )
+                if probe.returncode != 0:
+                    raise RuntimeError(
+                        f"FFprobe media metadata failed for {relative}: {probe.stderr[-500:]}"
+                    )
+                probe_payload = json.loads(probe.stdout)
+                raw_format = probe_payload.get("format", {})
+                raw_streams = probe_payload.get("streams", [])
+                if not isinstance(raw_format, dict) or not isinstance(raw_streams, list):
+                    raise ValueError(f"FFprobe metadata is malformed for {relative}.")
+                format_data = raw_format
+                streams = [item for item in raw_streams if isinstance(item, dict)]
+
+            identity = hashlib.sha256(relative.casefold().encode("utf-8")).hexdigest()[:20]
+            records.append({
+                "id": identity,
+                "relative_path": relative,
+                "extension": extension,
+                "size_bytes": stat.st_size,
+                "mtime_ns": stat.st_mtime_ns,
+                "duration_seconds": format_data.get("duration", 0),
+                "format_name": format_data.get("format_name"),
+                "bit_rate": format_data.get("bit_rate"),
+                "streams": streams,
+                "sha256": None,
+                "integrity": "metadata_only_not_hashed",
+            })
+            if extension in AUTO_VIDEO_EXTENSIONS:
+                counts["videos"] += 1
+            elif extension in PHOTO_EXTENSIONS:
+                counts["photos"] += 1
+            else:
+                counts["audio"] += 1
+            if len(records) > max_files:
+                raise ValueError(f"Media fayllari soni {max_files} chegaradan oshdi.")
+
+    payload = {
+        "schema": "wedding-media-index/1",
+        "created_at": datetime.now().astimezone().isoformat(),
+        "source_root": str(source),
+        "index_mode": "ffprobe_metadata_only" if config is not None else "stat_only",
+        "content_hashes_generated": False,
+        "files": records,
+    }
+    target.parent.mkdir(parents=True, exist_ok=True)
+    policy.assert_writable(target)
+    temporary_name: str | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8", dir=target.parent,
+            prefix=".media-index-", suffix=".tmp", delete=False,
+        ) as handle:
+            temporary_name = handle.name
+            json.dump(payload, handle, ensure_ascii=False, indent=2)
+            handle.flush()
+            os.fsync(handle.fileno())
+        if target.exists():
+            raise FileExistsError("Media indeksi mavjud. Asl fayl ustiga yozilmadi.")
+        os.replace(temporary_name, target)
+        temporary_name = None
+    finally:
+        if temporary_name:
+            with contextlib.suppress(OSError):
+                os.unlink(temporary_name)
+    if selected is not None and len(records) != len(selected):
+        raise ValueError("One or more selected Premiere media files were not indexed.")
+    return {**counts, "total": len(records)}
 
 
 def _read_media_index(index_path: Path, policy: ProtectionPolicy) -> dict[str, object]:
@@ -83,7 +251,7 @@ def _resolve_indexed_source(
     if not isinstance(raw_root, str) or not raw_root:
         raise ValueError("Indeksda source_root ko'rsatilmagan.")
     source_root = Path(raw_root).resolve(strict=True)
-    if source_root not in policy.sources:
+    if not any(source_root == allowed or source_root.is_relative_to(allowed) for allowed in policy.sources):
         raise ValueError("Indeks manba ildizi amaldagi himoya siyosatiga mos emas.")
 
     relative_value = record.get("relative_path")
@@ -98,7 +266,7 @@ def _resolve_indexed_source(
     if not source.is_file():
         raise ValueError("Tanlangan klip oddiy fayl emas.")
     extension = str(record.get("extension", "")).lower()
-    if extension not in VIDEO_EXTENSIONS:
+    if extension not in AUTO_VIDEO_EXTENSIONS:
         raise ValueError("Faqat video klip tanlash mumkin.")
     expected_size = record.get("size_bytes")
     if isinstance(expected_size, bool) or not isinstance(expected_size, int):
@@ -118,7 +286,7 @@ def summarize_media_index(index_path: Path, policy: ProtectionPolicy) -> dict[st
     duration_seconds = 0.0
     for item in files:
         extension = str(item.get("extension", "")).lower()
-        if extension in VIDEO_EXTENSIONS:
+        if extension in AUTO_VIDEO_EXTENSIONS:
             counts["videos"] += 1
             duration = item.get("duration_seconds", 0)
             if isinstance(duration, (int, float, str)) and not isinstance(duration, bool):
@@ -149,7 +317,7 @@ def build_video_choices(files: list[object]) -> dict[str, dict[str, object]]:
     for item in files:
         if not isinstance(item, dict):
             continue
-        if str(item.get("extension", "")).lower() not in VIDEO_EXTENSIONS:
+        if str(item.get("extension", "")).lower() not in AUTO_VIDEO_EXTENSIONS:
             continue
         relative = Path(str(item.get("relative_path", ""))).name
         try:
@@ -247,7 +415,7 @@ def render_single_clip_preview(
     if frame_count < 1:
         raise ValueError("Klip davomiyligi bitta kadrdan ham qisqa.")
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
-    writer = SafeWriter(policy.output_root / f"preview-{stamp}")
+    writer = SafeWriter(policy.output_root / f"preview-{stamp}-{uuid4().hex[:8]}")
     writer.ensure_root(fresh=True)
     output = writer.path(f"WeddingAIEditor_preview_{preset.preset_id}.{preset.container}")
     policy.assert_writable(output)

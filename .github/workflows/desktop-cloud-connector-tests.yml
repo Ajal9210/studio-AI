@@ -1,0 +1,44 @@
+name: Desktop Cloud Connector tests
+
+on:
+  push:
+    branches:
+      - beta/fix-and-test
+      - beta/windows-desktop-distribution
+      - feature/device-worker-lease-recovery
+      - work/phase-1-integration-candidate
+      - work/phase-2-staff-security
+      - work/phase-4-web-cloud-workspace
+
+  pull_request:
+    branches:
+      - beta/windows-desktop-distribution
+      - feature/site-workspace-entry-flow
+      - work/phase-2-staff-security
+      - main
+      - work/phase-1-integration-candidate
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  connector-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install test runner
+        run: python -m pip install --upgrade pytest
+      - name: Compile modified desktop modules
+        env:
+          PYTHONPATH: src
+        run: python -m compileall -q src/wedding_editor/gui.py src/wedding_editor/cloud/connector.py
+      - name: Test metadata-only desktop cloud connector
+        env:
+          PYTHONPATH: src
+        run: python -m pytest -q tests/test_cloud_connector.py

@@ -1,0 +1,405 @@
+from datetime import datetime, timezone
+from uuid import uuid4
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+
+from app.api import tasks as tasks_api
+from app.core.database import get_db
+from app.models import Base, CloudTask, Device, User
+
+
+@pytest.fixture()
+def api():
+    engine = create_engine(
+        "sqlite+pysqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    TestingSession = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+    Base.metadata.create_all(engine)
+    db = TestingSession()
+
+    user = User(email="owner@example.test", password_hash="test-hash")
+    other_user = User(email="other@example.test", password_hash="test-hash")
+    db.add_all([user, other_user])
+    db.flush()
+    device = Device(
+        user_id=user.id,
+        device_key="device-owner-0001",
+        app_version="test",
+        platform="windows",
+        capabilities=[],
+        state="ready",
+    )
+    other_device = Device(
+        user_id=other_user.id,
+        device_key="device-other-0001",
+        app_version="test",
+        platform="windows",
+        capabilities=[],
+        state="ready",
+    )
+    db.add_all([device, other_device])
+    db.commit()
+
+    app = FastAPI()
+    app.include_router(tasks_api.router, prefix="/api/v1")
+
+    def override_db():
+        session = TestingSession()
+        try:
+            yield session
+        finally:
+            session.close()
+
+    app.dependency_overrides[get_db] = override_db
+
+    def current_session(_authorization, _cookie, session):
+        return None, session.get(User, user.id)
+
+    original = tasks_api._current_session
+    tasks_api._current_session = current_session
+    try:
+        with TestClient(app) as client:
+            yield client, TestingSession, user.id, other_user.id, device.device_key, other_device.device_key
+    finally:
+        tasks_api._current_session = original
+        db.close()
+        engine.dispose()
+
+
+def create_task(client, **overrides):
+    payload = {
+        "task_type": "creative_plan",
+        "profile": "family_story",
+        "prompt": "Create a short creative plan",
+        "options": {},
+    }
+    payload.update(overrides)
+    return client.post("/api/v1/tasks", json=payload)
+
+
+def test_task_creation_uses_persistent_account_rate_limit(api):
+    client, *_ = api
+    for _ in range(60):
+        response = create_task(client)
+        assert response.status_code == 201, response.text
+
+    limited = create_task(client)
+    assert limited.status_code == 429
+    assert limited.headers.get("retry-after") == "60"
+
+
+def test_create_and_claim_unassigned_task_once(api):
+    client, factory, user_id, _, device_key, _ = api
+    created = create_task(client)
+    assert created.status_code == 201
+    task_id = created.json()["id"]
+
+    claimed = client.post("/api/v1/tasks/claim", json={"device_id": device_key})
+    assert claimed.status_code == 200
+    assert claimed.json()["task"]["id"] == task_id
+    assert claimed.json()["task"]["status"] == "running"
+
+    second_claim = client.post("/api/v1/tasks/claim", json={"device_id": device_key})
+    assert second_claim.status_code == 200
+    assert second_claim.json()["task"] is None
+
+    with factory() as db:
+        task = db.get(CloudTask, task_id)
+        assert task.user_id == user_id
+        assert task.status == "running"
+
+
+def test_claim_filters_to_explicit_supported_task_types(api):
+    client, factory, user_id, _, device_key, _ = api
+    script_id = create_task(client, task_type="script").json()["id"]
+    media_id = create_task(client, task_type="media_analysis").json()["id"]
+
+    response = client.post(
+        "/api/v1/tasks/claim",
+        json={"device_id": device_key, "supported_task_types": ["media_analysis"]},
+    )
+    assert response.status_code == 200
+    assert response.json()["task"] is None
+
+    with factory() as db:
+        script = db.get(CloudTask, script_id)
+        media = db.get(CloudTask, media_id)
+        device = db.query(Device).filter_by(user_id=user_id, device_key=device_key).one()
+        assert script.status == "queued"
+        assert media.status == "queued"
+        assert device.state == "ready"
+
+
+def test_claim_supported_type_is_selected_without_blocking_older_unsupported_task(api):
+    client, factory, _, _, device_key, _ = api
+    unsupported_id = create_task(client, task_type="script").json()["id"]
+    supported_id = create_task(client, task_type="creative_plan").json()["id"]
+
+    response = client.post(
+        "/api/v1/tasks/claim",
+        json={"device_id": device_key, "supported_task_types": ["creative_plan"]},
+    )
+    assert response.status_code == 200
+    assert response.json()["task"]["id"] == supported_id
+    with factory() as db:
+        assert db.get(CloudTask, unsupported_id).status == "queued"
+
+
+@pytest.mark.parametrize(
+    "supported_task_types",
+    [[], ["unknown_task"], ["script", "script"]],
+)
+def test_claim_rejects_empty_unknown_or_duplicate_supported_types(api, supported_task_types):
+    client, *_ = api
+    response = client.post(
+        "/api/v1/tasks/claim",
+        json={"device_id": "device-owner-0001", "supported_task_types": supported_task_types},
+    )
+    assert response.status_code == 422
+
+
+def test_claim_without_supported_types_preserves_legacy_behavior(api):
+    client, *_ = api
+    task_id = create_task(client, task_type="script").json()["id"]
+    response = client.post("/api/v1/tasks/claim", json={"device_id": "device-owner-0001"})
+    assert response.status_code == 200
+    assert response.json()["task"]["id"] == task_id
+
+
+def test_claim_rejects_device_owned_by_another_user(api):
+    client, _, _, _, _, other_device_key = api
+    response = client.post("/api/v1/tasks/claim", json={"device_id": other_device_key})
+    assert response.status_code == 404
+
+
+@pytest.mark.parametrize(
+    "options",
+    [
+        {"file_path": "C:\\Users\\person\\video.mp4"},
+        {"nested": {"source_path": "/home/person/video.mp4"}},
+        {"media": ["\\\\server\\share\\clip.mov"]},
+        {"filePath": "C:\\Media\\clip.mp4"},
+        {"path": "../clips/clip.mov"},
+        {"nested": {"sourcePath": "private/video.mov"}},
+        {"video": "IMG_0042.mov"},
+    ],
+)
+def test_create_rejects_local_media_references(api, options):
+    client, *_ = api
+    response = create_task(client, options=options)
+    assert response.status_code == 422
+
+
+@pytest.mark.parametrize(
+    "prompt",
+    [
+        "C:\\Users\\person\\video.mp4",
+        "/Users/person/clip.mov",
+        "file:///C:/Media/clip.mp4",
+        "./relative/clip.mp4",
+        "IMG_0042.mov",
+    ],
+)
+def test_create_rejects_local_paths_in_prompt(api, prompt):
+    client, *_ = api
+    response = create_task(client, prompt=prompt)
+    assert response.status_code == 422
+
+
+def test_complete_rejects_local_paths_and_large_metadata(api):
+    client, *_ = api
+    created = create_task(client)
+    task_id = created.json()["id"]
+    _, _, _, _, device_key, _ = api
+    client.post("/api/v1/tasks/claim", json={"device_id": device_key})
+
+    path_result = client.post(
+        f"/api/v1/tasks/{task_id}/complete",
+        json={"device_id": device_key, "result": {"output_path": "D:\\exports\\render.mp4"}},
+    )
+    assert path_result.status_code == 422
+
+    oversized = client.post(
+        f"/api/v1/tasks/{task_id}/complete",
+        json={"device_id": device_key, "result": {"summary": "x" * (65 * 1024)}},
+    )
+    assert oversized.status_code == 422
+
+
+def test_cancel_queued_task_is_terminal_and_idempotent(api):
+    client, *_ = api
+    task_id = create_task(client).json()["id"]
+
+    cancelled = client.post(f"/api/v1/tasks/{task_id}/cancel")
+    assert cancelled.status_code == 200
+    assert cancelled.json()["cancelled"] is True
+    assert cancelled.json()["task"]["status"] == "cancelled"
+
+    repeated = client.post(f"/api/v1/tasks/{task_id}/cancel")
+    assert repeated.status_code == 200
+    assert repeated.json()["cancelled"] is True
+    assert repeated.json()["cancel_requested"] is False
+
+
+def test_cancel_running_task_then_complete_acknowledges_cancel(api):
+    client, *_ = api
+    _, _, _, _, device_key, _ = api
+    task_id = create_task(client).json()["id"]
+    claim = client.post("/api/v1/tasks/claim", json={"device_id": device_key})
+    assert claim.json()["task"]["id"] == task_id
+
+    cancelled = client.post(f"/api/v1/tasks/{task_id}/cancel")
+    assert cancelled.json()["cancel_requested"] is True
+    assert cancelled.json()["task"]["status"] == "cancel_requested"
+
+    completed = client.post(
+        f"/api/v1/tasks/{task_id}/complete",
+        json={"device_id": device_key, "result": {"summary": "should not be stored"}},
+    )
+    assert completed.status_code == 200
+    assert completed.json()["completed"] is False
+    assert completed.json()["task"]["status"] == "cancelled"
+    assert completed.json()["task"]["result"] is None
+
+
+def test_only_claiming_device_can_complete_task(api):
+    client, *_ = api
+    _, _, _, _, device_key, other_device_key = api
+    task_id = create_task(client).json()["id"]
+    client.post("/api/v1/tasks/claim", json={"device_id": device_key})
+
+    response = client.post(
+        f"/api/v1/tasks/{task_id}/complete",
+        json={"device_id": other_device_key, "result": {"summary": "forbidden"}},
+    )
+    assert response.status_code == 404
+
+
+def test_running_task_can_complete_with_metadata(api):
+    client, *_ = api
+    _, _, _, _, device_key, _ = api
+    task_id = create_task(client).json()["id"]
+    client.post("/api/v1/tasks/claim", json={"device_id": device_key})
+
+    response = client.post(
+        f"/api/v1/tasks/{task_id}/complete",
+        json={"device_id": device_key, "result": {"summary": "done", "count": 3}},
+    )
+    assert response.status_code == 200
+    assert response.json()["completed"] is True
+    assert response.json()["task"]["status"] == "completed"
+    assert response.json()["task"]["result"] == {"summary": "done", "count": 3}
+
+
+def test_user_cannot_read_another_users_task(api):
+    client, factory, _, other_user_id, _, _ = api
+    other_task_id = str(uuid4())
+    with factory() as db:
+        db.add(CloudTask(
+            id=other_task_id,
+            user_id=other_user_id,
+            task_type="creative_plan",
+            profile="family_story",
+            prompt="private",
+            options={},
+            status="queued",
+        ))
+        db.commit()
+
+    response = client.get(f"/api/v1/tasks/{other_task_id}")
+    assert response.status_code == 404
+
+
+def test_busy_or_offline_device_cannot_claim(api):
+    client, factory, user_id, _, device_key, _ = api
+    with factory() as db:
+        device = db.query(Device).filter_by(user_id=user_id, device_key=device_key).one()
+        device.state = "offline"
+        db.commit()
+    create_task(client)
+    response = client.post("/api/v1/tasks/claim", json={"device_id": device_key})
+    assert response.status_code == 200
+    assert response.json()["task"] is None
+
+
+def test_device_returns_ready_after_completion(api):
+    client, factory, user_id, _, device_key, _ = api
+    task_id = create_task(client).json()["id"]
+    claim = client.post("/api/v1/tasks/claim", json={"device_id": device_key})
+    assert claim.json()["task"]["id"] == task_id
+    with factory() as db:
+        device = db.query(Device).filter_by(user_id=user_id, device_key=device_key).one()
+        assert device.state == "busy"
+    done = client.post(
+        f"/api/v1/tasks/{task_id}/complete",
+        json={"device_id": device_key, "result": {"summary": "finished"}},
+    )
+    assert done.status_code == 200
+    with factory() as db:
+        device = db.query(Device).filter_by(user_id=user_id, device_key=device_key).one()
+        assert device.state == "ready"
+
+
+def test_capability_required_for_media_analysis(api):
+    client, factory, user_id, _, device_key, _ = api
+    with factory() as db:
+        device = db.query(Device).filter_by(user_id=user_id, device_key=device_key).one()
+        device.capabilities = []
+        db.commit()
+    create_task(client, task_type="media_analysis")
+    response = client.post("/api/v1/tasks/claim", json={"device_id": device_key})
+    assert response.status_code == 200
+    assert response.json()["task"] is None
+
+
+def test_expired_lease_returns_task_to_queue(api):
+    from datetime import timedelta
+
+    client, factory, user_id, _, device_key, _ = api
+    task_id = create_task(client).json()["id"]
+    claim = client.post("/api/v1/tasks/claim", json={"device_id": device_key})
+    assert claim.json()["task"]["id"] == task_id
+    with factory() as db:
+        task = db.get(CloudTask, task_id)
+        task.lease_expires_at = datetime.now(timezone.utc) - timedelta(seconds=1)
+        db.commit()
+    # The claim call recovers the expired lease and releases the device.
+    next_claim = client.post("/api/v1/tasks/claim", json={"device_id": device_key})
+    assert next_claim.status_code == 200
+    assert next_claim.json()["task"]["id"] == task_id
+
+@pytest.mark.parametrize(
+    "options",
+    [
+        {"score": float("nan")},
+        {"score": float("inf")},
+        {"nested": {"nested": {"nested": {"nested": {"nested": {"nested": {"nested": {"nested": {"nested": "too deep"}}}}}}}}},
+        {"items": ["x"] * 1001},
+        {"text": "x" * 16_385},
+        {"text": "x" * (65 * 1024)},
+    ],
+)
+def test_create_rejects_non_finite_or_unbounded_metadata(api, options):
+    client, *_ = api
+    response = create_task(client, options=options)
+    assert response.status_code == 422
+
+
+def test_complete_rejects_non_finite_result_metadata(api):
+    client, *_ = api
+    task_id = create_task(client).json()["id"]
+    _, _, _, _, device_key, _ = api
+    client.post("/api/v1/tasks/claim", json={"device_id": device_key})
+
+    response = client.post(
+        f"/api/v1/tasks/{task_id}/complete",
+        json={"device_id": device_key, "result": {"confidence": float("nan")}},
+    )
+    assert response.status_code == 422

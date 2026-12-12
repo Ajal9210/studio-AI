@@ -172,3 +172,25 @@ class TestRoles:
         src, _ = layout
         with pytest.raises(ConfigError):
             ProtectionPolicy(sources=(src,), output_root=src / "output")
+
+
+
+def test_explicitly_selected_source_root_is_read_only(tmp_path):
+    output = tmp_path / "output"
+    output.mkdir()
+    source = tmp_path / "camera-originals"
+    source.mkdir()
+    initial = build_policy(sources=(), output_root=output)
+    updated = initial.with_source_root(source)
+    assert updated.role_of(source) is PathRole.SOURCE
+    assert updated.role_of(source / "clip.mp4") is PathRole.SOURCE
+    with pytest.raises(WriteDeniedError):
+        updated.assert_writable(source / "clip.mp4")
+
+
+def test_selected_source_root_cannot_overlap_output(tmp_path):
+    output = tmp_path / "output"
+    output.mkdir()
+    initial = build_policy(sources=(), output_root=output)
+    with pytest.raises(ConfigError):
+        initial.with_source_root(output)

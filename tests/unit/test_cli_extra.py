@@ -748,10 +748,33 @@ def test_auto_command_reports_pipeline_error(
 # --- bridge ----------------------------------------------------------------
 
 
+def _allow_test_license(monkeypatch: pytest.MonkeyPatch) -> None:
+    from wedding_editor.licensing import runtime as license_runtime
+
+    class _Credential:
+        token = "synthetic-license-bridge-token"
+
+    class _Runtime:
+        def require_active_bridge_credential(self) -> _Credential:
+            return _Credential()
+
+    monkeypatch.setattr(license_runtime, "create_license_runtime", _Runtime)
+
+
+
+
 class _FakeBridge:
-    def __init__(self, output: Path, *, fail: bool = False) -> None:
+    def __init__(
+        self,
+        output: Path,
+        *,
+        source_root: Path | None = None,
+        token: str | None = None,
+        fail: bool = False,
+    ) -> None:
         self.output = output
-        self.token = "synthetic-token"
+        self.source_root = source_root
+        self.token = token or "synthetic-token"
         self.stopped = False
         self.port: int | None = None
         self._fail = fail
@@ -771,8 +794,14 @@ def test_bridge_command_starts_serves_and_stops_on_interrupt(
 ) -> None:
     source, output = _dirs(tmp_path)
     config = _write_config(tmp_path, source, output)
+    _allow_test_license(monkeypatch)
     bridge = _FakeBridge(output)
-    monkeypatch.setattr(cli_mod, "PremiereBridge", lambda _root: bridge)
+    bridge_kwargs: dict[str, object] = {}
+    monkeypatch.setattr(
+        cli_mod,
+        "PremiereBridge",
+        lambda _root, **kwargs: bridge_kwargs.update(kwargs) or bridge,
+    )
 
     def interrupt(_seconds: float) -> None:
         raise KeyboardInterrupt
@@ -783,6 +812,7 @@ def test_bridge_command_starts_serves_and_stops_on_interrupt(
 
     assert result.exit_code == 0, result.output
     assert bridge.port == 9010
+    assert bridge_kwargs["source_root"] == source
     assert bridge.stopped is True
     assert "Bridge to'xtatilmoqda" in result.output
 
@@ -790,7 +820,12 @@ def test_bridge_command_starts_serves_and_stops_on_interrupt(
 def test_bridge_command_reports_bind_error(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     source, output = _dirs(tmp_path)
     config = _write_config(tmp_path, source, output)
-    monkeypatch.setattr(cli_mod, "PremiereBridge", lambda _root: _FakeBridge(output, fail=True))
+    _allow_test_license(monkeypatch)
+    monkeypatch.setattr(
+        cli_mod,
+        "PremiereBridge",
+        lambda _root, **kwargs: _FakeBridge(output, fail=True, **kwargs),
+    )
 
     result = runner.invoke(app, ["bridge", "--config", str(config)])
 

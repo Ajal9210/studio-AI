@@ -1,4 +1,4 @@
-"""Lokal Tkinter GUI: loyiha papkalarini boshqarish va diagnostika.
+"""Lokal Tkinter GUI: loyiha papkalarini boshqarish, onboarding va diagnostika.
 
 A6 modullashtirishdan keyin bu modul **facade** hamdir: oyna, ishga tushirish
 va eski public API qayta eksport qilinadi. Loyiha, media va worker logikasi
@@ -8,15 +8,28 @@ va eski public API qayta eksport qilinadi. Loyiha, media va worker logikasi
 from __future__ import annotations
 
 import contextlib
+import json
 import os
 import queue
 import threading
 import tkinter as tk
+import uuid
+from datetime import datetime
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
+from typing import TYPE_CHECKING
 
 from . import gui_media
 from .automation import run_auto_pipeline
+from .bridge_pairing import BridgeCredentialStore
+from .cloud.connector import (
+    CloudConfig,
+    CloudConnector,
+    CloudConnectorError,
+    DEFAULT_CLOUD_API_URL,
+    desktop_capabilities,
+)
+from .cloud.session import CloudSessionStore, TokenStoreError
 from .core.config import AppConfig, load_config
 from .core.creative_profiles import (
     CreativeProfile,
@@ -35,6 +48,7 @@ from .gui_media import (
     _resolve_indexed_source,
     build_video_choices,
     count_video_records,
+    create_media_index,
     summarize_media_index,
 )
 from .gui_project import (
@@ -46,10 +60,35 @@ from .gui_project import (
 )
 from .gui_render import load_render_job_manifest
 from .gui_workers import RenderJobEvent, run_auto_worker, run_render_job_worker, run_render_worker
+from .localization import (
+    available_languages,
+    language_code_for_label,
+    language_label,
+    load_language,
+    save_language,
+    translate,
+)
+from .orchestration import (
+    DesktopPipelinePlan,
+    JobCheckpoint,
+    JobState,
+    build_desktop_pipeline_plan,
+    run_desktop_pipeline_job,
+)
 from .premiere_bridge import PremiereBridge
+from .premiere_ingest import build_premiere_media_index
+from .premiere_project_store import PremiereProjectStore, PremiereProjectStoreError
+from .premiere_snapshot_restore import (
+    RESTORE_LIMITATIONS,
+    PremiereRestoreError,
+    build_restore_xml,
+)
 from .render.executor import RenderExecutionResult
 from .render.plan import RenderJob
 from .render.progress import RenderProgress
+
+if TYPE_CHECKING:
+    from .licensing.runtime import LicenseRuntime
 
 __all__ = [
     "LEGACY_PROJECT_SCHEMA",
@@ -96,6 +135,13 @@ def render_single_clip_preview(
     )
 
 
+def _create_license_runtime() -> LicenseRuntime:
+    """Lazy import keeps non-licensing GUI helpers importable in minimal test envs."""
+    from .licensing.runtime import create_license_runtime
+
+    return create_license_runtime()
+
+
 class WeddingEditorWindow:
     def __init__(self, root: tk.Tk, config: AppConfig, policy: ProtectionPolicy) -> None:
         self.root, self.config, self.policy = root, config, policy
@@ -103,6 +149,9 @@ class WeddingEditorWindow:
         self.active_profile_id = self.profile_catalog.default_profile
         self.projects: dict[str, tuple[Path, dict[str, str]]] = {}
         self.media_index_path: Path | None = None
+        self.active_source_root: Path | None = None
+        self.active_project_path: Path | None = None
+        self.active_project_payload: dict[str, str] | None = None
         self.video_choice_by_label: dict[str, dict[str, object]] = {}
         self.preview_path: Path | None = None
         self.rendering = False
@@ -115,13 +164,24 @@ class WeddingEditorWindow:
         self.render_progress_var = tk.DoubleVar(master=root, value=0.0)
         self.auto_running = False
         self.auto_results: queue.Queue[tuple[bool, dict[str, object] | Exception]] = queue.Queue()
+        self.ai_core_results: queue.Queue[
+            tuple[bool, dict[str, object] | Exception]
+        ] = queue.Queue()
+        self.ai_core_cancel_event = threading.Event()
+        self.ai_core_resume_plan: DesktopPipelinePlan | None = None
+        self.ai_core_resume_checkpoint: JobCheckpoint | None = None
         self.auto_xml_path: Path | None = None
         self.auto_thread: threading.Thread | None = None
         self.premiere_bridge: PremiereBridge | None = None
+        self.current_premiere_snapshot: dict[str, object] | None = None
+        self.premiere_inspection_queue: queue.Queue[dict[str, object]] = queue.Queue(maxsize=1)
+        self.premiere_version_queue: queue.Queue[dict[str, object]] = queue.Queue(maxsize=8)
+        self.cloud_session_store = CloudSessionStore()
+        root.report_callback_exception = self._handle_tk_callback_exception
         root.protocol("WM_DELETE_WINDOW", self.on_close)
         root.title("Studio AI")
-        root.geometry("1080x700")
-        root.minsize(900, 600)
+        root.geometry("1280x800")
+        root.minsize(1080, 700)
         root.configure(bg="#101722")
         style = ttk.Style(root)
         with contextlib.suppress(tk.TclError):
@@ -152,16 +212,153 @@ class WeddingEditorWindow:
         style.map("Treeview", background=[("selected", "#245b86")])
         self._build()
         self.refresh_projects()
+        self.root.after(2600, self._show_first_run_guide)
+        self.root.after(15_000, self._cloud_heartbeat_tick)
+
+    def _report_safe_diagnostic(
+        self, error_code: str, action: str, error: BaseException | None = None
+    ) -> None:
+        """Persist and retry a privacy-filtered diagnostic without asking users for JSON."""
+        try:
+            import hashlib
+
+            exception_type = type(error).__name__ if error is not None else "Unknown"
+            fingerprint = hashlib.sha256(
+                f"{error_code}:{exception_type}".encode("utf-8")
+            ).hexdigest()
+            report = {
+                "error_code": error_code,
+                "safe_message": "Studio AI ish jarayonida kutilmagan xatolik yuz berdi.",
+                "action": action,
+                "fingerprint": fingerprint,
+                "app_version": CloudConfig.from_environment().app_version,
+                "platform": "windows",
+                "created_at": datetime.now().astimezone().isoformat(),
+            }
+            report_dir = self.cloud_session_store.data_dir / "diagnostics"
+            report_dir.mkdir(parents=True, exist_ok=True)
+            report_path = report_dir / f"{fingerprint}.json"
+            if not report_path.exists():
+                temporary = report_path.with_suffix(".tmp")
+                temporary.write_text(
+                    json.dumps(report, ensure_ascii=False, sort_keys=True),
+                    encoding="utf-8",
+                )
+                os.replace(temporary, report_path)
+
+            try:
+                saved = self.cloud_session_store.load_settings()
+                token = self.cloud_session_store.load_token()
+            except TokenStoreError:
+                return
+            # Error reports stay local unless the user explicitly opted in.
+            # Merely connecting a Cloud account is not consent to upload diagnostics.
+            if saved.get("diagnostics_upload_consent") is not True:
+                return
+            base_url = str(saved.get("base_url") or DEFAULT_CLOUD_API_URL).strip()
+            if token and base_url:
+                threading.Thread(
+                    target=self._flush_diagnostic_queue,
+                    args=(base_url, token),
+                    name="studio-error-report",
+                    daemon=True,
+                ).start()
+        except Exception:
+            # Diagnostics must never interrupt local editing or project creation.
+            return
+
+    def _flush_diagnostic_queue(self, base_url: str, token: str) -> None:
+        """Retry locally queued safe reports; remove each only after API acceptance."""
+        try:
+            settings = self.cloud_session_store.load_settings()
+        except TokenStoreError:
+            return
+        if settings.get("diagnostics_upload_consent") is not True:
+            return
+        report_dir = self.cloud_session_store.data_dir / "diagnostics"
+        try:
+            connector = CloudConnector(CloudConfig(base_url, token))
+            for report_path in sorted(report_dir.glob("*.json"))[:25]:
+                try:
+                    report = json.loads(report_path.read_text(encoding="utf-8"))
+                    connector.report_error(
+                        error_code=str(report["error_code"]),
+                        safe_message=str(report["safe_message"]),
+                        action=str(report["action"]),
+                        fingerprint=str(report["fingerprint"]),
+                    )
+                    report_path.unlink()
+                except (OSError, ValueError, KeyError, TypeError, CloudConnectorError):
+                    # Keep failed reports for the next connection attempt.
+                    continue
+        except (CloudConnectorError, OSError, ValueError):
+            return
+
+    def _handle_tk_callback_exception(
+        self, exc_type: type[BaseException], exc_value: BaseException, traceback_obj: object
+    ) -> None:
+        self._report_safe_diagnostic("GUI_CALLBACK_FAILED", "gui_callback", exc_value)
+        messagebox.showerror(
+            "Studio AI xatoligi",
+            "Bu amalni bajarishda xatolik yuz berdi. Ma’lumotlaringiz o‘zgartirilmadi. "
+            "Cloud API ishlayotgan va hisobingiz ulangan bo‘lsa, xavfsiz diagnostika yuboriladi.",
+            parent=self.root,
+        )
+
+    def change_language(self, _event: object | None = None) -> None:
+        code = language_code_for_label(self.language_var.get())
+        if code is None or code == self.language:
+            return
+        try:
+            save_language(code)
+        except (OSError, ValueError) as exc:
+            messagebox.showerror("Til sozlamasi", str(exc), parent=self.root)
+            return
+        self.language = code
+        messagebox.showinfo(
+            "Til sozlamasi",
+            "Tanlangan til keyingi ishga tushirishda qo‘llanadi.",
+            parent=self.root,
+        )
+
+    def show_guide(self) -> None:
+        lines = [
+            translate("guide_1", self.language),
+            translate("guide_2", self.language),
+            translate("guide_3", self.language),
+            translate("guide_4", self.language),
+            translate("guide_5", self.language),
+            "Asl foto, video va audio fayllar o‘zgartirilmaydi. Natijalar faqat output papkasiga yoziladi.",
+        ]
+        messagebox.showinfo(
+            translate("guide_title", self.language),
+            "\n\n".join(lines),
+            parent=self.root,
+        )
+
+    def _show_first_run_guide(self) -> None:
+        marker = self.cloud_session_store.data_dir / "onboarding-v1.done"
+        if marker.exists():
+            return
+        self.show_guide()
+        try:
+            marker.parent.mkdir(parents=True, exist_ok=True)
+            marker.write_text("shown\n", encoding="utf-8")
+        except OSError:
+            # The guide remains available from the header button on every launch.
+            return
 
     def _build(self) -> None:
-        bg = "#0b1020"
-        surface = "#121a2b"
-        surface_2 = "#19243a"
-        border = "#26344d"
-        text = "#edf3ff"
-        muted = "#91a1ba"
-        accent = "#7c9cff"
-        good = "#45d6a0"
+        if not hasattr(self, "language"):
+            self.language = load_language()
+        bg = "#0b0b13"
+        surface = "#151522"
+        surface_2 = "#202033"
+        border = "#34334c"
+        text = "#f3f0fb"
+        muted = "#a6a1b5"
+        accent = "#b18aff"
+        good = "#61dfb3"
         self.root.configure(bg=bg)
 
         style = ttk.Style(self.root)
@@ -244,14 +441,14 @@ class WeddingEditorWindow:
         )
         tk.Label(
             brand,
-            text="Professional editing workspace",
+            text=translate("brand_title", self.language),
             bg=bg,
             fg=text,
             font=("Segoe UI", 22, "bold"),
         ).pack(anchor="w", pady=(3, 0))
         tk.Label(
             brand,
-            text="Loyihalaringiz, media va eksport bir joyda.",
+            text=translate("brand_subtitle", self.language),
             bg=bg,
             fg=muted,
             font=("Segoe UI", 9),
@@ -260,13 +457,26 @@ class WeddingEditorWindow:
         status.pack(side="right", anchor="center", padx=(12, 0), pady=8)
         tk.Label(
             status,
-            text="?  LOCAL MODE",
+            text=translate("header_status", self.language),
             bg="#12352f",
             fg=good,
             font=("Segoe UI", 9, "bold"),
             padx=14,
             pady=9,
         ).pack()
+        self.language_var = tk.StringVar(
+            master=self.root,
+            value=language_label(self.language),
+        )
+        self.language_box = ttk.Combobox(
+            header,
+            textvariable=self.language_var,
+            values=[language_label(code) for code in available_languages()],
+            state="readonly",
+            width=12,
+        )
+        self.language_box.pack(side="right", padx=(0, 10), pady=8)
+        self.language_box.bind("<<ComboboxSelected>>", self.change_language)
 
         content = tk.Frame(outer, bg=bg)
         content.pack(fill="both", expand=True)
@@ -278,13 +488,13 @@ class WeddingEditorWindow:
         sidebar = tk.Frame(content, bg=surface, highlightthickness=1, highlightbackground=border)
         sidebar.grid(row=0, column=0, sticky="nsew", padx=(0, 10))
         tk.Label(
-            sidebar, text="ISH MAYDONI", bg=surface, fg=muted, font=("Segoe UI", 8, "bold")
+            sidebar, text=translate("work_area", self.language), bg=surface, fg=muted, font=("Segoe UI", 8, "bold")
         ).pack(anchor="w", padx=16, pady=(18, 10))
         for label, active in (
-            ("?   Loyihalar", True),
-            ("?   Media kutubxonasi", False),
-            ("?   AI montaj", False),
-            ("?   Eksportlar", False),
+            (f"⌂   {translate('projects', self.language)}", True),
+            (f"▤   {translate('media_library', self.language)}", False),
+            (f"✦   {translate('ai_montage', self.language)}", False),
+            (f"⇧   {translate('exports', self.language)}", False),
         ):
             row_bg = "#26385b" if active else surface
             tk.Label(
@@ -297,13 +507,30 @@ class WeddingEditorWindow:
                 padx=13,
                 pady=11,
             ).pack(fill="x", padx=9, pady=2)
+        tk.Label(
+            sidebar, text="BOSHQARUV", bg=surface, fg=muted,
+            font=("Segoe UI", 8, "bold")
+        ).pack(anchor="w", padx=16, pady=(12, 6))
+        for label, command in (
+            ("Umumiy ko‘rinish", self._show_overview),
+            ("Diagnostika markazi", self.diagnose),
+            ("Integratsiyalar", self.open_cloud_dialog),
+            ("Sozlamalar", self._show_settings),
+        ):
+            tk.Button(
+                sidebar, text=label, command=command,
+                bg=surface, fg=text, activebackground="#30466f",
+                activeforeground="#ffffff", relief="flat", bd=0,
+                anchor="w", padx=13, pady=9,
+                font=("Segoe UI", 9), cursor="hand2",
+            ).pack(fill="x", padx=9, pady=2)
         tk.Frame(sidebar, bg=border, height=1).pack(fill="x", padx=14, pady=14)
         tk.Label(
-            sidebar, text="XAVFSIZLIK", bg=surface, fg=muted, font=("Segoe UI", 8, "bold")
+            sidebar, text=translate("security", self.language), bg=surface, fg=muted, font=("Segoe UI", 8, "bold")
         ).pack(anchor="w", padx=16, pady=(0, 8))
         tk.Label(
             sidebar,
-            text="Asl fayllar himoyalangan | Lokal rejim | Cloud uzatish yo'q",
+            text=translate("security_note", self.language),
             bg=surface,
             fg=good,
             justify="left",
@@ -316,7 +543,7 @@ class WeddingEditorWindow:
         tk.Frame(sidebar, bg=surface).pack(fill="both", expand=True)
         tk.Label(
             sidebar,
-            text="STUDIO AI  |  LOCAL EDITION",
+            text=translate("local_edition", self.language),
             bg=surface,
             fg="#657692",
             font=("Segoe UI", 8, "bold"),
@@ -328,13 +555,17 @@ class WeddingEditorWindow:
         workspace.grid_columnconfigure(0, weight=1)
         top = tk.Frame(workspace, bg=surface)
         top.grid(row=0, column=0, sticky="ew", padx=18, pady=(17, 8))
-        tk.Label(top, text="Loyihalar", bg=surface, fg=text, font=("Segoe UI", 15, "bold")).pack(
+        tk.Label(top, text=translate("workspace_title", self.language), bg=surface, fg=text, font=("Segoe UI", 15, "bold")).pack(
             side="left"
         )
-        ttk.Button(top, text="? Yangilash", command=self.refresh_projects).pack(side="right")
+        ttk.Button(top, text=translate("first_steps", self.language), command=self.show_guide).pack(side="right", padx=(0, 8))
+        ttk.Button(top, text=translate("refresh", self.language), command=self.refresh_projects).pack(side="right")
+        ttk.Button(top, text=translate("cloud", self.language), command=self.open_cloud_dialog).pack(
+            side="right", padx=(0, 8)
+        )
         tk.Label(
             workspace,
-            text="Har bir ijodiy ish uchun alohida, tartibli loyiha.",
+            text=translate("workspace_subtitle", self.language),
             bg=surface,
             fg=muted,
             font=("Segoe UI", 9),
@@ -346,19 +577,21 @@ class WeddingEditorWindow:
         self.tree = ttk.Treeview(
             table_wrap, columns=("created", "status"), show="tree headings", selectmode="browse"
         )
-        self.tree.heading("#0", text="LOYIHA")
-        self.tree.heading("created", text="YARATILGAN")
-        self.tree.heading("status", text="HOLAT")
+        self.tree.heading("#0", text=translate("project", self.language))
+        self.tree.heading("created", text=translate("created", self.language))
+        self.tree.heading("status", text=translate("status", self.language))
         self.tree.column("#0", width=220, minwidth=140)
         self.tree.column("created", width=118, minwidth=95)
         self.tree.column("status", width=76, minwidth=65)
         self.tree.grid(row=0, column=0, sticky="nsew")
+        self.tree.bind("<Double-1>", lambda _event: self.open_project())
+        self.tree.bind("<Return>", lambda _event: self.open_project())
         buttons = tk.Frame(workspace, bg=surface)
         buttons.grid(row=3, column=0, sticky="ew", padx=18, pady=16)
         ttk.Button(
-            buttons, text="+  Yangi loyiha", style="Accent.TButton", command=self.create_dialog
+            buttons, text=translate("new_project", self.language), style="Accent.TButton", command=self.create_dialog
         ).pack(side="left")
-        ttk.Button(buttons, text="Loyihani ochish", command=self.open_project).pack(
+        ttk.Button(buttons, text=translate("open_project", self.language), command=self.open_project).pack(
             side="left", padx=(8, 0)
         )
 
@@ -366,14 +599,14 @@ class WeddingEditorWindow:
         inspector.grid(row=0, column=2, sticky="nsew", padx=(10, 0))
         inspector.pack_propagate(False)
         tk.Label(
-            inspector, text="ISH JARAYONI", bg=surface, fg=muted, font=("Segoe UI", 8, "bold")
+            inspector, text=translate("process", self.language), bg=surface, fg=muted, font=("Segoe UI", 8, "bold")
         ).pack(anchor="w", padx=16, pady=(17, 5))
         tk.Label(
-            inspector, text="Media va preview", bg=surface, fg=text, font=("Segoe UI", 13, "bold")
+            inspector, text=translate("media_preview", self.language), bg=surface, fg=text, font=("Segoe UI", 13, "bold")
         ).pack(anchor="w", padx=16)
         self.active = tk.Label(
             inspector,
-            text="Faol loyiha: hali tanlanmagan",
+            text=translate("active_project_none", self.language),
             bg=surface_2,
             fg="#c4d2e8",
             font=("Segoe UI", 9),
@@ -384,12 +617,12 @@ class WeddingEditorWindow:
             pady=11,
         )
         self.active.pack(fill="x", padx=14, pady=(13, 12))
-        ttk.Button(inspector, text="Media indeksini tanlash", command=self.select_media_index).pack(
+        ttk.Button(inspector, text=translate("select_media_folder", self.language), command=self.select_media_index).pack(
             fill="x", padx=14, pady=(0, 8)
         )
         self.media_status = tk.Label(
             inspector,
-            text="Indeks ulanmagan. Faqat JSON metadata o?qiladi.",
+            text=translate("media_folder_hint", self.language),
             bg=surface,
             fg=muted,
             font=("Segoe UI", 8),
@@ -399,26 +632,40 @@ class WeddingEditorWindow:
         self.media_status.pack(anchor="w", padx=16, pady=(0, 10))
         self.video_combo = ttk.Combobox(inspector, state="readonly")
         self.video_combo.pack(fill="x", padx=14, pady=(0, 10))
-        self.video_combo.set("Avval media indeksini tanlang")
+        self.video_combo.set(translate("select_media_folder_first", self.language))
         self.render_button = ttk.Button(
             inspector,
-            text="?  Sinov videosini yaratish",
+            text=translate("create_preview", self.language),
             style="Accent.TButton",
             command=self.render_preview,
         )
         self.render_button.pack(fill="x", padx=14, pady=(2, 7))
-        self.open_button = ttk.Button(inspector, text="Videoni ko?rish", command=self.open_preview)
+        self.open_button = ttk.Button(inspector, text=translate("watch_video", self.language), command=self.open_preview)
         self.open_button.pack(fill="x", padx=14)
         self.auto_button = ttk.Button(
             inspector,
-            text="AI Auto Montajni yaratish",
+            text=translate("auto_montage", self.language),
             style="Accent.TButton",
-            command=self.start_auto_montage,
+            command=self.start_ai_core_montage,
         )
         self.auto_button.pack(fill="x", padx=14, pady=(12, 5))
+        self.ai_core_resume_button = ttk.Button(
+            inspector,
+            text=translate("review_approve", self.language),
+            command=self.resume_ai_core_montage,
+            state="disabled",
+        )
+        self.ai_core_resume_button.pack_forget()
+        self.ai_core_cancel_button = ttk.Button(
+            inspector,
+            text=translate("cancel_process", self.language),
+            command=self.cancel_ai_core_montage,
+            state="disabled",
+        )
+        self.ai_core_cancel_button.pack_forget()
         self.render_job_button = ttk.Button(
             inspector,
-            text="Yakuniy videoni render qilish",
+            text=translate("render_final", self.language),
             command=self.start_render_job,
             state="disabled",
         )
@@ -431,16 +678,23 @@ class WeddingEditorWindow:
         )
         self.render_progress.pack(fill="x", padx=14, pady=(0, 8))
         self.bridge_button = ttk.Button(
-            inspector, text="Premiere Bridge'ni yoqish", command=self.start_premiere_bridge
+            inspector, text=translate("bridge_start", self.language), command=self.start_premiere_bridge
         )
         self.bridge_button.pack(fill="x", padx=14, pady=(0, 5))
         self.send_premiere_button = ttk.Button(
             inspector,
-            text="XML'ni Premiere'ga uzatish",
+            text=translate("bridge_send", self.language),
             command=self.send_to_premiere,
             state="disabled",
         )
         self.send_premiere_button.pack(fill="x", padx=14, pady=(0, 5))
+        self.version_history_button = ttk.Button(
+            inspector,
+            text="Timeline versiyalari",
+            command=self.show_premiere_version_history,
+            state="disabled",
+        )
+        self.version_history_button.pack(fill="x", padx=14, pady=(0, 5))
         self.preview_status = tk.Label(
             inspector,
             text="Eksport hali bajarilmagan.",
@@ -476,8 +730,9 @@ class WeddingEditorWindow:
         self.diag.insert(
             "1.0",
             "Lokal konfiguratsiya yuklandi.\n"
-            "Asl media avtomatik ochilmadi.\n"
-            "Diagnostika tugmasini bosing.",
+            "Asl media faqat siz tanlagan papkadan o‘qiladi.\n"
+            "Xatoliklar bo‘yicha xavfsiz hisobotlar avval lokal saqlanadi.\n"
+            "Cloud'ga yuborish faqat sozlamadagi alohida rozilik bilan yoqiladi.",
         )
         self.diag.configure(state="disabled")
 
@@ -489,6 +744,391 @@ class WeddingEditorWindow:
         tk.Label(
             footer, text=f"NATIJA: {self.policy.output_root}", bg=bg, fg=muted, font=("Segoe UI", 8)
         ).pack(side="right")
+
+    def _show_overview(self) -> None:
+        """Show a truthful overview based only on the current Desktop session."""
+        window = tk.Toplevel(self.root)
+        window.title("Studio AI | Umumiy ko‘rinish")
+        window.configure(bg="#0b0b13")
+        window.geometry("760x520")
+        window.minsize(680, 460)
+        window.transient(self.root)
+        bg, surface, muted, accent = "#0b0b13", "#151522", "#a6a1b5", "#b18aff"
+        tk.Label(
+            window, text="STUDIO AI  /  BOSHQARUV MARKAZI",
+            bg=bg, fg=accent, font=("Segoe UI", 9, "bold"),
+        ).pack(anchor="w", padx=24, pady=(22, 4))
+        tk.Label(
+            window, text="Umumiy ko‘rinish", bg=bg, fg="#f3f0fb",
+            font=("Segoe UI", 22, "bold"),
+        ).pack(anchor="w", padx=24)
+        tk.Label(
+            window,
+            text="Holat faqat hozirgi Desktop sessiyasida mavjud ma’lumotlardan tuzildi.",
+            bg=bg, fg=muted, font=("Segoe UI", 9),
+        ).pack(anchor="w", padx=24, pady=(4, 18))
+        try:
+            cloud_token = self.cloud_session_store.load_token()
+        except TokenStoreError:
+            cloud_token = None
+        active_project = (
+            self.active_project_path.name if self.active_project_path else "Tanlanmagan"
+        )
+        process_state = (
+            "Jarayon bajarilmoqda" if self.rendering or self.auto_running
+            else "Faol jarayon yo‘q"
+        )
+        cards = (
+            ("LOYIHALAR", str(len(self.projects)), "Ro‘yxatdagi lokal loyihalar"),
+            ("FAOL LOYIHA", active_project, "Joriy tanlangan loyiha"),
+            ("JARAYON", process_state, "Render va AI pipeline holati"),
+            ("CLOUD", "Ulangan sessiya" if cloud_token else "Ulanmagan", "Hisob sessiyasi"),
+            ("PREMIERE BRIDGE", "Faol" if self.premiere_bridge is not None else "Ishga tushirilmagan",
+             "Lokal integratsiya holati"),
+            ("DIAGNOSTIKA", "Tekshirilmagan", "Yangi tekshiruvni Diagnostika bo‘limidan boshlang"),
+        )
+        grid = tk.Frame(window, bg=bg)
+        grid.pack(fill="both", expand=True, padx=24)
+        for index, (heading, value, detail) in enumerate(cards):
+            card = tk.Frame(grid, bg=surface, padx=16, pady=14)
+            card.grid(row=index // 2, column=index % 2, sticky="nsew", padx=6, pady=6)
+            tk.Label(card, text=heading, bg=surface, fg=accent,
+                     font=("Segoe UI", 8, "bold")).pack(anchor="w")
+            tk.Label(card, text=value, bg=surface, fg="#f3f0fb",
+                     font=("Segoe UI", 13, "bold"), wraplength=285,
+                     justify="left").pack(anchor="w", pady=(8, 4))
+            tk.Label(card, text=detail, bg=surface, fg=muted,
+                     font=("Segoe UI", 8), wraplength=285,
+                     justify="left").pack(anchor="w")
+        for column in range(2):
+            grid.grid_columnconfigure(column, weight=1)
+        for row in range(3):
+            grid.grid_rowconfigure(row, weight=1)
+        actions = tk.Frame(window, bg=bg)
+        actions.pack(fill="x", padx=24, pady=18)
+        ttk.Button(
+            actions, text="Diagnostikani ishga tushirish",
+            command=lambda: (window.destroy(), self.diagnose()),
+        ).pack(side="left")
+        ttk.Button(
+            actions, text="Loyihalarni yangilash",
+            command=lambda: (self.refresh_projects(), window.destroy()),
+        ).pack(side="left", padx=8)
+        ttk.Button(actions, text="Yopish", command=window.destroy).pack(side="right")
+
+    def _show_settings(self) -> None:
+        """Expose existing Desktop preferences and account actions."""
+        window = tk.Toplevel(self.root)
+        window.title("Studio AI | Sozlamalar")
+        window.configure(bg="#151522")
+        window.resizable(False, False)
+        window.transient(self.root)
+        panel = tk.Frame(window, bg="#151522", padx=22, pady=20)
+        panel.pack(fill="both", expand=True)
+        tk.Label(panel, text="SOZLAMALAR", bg="#151522", fg="#b18aff",
+                 font=("Segoe UI", 9, "bold")).pack(anchor="w")
+        tk.Label(panel, text="Desktop afzalliklari", bg="#151522", fg="#f3f0fb",
+                 font=("Segoe UI", 17, "bold")).pack(anchor="w", pady=(4, 16))
+        tk.Label(panel, text="Interfeys tili", bg="#151522", fg="#c8c3d4").pack(anchor="w")
+        language_var = tk.StringVar(master=window, value=language_label(self.language))
+        language_box = ttk.Combobox(
+            panel, textvariable=language_var,
+            values=[language_label(code) for code in available_languages()],
+            state="readonly", width=28,
+        )
+        language_box.pack(fill="x", pady=(5, 14))
+
+        def apply_language() -> None:
+            self.language_var.set(language_var.get())
+            self.change_language()
+            window.destroy()
+
+        ttk.Button(panel, text="Tilni saqlash", command=apply_language).pack(fill="x", pady=4)
+        ttk.Button(
+            panel, text="Cloud hisob sozlamalari",
+            command=lambda: (window.destroy(), self.open_cloud_dialog()),
+        ).pack(fill="x", pady=4)
+        ttk.Button(panel, text="Qo‘llanma", command=self.show_guide).pack(fill="x", pady=4)
+
+    def _cloud_heartbeat_tick(self) -> None:
+        """Refresh the registered device heartbeat without reading local media."""
+        try:
+            settings = self.cloud_session_store.load_settings()
+            token = self.cloud_session_store.load_token()
+        except TokenStoreError:
+            settings, token = {}, None
+        base_url = str(settings.get("base_url", "")).strip()
+        device_id = str(settings.get("device_id", "")).strip()
+        if token and base_url and device_id:
+            state = "busy" if self.rendering or self.auto_running else "ready"
+
+            def send_heartbeat() -> None:
+                try:
+                    connector = CloudConnector(CloudConfig(base_url, token))
+                    connector.heartbeat(device_id, state)
+                    self._flush_diagnostic_queue(base_url, token)
+                except (CloudConnectorError, OSError, ValueError):
+                    # A transient outage is retried on the next scheduled heartbeat.
+                    return
+
+            threading.Thread(
+                target=send_heartbeat, name="studio-cloud-heartbeat", daemon=True
+            ).start()
+        self.root.after(240_000, self._cloud_heartbeat_tick)
+
+    def _sync_cloud_device_capabilities(self) -> None:
+        """Publish the currently running local Bridge capability, never a guess."""
+        try:
+            settings = self.cloud_session_store.load_settings()
+            token = self.cloud_session_store.load_token()
+        except TokenStoreError:
+            return
+        base_url = str(settings.get("base_url", "")).strip()
+        device_id = str(settings.get("device_id", "")).strip()
+        if not (token and base_url and device_id):
+            return
+        capabilities = desktop_capabilities(
+            premiere_bridge_active=self.premiere_bridge is not None
+        )
+        state = "busy" if self.rendering or self.auto_running else "ready"
+
+        def sync() -> None:
+            try:
+                connector = CloudConnector(CloudConfig(base_url, token))
+                connector.register_device(device_id, capabilities)
+                connector.heartbeat(device_id, state)
+            except (CloudConnectorError, OSError, ValueError):
+                return
+
+        threading.Thread(
+            target=sync, name="studio-cloud-capability-sync", daemon=True
+        ).start()
+
+    def show_license_features(self) -> None:
+        """Show the user's selected modules and each module's real implementation status."""
+        feature_status = {
+            "media_analyzer": ("AI Media Analyzer", "working"),
+            "scene_intelligence": ("AI Scene Intelligence", "partial"),
+            "synchronization": ("AI Synchronization", "in_progress"),
+            "quality_control": ("AI Quality Control", "partial"),
+            "creative_director": ("AI Creative Director", "in_progress"),
+            "editing_engine": ("AI Editing Engine", "partial"),
+            "motion_engine": ("AI Motion Engine", "in_progress"),
+            "audio_engine": ("AI Audio Engine", "partial"),
+            "text_engine": ("AI Text Engine", "in_progress"),
+            "quality_inspector": ("AI Quality Inspector", "partial"),
+        }
+        try:
+            settings = self.cloud_session_store.load_settings()
+            token = self.cloud_session_store.load_token()
+            if not token:
+                messagebox.showinfo(
+                    "Litsenziya imkoniyatlari",
+                    "Tanlangan modullarni ko‘rish uchun avval Studio AI Cloud hisobiga kiring.",
+                    parent=self.root,
+                )
+                return
+            base_url = str(settings.get("base_url") or DEFAULT_CLOUD_API_URL)
+            license_data = CloudConnector(CloudConfig(base_url, token)).get_license()
+            selected_raw = license_data.get("selected_features", [])
+            selected = set(selected_raw) if isinstance(selected_raw, list) else set()
+            lines = [
+                f"Reja: {license_data.get('plan_code', 'aniqlanmagan')}",
+                f"Litsenziya holati: {license_data.get('subscription_status', 'aniqlanmagan')}",
+                "",
+            ]
+            for code, (name, implementation) in feature_status.items():
+                if code not in selected:
+                    state = "✕ Tanlanmagan: litsenziyada yo‘q"
+                elif implementation == "working":
+                    state = "✓ Ishlaydi"
+                elif implementation == "partial":
+                    state = "◐ Qisman ishlaydi"
+                else:
+                    state = "◷ Jarayonda"
+                lines.append(f"{name}: {state}")
+            messagebox.showinfo(
+                "Studio AI | Litsenziya imkoniyatlari",
+                "\n".join(lines),
+                parent=self.root,
+            )
+        except (CloudConnectorError, TokenStoreError, OSError, ValueError) as exc:
+            messagebox.showwarning(
+                "Litsenziya ma’lumotlari olinmadi",
+                f"Cloud bilan bog‘lanib bo‘lmadi. {exc}",
+                parent=self.root,
+            )
+
+    def open_cloud_dialog(self) -> None:
+        """Open a local account dialog; passwords are used once and never stored."""
+        dialog = tk.Toplevel(self.root)
+        dialog.title("Studio AI Cloud")
+        dialog.configure(bg="#101722")
+        dialog.resizable(False, False)
+        dialog.transient(self.root)
+        dialog.grab_set()
+        panel = tk.Frame(dialog, bg="#182332", padx=22, pady=18)
+        panel.pack(fill="both", expand=True)
+        tk.Label(
+            panel,
+            text="STUDIO AI CLOUD",
+            bg="#182332",
+            fg="#9bb2ff",
+            font=("Segoe UI", 15, "bold"),
+        ).pack(anchor="w")
+        tk.Label(
+            panel,
+            text="Cloud faqat vazifa metama'lumotlarini oladi. Asl foto va videolar lokal qoladi.",
+            bg="#182332",
+            fg="#b8c5d8",
+            wraplength=440,
+            justify="left",
+            font=("Segoe UI", 9),
+        ).pack(anchor="w", pady=(6, 14))
+        try:
+            saved = self.cloud_session_store.load_settings()
+            token = self.cloud_session_store.load_token()
+        except TokenStoreError as exc:
+            saved, token = {}, None
+            initial_error = str(exc)
+        else:
+            initial_error = ""
+        email_var = tk.StringVar(master=dialog)
+        password_var = tk.StringVar(master=dialog)
+        diagnostics_consent_var = tk.BooleanVar(
+            master=dialog, value=saved.get("diagnostics_upload_consent") is True
+        )
+        status_var = tk.StringVar(
+            master=dialog,
+            value=initial_error
+            or (
+                "Saqlangan sessiya bor. Tekshirish uchun parolni qayta kiritish shart emas."
+                if token
+                else "Cloud hisobiga hali ulanilmagan."
+            ),
+        )
+
+        def field(label: str, variable: tk.StringVar, *, secret: bool = False) -> None:
+            tk.Label(panel, text=label, bg="#182332", fg="#dce6f6").pack(anchor="w")
+            entry = ttk.Entry(panel, textvariable=variable, width=58, show="*" if secret else "")
+            entry.pack(fill="x", pady=(4, 10))
+
+        field("Email", email_var)
+        field("Parol (faqat kirish vaqtida ishlatiladi)", password_var, secret=True)
+        tk.Label(
+            panel,
+            text="Qurilma ID: " + self.cloud_session_store.load_or_create_device_id(),
+            bg="#182332",
+            fg="#8fa2bf",
+            font=("Consolas", 8),
+        ).pack(anchor="w", pady=(0, 10))
+        status_label = tk.Label(
+            panel,
+            textvariable=status_var,
+            bg="#182332",
+            fg="#cbd8ed",
+            wraplength=440,
+            justify="left",
+            font=("Segoe UI", 9),
+        )
+        status_label.pack(anchor="w", pady=(0, 8))
+        tk.Checkbutton(
+            panel,
+            text="Xatolik diagnostikasini Cloud'ga yuborishga roziman",
+            variable=diagnostics_consent_var,
+            bg="#182332",
+            fg="#dce6f6",
+            activebackground="#182332",
+            activeforeground="#ffffff",
+            selectcolor="#111c2a",
+            wraplength=440,
+            justify="left",
+        ).pack(anchor="w", pady=(0, 12))
+
+        def set_busy(busy: bool) -> None:
+            for button in action_buttons:
+                button.configure(state="disabled" if busy else "normal")
+
+        def complete(message: str, success: bool) -> None:
+            if not dialog.winfo_exists():
+                return
+            set_busy(False)
+            status_var.set(message)
+            status_label.configure(fg="#45d6a0" if success else "#ff9b9b")
+            password_var.set("")
+
+        def connect() -> None:
+            base_url = CloudConnector.discover_base_url()
+            email = email_var.get().strip()
+            password = password_var.get()
+            diagnostics_upload_consent = diagnostics_consent_var.get()
+
+            def worker() -> None:
+                try:
+                    if password:
+                        result = CloudConnector.login(base_url, email, password)
+                        access_token = str(result["access_token"])
+                        self.cloud_session_store.save_token(access_token)
+                    else:
+                        access_token = self.cloud_session_store.load_token() or ""
+                        if not access_token:
+                            raise CloudConnectorError("Avval email va parol bilan tizimga kiring.")
+                    connector = CloudConnector(CloudConfig(base_url, access_token))
+                    device_id = self.cloud_session_store.load_or_create_device_id()
+                    connector.register_device(
+                        device_id,
+                        desktop_capabilities(
+                            premiere_bridge_active=self.premiere_bridge is not None
+                        ),
+                    )
+                    connector.heartbeat(device_id, "ready")
+                    self.cloud_session_store.save_settings(
+                        {
+                            "base_url": base_url,
+                            "device_id": device_id,
+                            "diagnostics_upload_consent": diagnostics_upload_consent,
+                        }
+                    )
+                    self._flush_diagnostic_queue(base_url, access_token)
+                    message = "Ulandi. Qurilma hisobingizga ro'yxatdan o'tdi."
+                    success = True
+                except (CloudConnectorError, TokenStoreError, OSError, ValueError) as exc:
+                    message, success = str(exc), False
+                self.root.after(0, lambda: complete(message, success))
+
+            status_var.set("Cloud bilan xavfsiz ulanish tekshirilmoqda...")
+            set_busy(True)
+            threading.Thread(target=worker, name="studio-cloud-login", daemon=True).start()
+
+        def disconnect() -> None:
+            def worker() -> None:
+                try:
+                    access_token = self.cloud_session_store.load_token()
+                    settings = self.cloud_session_store.load_settings()
+                    logout_url = str(settings.get("base_url") or CloudConnector.discover_base_url())
+                    if access_token and logout_url:
+                        CloudConnector(CloudConfig(logout_url, access_token)).logout()
+                    self.cloud_session_store.clear_token()
+                    message = "Cloud sessiyasi bekor qilindi va lokal token tozalandi."
+                    success = True
+                except (CloudConnectorError, TokenStoreError, OSError, ValueError) as exc:
+                    message, success = f"Chiqish bajarilmadi: {exc}", False
+                self.root.after(0, lambda: complete(message, success))
+
+            status_var.set("Cloud sessiyasi bekor qilinmoqda...")
+            set_busy(True)
+            threading.Thread(target=worker, name="studio-cloud-logout", daemon=True).start()
+
+        actions = tk.Frame(panel, bg="#182332")
+        actions.pack(fill="x")
+        action_buttons: list[ttk.Button] = []
+        login_button = ttk.Button(actions, text="Kirish / ulanish", command=connect)
+        login_button.pack(side="left")
+        action_buttons.append(login_button)
+        logout_button = ttk.Button(actions, text="Chiqish", command=disconnect)
+        logout_button.pack(side="left", padx=(8, 0))
+        action_buttons.append(logout_button)
+        ttk.Button(actions, text="Yopish", command=dialog.destroy).pack(side="right")
 
     def refresh_projects(self) -> None:
         self.tree.delete(*self.tree.get_children())
@@ -525,8 +1165,19 @@ class WeddingEditorWindow:
             anchor="w"
         )
         profile_by_label: dict[str, CreativeProfile] = {}
+        profile_status = {
+            "wedding_cinematic": "Jarayonda",
+            "event_documentary": "Qisman ishlaydi",
+            "commercial_brand": "Jarayonda",
+            "product_showcase": "Qisman ishlaydi",
+            "social_reels": "Jarayonda",
+            "automotive_dynamic": "Jarayonda",
+            "custom_flexible": "Qisman ishlaydi",
+            "motion_design": "Jarayonda",
+        }
         for profile in self.profile_catalog.profiles.values():
-            label = f"{profile.name}  |  {profile.project_type}"
+            availability = profile_status.get(profile.profile_id, "Jarayonda")
+            label = f"{profile.name}  |  {availability}"
             profile_by_label[label] = profile
         profile_labels = tuple(profile_by_label)
         default_profile = self.profile_catalog.get(self.profile_catalog.default_profile)
@@ -544,7 +1195,12 @@ class WeddingEditorWindow:
             width=43,
         )
         profile_combo.pack(fill="x", pady=(7, 7))
-        description = tk.StringVar(value=default_profile.description)
+        description = tk.StringVar(
+            value=(
+                f"{profile_status.get(default_profile.profile_id, 'Jarayonda')}: "
+                f"{default_profile.description}"
+            )
+        )
         ttk.Label(frame, textvariable=description, style="Muted.TLabel", wraplength=360).pack(
             anchor="w", pady=(0, 14)
         )
@@ -552,7 +1208,10 @@ class WeddingEditorWindow:
         def update_description(_event: object = None) -> None:
             selected = profile_by_label.get(profile_choice.get())
             if selected is not None:
-                description.set(selected.description)
+                description.set(
+                    f"{profile_status.get(selected.profile_id, 'Jarayonda')}: "
+                    f"{selected.description}"
+                )
 
         profile_combo.bind("<<ComboboxSelected>>", update_description)
 
@@ -571,9 +1230,16 @@ class WeddingEditorWindow:
                     profile_id=selected_profile.profile_id,
                 )
             except (ValueError, OSError, WeddingEditorError) as exc:
-                messagebox.showerror("Loyiha yaratilmadi", str(exc), parent=dialog)
+                self._report_safe_diagnostic("PROJECT_CREATE_FAILED", "project_create", exc)
+                messagebox.showerror(
+                    "Loyiha yaratilmadi",
+                    f"{exc}\n\nCloud hisobiga ulangan bo‘lsangiz, xavfsiz texnik xabar Admin markaziga yuboriladi.",
+                    parent=dialog,
+                )
                 return
             self.active_profile_id = selected_profile.profile_id
+            self.active_project_path = folder
+            self.active_project_payload = dict(payload)
             dialog.destroy()
             self.refresh_projects()
             self.tree.selection_set(payload["project_id"])
@@ -621,6 +1287,8 @@ class WeddingEditorWindow:
             messagebox.showerror("Loyiha profili topilmadi", str(exc), parent=self.root)
             return
         self.active_profile_id = profile.profile_id
+        self.active_project_path = folder
+        self.active_project_payload = dict(payload)
         self.active.configure(
             text=(
                 f"Faol loyiha: {payload.get('title', folder.name)}\\n"
@@ -634,27 +1302,61 @@ class WeddingEditorWindow:
         )
 
     def select_media_index(self) -> None:
-        selected = filedialog.askopenfilename(
+        """Select the original media folder and generate its index automatically."""
+        if self.active_project_path is None or self.active_project_payload is None:
+            messagebox.showwarning(
+                "Avval loyiha oching",
+                "Media papkasini biriktirishdan oldin yangi loyiha yarating yoki mavjud loyihani oching.",
+                parent=self.root,
+            )
+            return
+        selected = filedialog.askdirectory(
             parent=self.root,
-            title="Media indeksini tanlang",
-            initialdir=str(self.policy.output_root),
-            filetypes=[("Media index JSON", "*.json")],
+            title="Original foto, video va audio joylashgan papkani tanlang",
+            initialdir=str(self.policy.sources[0]) if self.policy.sources else str(Path.home()),
+            mustexist=True,
         )
         if not selected:
             return
         try:
-            index_path = Path(selected)
-            summary = summarize_media_index(index_path, self.policy)
+            source_root = Path(selected).resolve(strict=True)
+            # The user explicitly selected this original-media folder. Add it
+            # as a read-only SOURCE root without requiring manual YAML editing.
+            self.policy = self.policy.with_source_root(source_root)
+            if self.policy.role_of(source_root) is not PathRole.SOURCE:
+                raise ValueError("Tanlangan papka SOURCE sifatida himoyalanmadi.")
+            index_dir = self.active_project_path / "media-indexes"
+            index_dir.mkdir(parents=True, exist_ok=True)
+            stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+            index_path = index_dir / f"media-index-{stamp}.json"
+            if self.policy.tools_dir is not None:
+                counts = create_media_index(
+                    source_root,
+                    index_path,
+                    self.policy,
+                    config=self.config,
+                    runner=run_tool,
+                    pinned_loader=load_pinned_tools,
+                )
+            else:
+                counts = create_media_index(source_root, index_path, self.policy)
             payload = _read_media_index(index_path, self.policy)
         except (OSError, ValueError, WeddingEditorError) as exc:
-            messagebox.showerror("Media indeksi o'qilmadi", str(exc), parent=self.root)
+            messagebox.showerror("Media papkasi tahlil qilinmadi", str(exc), parent=self.root)
+            self._report_safe_diagnostic("MEDIA_INDEX_FAILED", "media_index", exc)
             return
 
         files = payload["files"]
         assert isinstance(files, list)
+        # Re-pair Bridge to the newly selected source root. Never retain a stale
+        # source boundary when a tester switches projects or media folders.
+        if self.premiere_bridge is not None:
+            self.premiere_bridge.stop()
+            self.premiere_bridge = None
+            self.bridge_button.configure(state="normal")
         choices = build_video_choices(files)
-
         self.media_index_path = index_path
+        self.active_source_root = source_root
         self.render_job_manifest_path = None
         self.render_job_button.configure(state="disabled")
         self.auto_xml_path = None
@@ -664,26 +1366,268 @@ class WeddingEditorWindow:
         if choices:
             self.video_combo.current(0)
         else:
-            self.video_combo.set("Indeksda video klip topilmadi")
+            self.video_combo.set("Video fayl topilmadi")
         self.preview_path = None
         self.preview_status.configure(text="Eksport hali bajarilmagan.")
-        duration = int(summary["video_duration_seconds"])
-        hours, remainder = divmod(duration, 3600)
-        minutes, seconds = divmod(remainder, 60)
         self.media_status.configure(
             text=(
-                f"Indeks ko'rildi: {summary['total']} yozuv | "
-                f"{summary['videos']} video | {summary['photos']} rasm | "
-                f"{summary['audio']} audio"
+                f"Avtomatik indeks tayyor: {counts['total']} fayl | "
+                f"{counts['videos']} video | {counts['photos']} rasm | "
+                f"{counts['audio']} audio"
             )
         )
+        # The local Bridge starts as soon as the tester selects original media.
+        # Its pairing token remains local and is copied to the clipboard.
+        self.start_premiere_bridge()
         messagebox.showinfo(
-            "Media indeksi tayyor",
-            f"Video davomiyligi: {hours:02d}:{minutes:02d}:{seconds:02d}\n"
-            f"Tanlash mumkin bo'lgan video: {len(choices)} ta.\n"
-            "Hozircha media fayllari ochilmadi.",
+            "Media papkasi tayyor",
+            f"{counts['total']} ta media fayl topildi.\n"
+            f"Video: {counts['videos']} | Rasm: {counts['photos']} | Audio: {counts['audio']}\n"
+            f"Indeks: {index_path}\n\n"
+            "Original fayllar o‘zgartirilmadi va Cloud’ga yuklanmadi.\n"
+            "Premiere Bridge avtomatik ishga tushirildi; pairing token clipboard’ga nusxalandi.",
             parent=self.root,
         )
+        if counts["videos"] > 0:
+            self.start_ai_core_montage()
+
+    def start_ai_core_montage(self) -> None:
+        """Run the local desktop pipeline through AI Core and stop at its review gate."""
+        if self.auto_running or self.rendering:
+            return
+        if self.media_index_path is None:
+            self.preview_status.configure(text="Avval media indeksini tanlang.")
+            return
+        try:
+            payload = _read_media_index(self.media_index_path, self.policy)
+            files = payload["files"]
+            assert isinstance(files, list)
+            video_count = count_video_records(files)
+        except (OSError, ValueError, WeddingEditorError) as exc:
+            self.preview_status.configure(text=f"Indeks xatosi: {exc}")
+            return
+        if video_count < 1:
+            self.preview_status.configure(text="Indeksda video topilmadi.")
+            return
+        # Selecting the original media folder is the user's explicit consent
+        # for local, read-only analysis. No source files are modified.
+        self.render_job_manifest_path = None
+        self.render_job_button.configure(state="disabled")
+        self.auto_xml_path = None
+        self.send_premiere_button.configure(state="disabled")
+        self.ai_core_resume_plan = None
+        self.ai_core_resume_checkpoint = None
+        self.ai_core_resume_button.configure(state="disabled")
+        self.ai_core_cancel_event = threading.Event()
+        self.auto_running = True
+        self.auto_button.configure(state="disabled")
+        self.ai_core_cancel_button.configure(state="normal")
+        self.ai_core_cancel_button.pack(
+            fill="x", padx=14, pady=(0, 5), before=self.render_job_button
+        )
+        self.preview_status.configure(
+            text=(
+                f"AI Core tahlili boshlandi: {video_count} ta video. "
+                "Jarayon fon rejimida ishlaydi..."
+            )
+        )
+        self.auto_thread = threading.Thread(
+            target=self._ai_core_worker,
+            args=(
+                self.media_index_path,
+                self.config,
+                self.policy,
+                self.active_profile_id,
+                self.ai_core_results,
+                self.ai_core_cancel_event,
+            ),
+            name="studio-ai-core-desktop",
+            daemon=False,
+        )
+        self.auto_thread.start()
+        self.root.after(200, self._poll_ai_core_result)
+
+    def cancel_ai_core_montage(self) -> None:
+        """Request cooperative cancellation at the next safe AI Core stage boundary."""
+        if not self.auto_running:
+            return
+        self.ai_core_cancel_event.set()
+        self.ai_core_cancel_button.configure(state="disabled")
+        self.preview_status.configure(
+            text=(
+                "Bekor qilish so'rovi yuborildi. AI Core joriy xavfsiz bosqich "
+                "tugagach to'xtaydi..."
+            )
+        )
+
+    def resume_ai_core_montage(self) -> None:
+        """Require an explicit user decision before resuming export preparation."""
+        plan = self.ai_core_resume_plan
+        checkpoint = self.ai_core_resume_checkpoint
+        if self.auto_running or plan is None or checkpoint is None:
+            return
+        approved = messagebox.askyesno(
+            "AI Core: ko'rib chiqish",
+            "Tahlil natijalari va Premiere paketini ko'rib chiqdingizmi?\n\n"
+            "Tasdiqlasangiz AI Core checkpoint'dan davom etadi va faqat eksportga "
+            "tayyorlash metama'lumotlarini yaratadi. Render va Premiere import "
+            "alohida tasdiq talab qiladi.",
+            parent=self.root,
+        )
+        if not approved:
+            return
+        self.ai_core_cancel_event = threading.Event()
+        self.auto_running = True
+        self.auto_button.configure(state="disabled")
+        self.ai_core_resume_button.configure(state="disabled")
+        self.ai_core_resume_button.pack_forget()
+        self.ai_core_cancel_button.configure(state="normal")
+        self.ai_core_cancel_button.pack(
+            fill="x", padx=14, pady=(0, 5), before=self.render_job_button
+        )
+        self.preview_status.configure(text="AI Core tekshirilgan checkpoint'dan davom etmoqda...")
+        self.auto_thread = threading.Thread(
+            target=self._ai_core_resume_worker,
+            args=(
+                plan,
+                checkpoint,
+                self.ai_core_results,
+                self.ai_core_cancel_event,
+            ),
+            name="studio-ai-core-resume",
+            daemon=False,
+        )
+        self.auto_thread.start()
+        self.root.after(200, self._poll_ai_core_result)
+
+    @staticmethod
+    def _read_ai_core_report(
+        plan: DesktopPipelinePlan,
+        checkpoint: JobCheckpoint,
+    ) -> dict[str, object]:
+        workspace = plan.policy.output_root / "jobs" / str(plan.request.job_id)
+        report_path = workspace / "auto_report.json"
+        report: dict[str, object] = {}
+        if report_path.is_file() and not report_path.is_symlink():
+            loaded = json.loads(report_path.read_text(encoding="utf-8"))
+            if not isinstance(loaded, dict):
+                raise ValueError("AI Core auto_report.json must contain an object.")
+            report = loaded
+        report["_ai_core_state"] = checkpoint.job_state.value
+        report["_ai_core_checkpoint"] = checkpoint
+        report["_ai_core_plan"] = plan
+        report["_ai_core_workspace"] = str(workspace)
+        return report
+
+    @staticmethod
+    def _ai_core_worker(
+        index_path: Path,
+        config: AppConfig,
+        policy: ProtectionPolicy,
+        profile_id: str,
+        results: queue.Queue[tuple[bool, dict[str, object] | Exception]],
+        cancellation: threading.Event,
+    ) -> None:
+        try:
+            plan = build_desktop_pipeline_plan(
+                index_path,
+                config=config,
+                policy=policy,
+                profile_id=profile_id,
+            )
+            checkpoint = run_desktop_pipeline_job(
+                plan,
+                cancellation_requested=cancellation.is_set,
+            )
+            results.put((True, WeddingEditorWindow._read_ai_core_report(plan, checkpoint)))
+        except Exception as exc:
+            results.put((False, exc))
+
+    @staticmethod
+    def _ai_core_resume_worker(
+        plan: DesktopPipelinePlan,
+        checkpoint: JobCheckpoint,
+        results: queue.Queue[tuple[bool, dict[str, object] | Exception]],
+        cancellation: threading.Event,
+    ) -> None:
+        try:
+            resumed = run_desktop_pipeline_job(
+                plan,
+                approval_granted=lambda _checkpoint: True,
+                cancellation_requested=cancellation.is_set,
+                resume_from=checkpoint,
+            )
+            results.put((True, WeddingEditorWindow._read_ai_core_report(plan, resumed)))
+        except Exception as exc:
+            results.put((False, exc))
+
+    def _poll_ai_core_result(self) -> None:
+        try:
+            succeeded, result = self.ai_core_results.get_nowait()
+        except queue.Empty:
+            if self.auto_running:
+                self.root.after(250, self._poll_ai_core_result)
+            return
+        self.auto_running = False
+        self.auto_thread = None
+        self.auto_button.configure(state="normal")
+        self.ai_core_cancel_button.configure(state="disabled")
+        self.ai_core_cancel_button.pack_forget()
+        if not succeeded:
+            self.preview_status.configure(text=f"AI Core bajarilmadi: {result}")
+            return
+        assert isinstance(result, dict)
+        state = result.get("_ai_core_state")
+        if state == JobState.WAITING_FOR_USER.value:
+            plan = result.get("_ai_core_plan")
+            checkpoint = result.get("_ai_core_checkpoint")
+            if not isinstance(plan, DesktopPipelinePlan) or not isinstance(
+                checkpoint, JobCheckpoint
+            ):
+                self.preview_status.configure(
+                    text="AI Core review checkpoint ma'lumotlari yaroqsiz."
+                )
+                return
+            self.ai_core_resume_plan = plan
+            self.ai_core_resume_checkpoint = checkpoint
+            self.auto_button.configure(state="disabled")
+            self.ai_core_resume_button.configure(state="normal")
+            self.ai_core_resume_button.pack(
+                fill="x", padx=14, pady=(0, 5), before=self.render_job_button
+            )
+            workspace = result.get("_ai_core_workspace", "")
+            self.preview_status.configure(
+                text=(
+                    "AI CORE: WAITING_FOR_USER | Tahlil yakunlandi. Eksport tayyorlash hali "
+                    "boshlanmadi. Natijalarni tekshiring, so'ng ko'rib chiqishni tasdiqlang.\n"
+                    f"Job workspace: {workspace}"
+                )
+            )
+            return
+        if state == JobState.CANCELLED.value:
+            self.ai_core_resume_plan = None
+            self.ai_core_resume_checkpoint = None
+            self.ai_core_resume_button.configure(state="disabled")
+            self.ai_core_resume_button.pack_forget()
+            self.preview_status.configure(
+                text="AI Core xavfsiz bosqich chegarasida bekor qilindi. Asl media o'zgartirilmadi."
+            )
+            return
+        if state != JobState.COMPLETED.value:
+            self.ai_core_resume_button.pack_forget()
+            self.preview_status.configure(
+                text=f"AI Core kutilmagan yakuniy holat qaytardi: {state}"
+            )
+            return
+        self.ai_core_resume_plan = None
+        self.ai_core_resume_checkpoint = None
+        self.ai_core_resume_button.configure(state="disabled")
+        self.ai_core_resume_button.pack_forget()
+        clean_result = {
+            key: value for key, value in result.items() if not key.startswith("_ai_core_")
+        }
+        self.auto_results.put((True, clean_result))
+        self._poll_auto_result()
 
     def start_auto_montage(self) -> None:
         if self.auto_running or self.rendering:
@@ -762,10 +1706,24 @@ class WeddingEditorWindow:
         self.auto_thread = None
         self.auto_button.configure(state="normal")
         if not succeeded:
+            if isinstance(result, BaseException):
+                self._report_safe_diagnostic("AUTO_MONTAGE_FAILED", "auto_montage", result)
             self.preview_status.configure(text=f"AI montaj tayyorlanmadi: {result}")
             return
         assert isinstance(result, dict)
         self.auto_xml_path = Path(str(result["premiere_xml"]))
+        raw_premiere_source_root = result.get("premiere_source_root")
+        self.premiere_sequence_source_root = (
+            Path(str(raw_premiere_source_root))
+            if isinstance(raw_premiere_source_root, str) and raw_premiere_source_root
+            else None
+        )
+        raw_premiere_source_roots = result.get("premiere_source_roots")
+        self.premiere_sequence_source_roots = (
+            [Path(str(item)) for item in raw_premiere_source_roots
+             if isinstance(item, str) and item]
+            if isinstance(raw_premiere_source_roots, list) else None
+        )
         self.send_premiere_button.configure(state="normal")
         render_info = result.get("render_job")
         render_status = "RenderJob tayyor emas"
@@ -809,6 +1767,7 @@ class WeddingEditorWindow:
             job = load_render_job_manifest(self.render_job_manifest_path, self.policy)
         except (OSError, ValueError, PermissionError, FileExistsError, WeddingEditorError) as exc:
             self.render_job_button.configure(state="disabled")
+            self._report_safe_diagnostic("RENDER_PREFLIGHT_FAILED", "render_preflight", exc)
             self.preview_status.configure(text=f"RenderJob tekshiruvi muvaffaqiyatsiz: {exc}")
             return
         duration = job.plan.total_frames * job.plan.sequence_fps_den / job.plan.sequence_fps_num
@@ -905,41 +1864,538 @@ class WeddingEditorWindow:
                 return
             if event == "failed" and isinstance(payload, Exception):
                 self._finish_render_job()
+                self._report_safe_diagnostic("FINAL_RENDER_FAILED", "final_render", payload)
                 self.preview_status.configure(text=f"Yakuniy render bajarilmadi: {payload}")
                 return
+
+    def _bridge_import_entitled(self) -> bool:
+        """Return the current signed-license decision for every Bridge import path."""
+        try:
+            decision = _create_license_runtime().status()
+            return decision.state == "active" and decision.can_start_jobs
+        except Exception:
+            return False
+
+    def _show_bridge_pairing_token(self, token: str) -> None:
+        """Show a selectable one-time pairing token if Windows clipboard access fails."""
+        dialog = tk.Toplevel(self.root)
+        dialog.title("Premiere Bridge | Pairing")
+        dialog.configure(bg="#182332")
+        dialog.resizable(False, False)
+        dialog.transient(self.root)
+        dialog.grab_set()
+        tk.Label(
+            dialog, text="PREMIERE BRIDGE PAIRING", bg="#182332",
+            fg="#9bb2ff", font=("Segoe UI", 12, "bold")
+        ).pack(anchor="w", padx=18, pady=(16, 8))
+        tk.Label(
+            dialog,
+            text="Tokenni Premiere panelidagi Local Bridge token maydoniga kiriting. "
+                 "Bu token faqat ushbu kompyuterda ishlaydi.",
+            bg="#182332", fg="#cbd8ed", wraplength=440, justify="left",
+        ).pack(anchor="w", padx=18, pady=(0, 10))
+        value = tk.StringVar(master=dialog, value=token)
+        entry = ttk.Entry(dialog, textvariable=value, width=64, state="readonly")
+        entry.pack(fill="x", padx=18, pady=(0, 12))
+        entry.configure(state="normal")
+        entry.selection_range(0, "end")
+        entry.configure(state="readonly")
+
+        def copy_again() -> None:
+            try:
+                self.root.clipboard_clear()
+                self.root.clipboard_append(token)
+                self.preview_status.configure(text="Premiere pairing token clipboard’ga nusxalandi.")
+            except tk.TclError:
+                self.preview_status.configure(text="Clipboard ishlamadi. Token yuqoridagi maydonda turibdi.")
+
+        actions = tk.Frame(dialog, bg="#182332")
+        actions.pack(fill="x", padx=18, pady=(0, 16))
+        ttk.Button(actions, text="Qayta nusxalash", command=copy_again).pack(side="left")
+        ttk.Button(actions, text="Yopish", command=dialog.destroy).pack(side="right")
 
     def start_premiere_bridge(self) -> None:
         if self.premiere_bridge is not None:
             self.preview_status.configure(text="Premiere Bridge allaqachon ishlayapti.")
             return
+        # Premiere is the source of truth for media context. The Bridge starts
+        # without requiring a separate user-selected media folder.
+        source_root = getattr(self, "active_source_root", None)
+        if source_root is None:
+            configured_sources = getattr(self.policy, "sources", ())
+            if len(configured_sources) == 1:
+                source_root = configured_sources[0]
         try:
-            bridge = PremiereBridge(self.policy.output_root)
+            # Pairing is a local connection credential, not a paid license token.
+            # Paid entitlement is checked separately before an XML import is queued.
+            credential = BridgeCredentialStore().load_or_create()
+            bridge = PremiereBridge(
+                self.policy.output_root,
+                source_root=source_root,
+                token=credential.token,
+                entitlement_check=self._bridge_import_entitled,
+                inspection_handler=self._queue_premiere_inspection,
+                version_handler=self._queue_premiere_version,
+            )
             host, port = bridge.start()
-        except (OSError, ValueError) as exc:
+        except (OSError, ValueError, RuntimeError) as exc:
+            self._report_safe_diagnostic("PREMIERE_BRIDGE_START_FAILED", "premiere_bridge", exc)
             self.preview_status.configure(text=f"Bridge ishga tushmadi: {exc}")
             return
         self.premiere_bridge = bridge
-        self.preview_status.configure(
-            text=f"Bridge ishlayapti: http://{host}:{port}\nToken: {bridge.token}\n"
-            "Premiere panelida tokenni kiriting."
+        if getattr(self, "cloud_session_store", None) is not None:
+            self._sync_cloud_device_capabilities()
+        root = getattr(self, "root", None)
+        copied = False
+        if root is not None:
+            try:
+                root.clipboard_clear()
+                root.clipboard_append(bridge.token)
+                copied = True
+            except tk.TclError:
+                copied = False
+        clipboard_status = (
+            "Pairing token clipboard’ga nusxalandi."
+            if copied
+            else "Clipboard avtomatik ishlamadi. Tokenni ochilgan oynadan nusxalang."
         )
+        self.preview_status.configure(
+            text=f"Bridge ishlayapti: http://{host}:{port}\n{clipboard_status}"
+        )
+        # Always reveal the pairing token in the UI. Clipboard-only delivery was
+        # too easy to miss and looked like token generation had silently stopped.
+        if root is not None:
+            self._show_bridge_pairing_token(bridge.token)
         self.bridge_button.configure(state="disabled")
+        self.root.after(250, self._poll_premiere_inspection)
+
+    def _queue_premiere_inspection(self, snapshot: dict[str, object]) -> None:
+        """Thread-safe callback from the local HTTP Bridge."""
+        try:
+            self.premiere_inspection_queue.put_nowait(snapshot)
+        except queue.Full:
+            with contextlib.suppress(queue.Empty):
+                self.premiere_inspection_queue.get_nowait()
+            with contextlib.suppress(queue.Full):
+                self.premiere_inspection_queue.put_nowait(snapshot)
+
+    def _queue_premiere_version(self, snapshot: dict[str, object]) -> None:
+        """Queue a manual timeline checkpoint without starting AI analysis."""
+        try:
+            self.premiere_version_queue.put_nowait(snapshot)
+        except queue.Full:
+            with contextlib.suppress(queue.Empty):
+                self.premiere_version_queue.get_nowait()
+            with contextlib.suppress(queue.Full):
+                self.premiere_version_queue.put_nowait(snapshot)
+
+    def _save_premiere_version(self, snapshot: dict[str, object]) -> None:
+        self.current_premiere_snapshot = dict(snapshot)
+        if hasattr(self, "version_history_button"):
+            self.version_history_button.configure(state="normal")
+        if self.config.output_root is None:
+            self.preview_status.configure(
+                text="Lokal versiya tarixi uchun OUTPUT papkasi sozlanmagan."
+            )
+            return
+        try:
+            result = PremiereProjectStore(
+                self.config.output_root / "premiere-project-history.sqlite3"
+            ).record_snapshot(snapshot)
+        except PremiereProjectStoreError as exc:
+            self._report_safe_diagnostic("PREMIERE_HISTORY_SAVE_FAILED", "premiere_history", exc)
+            self.preview_status.configure(text=f"Timeline versiyasini saqlab bo‘lmadi: {exc}")
+            return
+        if result["stored"]:
+            summary = result["change_summary"]
+            self.preview_status.configure(
+                text=(
+                    f"Premiere Timeline versiyasi {result['version_number']} lokal saqlandi. "
+                    f"Qo‘shildi: {summary.get('added_clips', 0)}, "
+                    f"olib tashlandi: {summary.get('removed_clips', 0)}, "
+                    f"o‘zgardi: {summary.get('modified_clips', 0)}."
+                )
+            )
+        else:
+            self.preview_status.configure(
+                text=f"Premiere Timeline o‘zgarmagan. Joriy versiya: {result['version_number']}."
+            )
+
+    def show_premiere_version_history(self) -> None:
+        """Display local versions for the currently connected Premiere sequence."""
+        snapshot = self.current_premiere_snapshot
+        if snapshot is None:
+            messagebox.showinfo(
+                "Timeline versiyalari",
+                "Avval Premiere panelida faol Timeline uchun versiya saqlang yoki tahlilni boshlang.",
+                parent=self.root,
+            )
+            return
+        if self.config.output_root is None:
+            messagebox.showwarning(
+                "Timeline versiyalari",
+                "Lokal OUTPUT papkasi sozlanmagan.",
+                parent=self.root,
+            )
+            return
+        output_root = self.config.output_root
+        try:
+            store = PremiereProjectStore(
+                output_root / "premiere-project-history.sqlite3"
+            )
+            versions = store.list_versions(snapshot=snapshot, limit=100)
+        except (PremiereProjectStoreError, OSError, ValueError) as exc:
+            messagebox.showerror("Timeline tarixi ochilmadi", str(exc), parent=self.root)
+            return
+
+        window = tk.Toplevel(self.root)
+        window.title("Studio AI | Premiere Timeline tarixi")
+        window.geometry("820x480")
+        window.minsize(680, 360)
+        window.transient(self.root)
+        panel = ttk.Frame(window, padding=16)
+        panel.pack(fill="both", expand=True)
+        ttk.Label(
+            panel,
+            text="FAOL PREMIERE SEQUENCE",
+            style="PanelTitle.TLabel",
+        ).pack(anchor="w")
+        sequence = snapshot.get("sequence", {})
+        sequence_name = (
+            str(sequence.get("name", "Noma’lum sequence"))
+            if isinstance(sequence, dict) else "Noma’lum sequence"
+        )
+        ttk.Label(
+            panel,
+            text=f"{sequence_name}  |  {len(versions)} ta lokal versiya",
+            style="Muted.TLabel",
+        ).pack(anchor="w", pady=(3, 12))
+        columns = ("version", "created", "changes", "digest")
+        tree = ttk.Treeview(panel, columns=columns, show="headings", selectmode="browse")
+        tree.heading("version", text="Versiya")
+        tree.heading("created", text="Saqlangan vaqt (UTC)")
+        tree.heading("changes", text="O‘zgarishlar")
+        tree.heading("digest", text="SHA-256")
+        tree.column("version", width=78, anchor="center")
+        tree.column("created", width=190)
+        tree.column("changes", width=210)
+        tree.column("digest", width=220)
+        tree.pack(fill="both", expand=True)
+        for item in versions:
+            summary = item.get("change_summary", {})
+            if summary.get("kind") == "initial_snapshot":
+                changes = "Boshlang‘ich nusxa"
+            else:
+                changes = (
+                    f"+{summary.get('added_clips', 0)} / "
+                    f"-{summary.get('removed_clips', 0)} / "
+                    f"~{summary.get('modified_clips', 0)}"
+                )
+            tree.insert(
+                "",
+                "end",
+                iid=str(item["version_id"]),
+                values=(
+                    f"v{item['version_number']}",
+                    str(item["created_at"])[:19].replace("T", " "),
+                    changes,
+                    str(item["content_sha256"])[:16] + "…",
+                ),
+            )
+        detail = tk.StringVar(
+            master=window,
+            value=(
+                "Eski versiya Premiere'da yangi Sequence sifatida import qilinadi. "
+                "Asl Sequence ustidan yozilmaydi. "
+                f"Tiklash cheklovlari: {' '.join(RESTORE_LIMITATIONS)}"
+            ),
+        )
+        ttk.Label(panel, textvariable=detail, wraplength=760).pack(anchor="w", pady=(12, 8))
+        actions = ttk.Frame(panel)
+        actions.pack(fill="x", pady=(4, 0))
+        restore_button = ttk.Button(
+            actions, text="Tanlangan versiyani yangi Sequence sifatida tiklash",
+            state="disabled",
+        )
+        restore_button.pack(side="left")
+
+        def inspect_selected(_event: object = None) -> None:
+            selected = tree.selection()
+            if not selected:
+                return
+            restore_button.configure(state="disabled")
+            try:
+                record = store.get_version(selected[0])
+            except (PremiereProjectStoreError, OSError, ValueError) as exc:
+                detail.set(f"Versiya tekshiruvi xatosi: {exc}")
+                return
+            summary = record["change_summary"]
+            detail.set(
+                f"v{record['version_number']} | {record['created_at']} | "
+                f"qo‘shildi {summary.get('added_clips')} | "
+                f"olib tashlandi {summary.get('removed_clips')} | "
+                f"o‘zgardi {summary.get('modified_clips')} | "
+                f"Snapshot yaxlitligi tekshirildi. Tiklash cheklovlari: {' '.join(RESTORE_LIMITATIONS)}"
+            )
+            restore_button.configure(state="normal")
+
+        def restore_selected() -> None:
+            selected = tree.selection()
+            if not selected:
+                return
+            bridge = self.premiere_bridge
+            if bridge is None:
+                messagebox.showwarning(
+                    "Premiere Bridge ulanmagan",
+                    "Avval Desktop'da Bridge'ni ishga tushiring va Premiere panelini ulang.",
+                    parent=window,
+                )
+                return
+            try:
+                if not self._bridge_import_entitled():
+                    raise RuntimeError("Faol litsenziya bu amal uchun ruxsat bermaydi.")
+                record = store.get_version(selected[0])
+                saved_snapshot = record["snapshot"]
+                restore_name = (
+                    f"{record['sequence_name']} - Restored v{record['version_number']}"
+                )[:220]
+                xml_text = build_restore_xml(saved_snapshot, sequence_name=restore_name)
+                source_roots = sorted({
+                    str(Path(clip["media_path"]).resolve(strict=True).parent)
+                    for kind in ("video_tracks", "audio_tracks")
+                    for track in saved_snapshot[kind]
+                    for clip in track["clips"]
+                    if isinstance(clip.get("media_path"), str)
+                })
+                if not source_roots:
+                    raise PremiereRestoreError("Versiyada tiklash uchun media yo‘q.")
+                restore_dir = output_root / "premiere-restores"
+                if restore_dir.is_symlink():
+                    raise PremiereRestoreError("Restore papkasi symbolic link bo‘lishi mumkin emas.")
+                restore_dir.mkdir(parents=True, exist_ok=True)
+                restore_path = restore_dir / f"restore-{uuid.uuid4().hex}.xml"
+                self.policy.assert_writable(restore_path)
+                restore_path.write_text(xml_text, encoding="utf-8")
+                if not messagebox.askyesno(
+                    "Premiere: yangi Sequence yaratish",
+                    f"v{record['version_number']} versiyasini Premiere loyihasiga "
+                    "yangi Sequence sifatida import qilasizmi?\n\n"
+                    f"Bu bazaviy tiklash. Cheklovlar: {' '.join(RESTORE_LIMITATIONS)} "
+                    "Asl Sequence, loyiha va media fayllari o‘zgartirilmaydi. "
+                    "Premiere panelida ikkinchi tasdiq ham so‘raladi.",
+                    parent=window,
+                ):
+                    detail.set("Tiklash bekor qilindi. XML lokal OUTPUT ichida saqlandi.")
+                    return
+                command = bridge.queue_generated_xml_import(
+                    str(restore_path),
+                    confirmed=True,
+                    source_roots=source_roots,
+                )
+                detail.set(
+                    f"v{record['version_number']} uchun yangi Sequence importi navbatga qo‘shildi. "
+                    f"Buyruq: {command['id']}. Premiere panelida importni tasdiqlang."
+                )
+                restore_button.configure(state="disabled")
+            except (PremiereProjectStoreError, PremiereRestoreError, OSError, ValueError, RuntimeError) as exc:
+                detail.set(f"Tiklash amalga oshmadi: {exc}")
+                messagebox.showerror("Premiere versiyasini tiklash", str(exc), parent=window)
+
+        restore_button.configure(command=restore_selected)
+        tree.bind("<<TreeviewSelect>>", inspect_selected)
+        ttk.Button(actions, text="Yopish", command=window.destroy).pack(side="right")
+
+    def _poll_premiere_inspection(self) -> None:
+        if self.premiere_bridge is None:
+            return
+        try:
+            version_snapshot = self.premiere_version_queue.get_nowait()
+        except queue.Empty:
+            version_snapshot = None
+        if version_snapshot is not None:
+            self._save_premiere_version(version_snapshot)
+        try:
+            snapshot = self.premiere_inspection_queue.get_nowait()
+        except queue.Empty:
+            self.root.after(250, self._poll_premiere_inspection)
+            return
+        if self.auto_running or self.rendering:
+            self._queue_premiere_inspection(snapshot)
+            self.root.after(500, self._poll_premiere_inspection)
+            return
+        self._start_premiere_sequence_analysis(snapshot)
+        self.root.after(250, self._poll_premiere_inspection)
+
+    def _start_premiere_sequence_analysis(self, snapshot: dict[str, object]) -> None:
+        if self.auto_running or self.rendering:
+            return
+        self.current_premiere_snapshot = dict(snapshot)
+        if hasattr(self, "version_history_button"):
+            self.version_history_button.configure(state="normal")
+        history_note = ""
+        if self.config.output_root is not None:
+            try:
+                history = PremiereProjectStore(
+                    self.config.output_root / "premiere-project-history.sqlite3"
+                ).record_snapshot(snapshot)
+                if history["stored"]:
+                    summary = history["change_summary"]
+                    history_note = (
+                        f" | lokal versiya: {history['version_number']}"
+                        f" | qo‘shildi: {summary.get('added_clips', 0)}"
+                        f" | olib tashlandi: {summary.get('removed_clips', 0)}"
+                        f" | o‘zgardi: {summary.get('modified_clips', 0)}"
+                    )
+                else:
+                    history_note = f" | lokal versiya o‘zgarmagan: {history['version_number']}"
+            except PremiereProjectStoreError as exc:
+                self._report_safe_diagnostic(
+                    "PREMIERE_HISTORY_SAVE_FAILED", "premiere_history", exc
+                )
+                history_note = " | versiya tarixi saqlanmadi, AI tahlil davom etadi"
+        self.auto_running = True
+        self.auto_xml_path = None
+        self.render_job_manifest_path = None
+        self.send_premiere_button.configure(state="disabled")
+        self.render_job_button.configure(state="disabled")
+        self.auto_button.configure(state="disabled")
+        self.preview_status.configure(
+            text=(
+                "Premiere sequence qabul qilindi. Lokal versiya tarixi tekshirildi"
+                + history_note
+                + ". AI tahlil boshlanmoqda..."
+            )
+        )
+        self.auto_thread = threading.Thread(
+            target=self._premiere_sequence_auto_worker,
+            args=(snapshot, self.config, self.active_profile_id, self.auto_results),
+            name="studio-ai-premiere-sequence-analysis",
+            daemon=False,
+        )
+        self.auto_thread.start()
+        self.root.after(250, self._poll_auto_result)
+
+    @staticmethod
+    def _premiere_sequence_auto_worker(
+        snapshot: dict[str, object],
+        config: AppConfig,
+        profile_id: str,
+        results: queue.Queue[tuple[bool, dict[str, object] | Exception]],
+    ) -> None:
+        try:
+            index_path, policy, counts = build_premiere_media_index(snapshot, config=config)
+            if counts.get("videos", 0) < 1:
+                raise RuntimeError("Premiere sequence ichida tahlil qilinadigan video topilmadi.")
+            report = run_auto_pipeline(
+                index_path,
+                config=config,
+                policy=policy,
+                profile_id=profile_id,
+                sequence_name="Studio AI - Premiere Auto Edit",
+            )
+            report["premiere_ingest_counts"] = counts
+            report["premiere_source"] = "active_sequence_snapshot"
+            report["premiere_source_root"] = str(policy.sources[0])
+            report["premiere_source_roots"] = [str(root) for root in policy.sources]
+        except Exception as exc:
+            results.put((False, exc))
+        else:
+            results.put((True, report))
 
     def send_to_premiere(self) -> None:
         if self.premiere_bridge is None:
             self.preview_status.configure(text="Avval Premiere Bridge'ni yoqing.")
             return
-        if self.auto_xml_path is None or not self.auto_xml_path.is_file():
-            self.preview_status.configure(text="Premiere XML topilmadi. Avval AI montaj yarating.")
+        try:
+            if not self._bridge_import_entitled():
+                raise RuntimeError("Faol litsenziya bu amal uchun ruxsat bermaydi.")
+        except (RuntimeError, OSError, ValueError) as exc:
+            messagebox.showwarning(
+                "Litsenziya talab qilinadi",
+                "Premiere'ga XML uzatish uchun faol, qurilmaga bog‘langan litsenziya kerak. "
+                "Bridge pairing tokeni litsenziya o‘rnini bosmaydi.\n\n"
+                f"Holat: {exc}",
+                parent=getattr(self, "root", None),
+            )
+            return
+        if self.auto_xml_path is not None:
+            approved = messagebox.askyesno(
+                "Studio AI: yangi Premiere Timeline",
+                "AI montaj natijasini Premiere loyihasiga yangi sequence sifatida import qilishga ruxsat berasizmi?\n\n"
+                "Mavjud sequence va original media o'zgartirilmaydi. Premiere panelida yana bir marta tasdiqlash talab qilinadi.",
+                parent=getattr(self, "root", None),
+            )
+            if not approved:
+                self.preview_status.configure(text="Premiere import bekor qilindi. AI XML output papkasida saqlandi.")
+                return
+            try:
+                command = self.premiere_bridge.queue_generated_xml_import(
+                    str(self.auto_xml_path),
+                    confirmed=True,
+                    source_roots=getattr(self, "premiere_sequence_source_roots", None),
+                    source_root=(
+                        None
+                        if getattr(self, "premiere_sequence_source_roots", None)
+                        else getattr(self, "premiere_sequence_source_root", None)
+                    ),
+                )
+            except (OSError, ValueError) as exc:
+                self.preview_status.configure(text=f"AI Timeline import navbatiga qo'shilmadi: {exc}")
+                return
+            self.preview_status.configure(
+                text=(
+                    "AI Timeline Premiere paneli navbatiga qo'shildi.\n"
+                    f"Buyruq: {command['id']}\n"
+                    "Premiere panelida importni yakuniy tasdiqlang."
+                )
+            )
+            return
+        manifest_path = filedialog.askopenfilename(
+            title="Studio AI handoff.json faylini tanlang",
+            initialdir=str(self.policy.output_root),
+            filetypes=[
+                ("Studio AI handoff manifest", "handoff.json"),
+                ("JSON fayllar", "*.json"),
+            ],
+        )
+        if not manifest_path:
+            self.preview_status.configure(
+                text="Handoff manifest tanlanmadi. Import bajarilmadi."
+            )
             return
         try:
-            command = self.premiere_bridge.enqueue_import_xml(str(self.auto_xml_path))
+            receipt = self.premiere_bridge.preflight_package(manifest_path)
         except (OSError, ValueError) as exc:
-            self.preview_status.configure(text=f"XML uzatilmadi: {exc}")
+            self._report_safe_diagnostic("PREMIERE_PREFLIGHT_FAILED", "premiere_preflight", exc)
+            self.preview_status.configure(text=f"Handoff preflight rad etildi: {exc}")
+            return
+
+        review = (
+            "Paket tekshiruvdan o'tdi.\n"
+            f"Kameralar: {receipt['media_count']}\n"
+            f"XML SHA-256: {receipt['xml_sha256']}\n"
+            f"Receipt: {receipt['receipt_id']}\n\n"
+            "Import buyrug'ini Premiere paneli navbatiga qo'shasizmi? "
+            "Panelda XML import uchun yakuniy tasdiq ham so'raladi."
+        )
+        if not messagebox.askyesno("Premiere Bridge: paket tekshirildi", review):
+            self.preview_status.configure(
+                text="Preflight PASS. Import navbatga qo'shilmadi; SOURCE va loyiha o'zgarmadi."
+            )
+            return
+        try:
+            command = self.premiere_bridge.confirm_package_import(
+                receipt["receipt_id"], confirmed=True
+            )
+        except (OSError, ValueError) as exc:
+            self.preview_status.configure(text=f"Import navbatga qo'shilmadi: {exc}")
             return
         self.preview_status.configure(
-            text=f"XML Premiere paneliga yuborildi.\nBuyruq: {command['id']}\n"
-            "Import faqat Premiere panelidagi tasdiq tugmasi bosilganda bajariladi."
+            text=(
+                f"Preflight PASS. Import buyrug'i navbatga qo'shildi.\n"
+                f"Buyruq: {command['id']}\n"
+                "Premiere panelida XML importni yakuniy tasdiqlang."
+            )
         )
 
     def render_preview(self) -> None:
@@ -1008,6 +2464,8 @@ class WeddingEditorWindow:
         self.open_button.configure(state="normal")
         self.video_combo.configure(state="readonly")
         if not succeeded:
+            if isinstance(result, BaseException):
+                self._report_safe_diagnostic("PREVIEW_RENDER_FAILED", "preview_render", result)
             self.preview_status.configure(text=f"Eksport bajarilmadi: {result}")
             return
         assert isinstance(result, Path)

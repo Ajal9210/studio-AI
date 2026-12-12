@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+import math
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 
 from wedding_editor.analysis.edl_builder import build_edl
@@ -32,14 +33,35 @@ class EditDecisionResult:
     profile_id: str
 
 
+def _selection_reason(
+    shot_id: str,
+    score: float,
+    duration: float,
+    profile_min: float,
+    profile_max: float,
+    minimum_quality: float,
+    eligible_shot_ids: Collection[str] | None,
+) -> tuple[bool, str]:
+    if eligible_shot_ids is not None and shot_id not in eligible_shot_ids:
+        return False, "below_quality_threshold"
+    if score < minimum_quality:
+        return False, "below_minimum_quality"
+    if duration < profile_min:
+        return False, "shorter_than_profile_minimum"
+    if duration > profile_max:
+        return True, "selected_long_shot_review_recommended"
+    return True, "selected"
+
+
 def build_edit_decisions(
     documents: Sequence[ShotsDocument],
-    scores: Mapping[str, ShotScore],
+    scores: Mapping[str, ShotScore | float],
     profile: CreativeProfile,
     *,
     sequence: EDLSchema | None = None,
     minimum_quality: float = 0.35,
     music_id: str | None = None,
+    eligible_shot_ids: Collection[str] | None = None,
 ) -> EditDecisionResult:
     """Select usable shots without opening or modifying any media.
 
@@ -72,27 +94,42 @@ def build_edit_decisions(
                 raise MediaError(f"Duplicate shot ID: {shot.id}")
             seen_shots.add(shot.id)
             duration = shot.duration_frames / fps
-            score = scores.get(shot.id)
-            if score is None:
+            raw_score = scores.get(shot.id)
+            if raw_score is None:
                 selected = False
                 reason = "missing_quality_score"
                 numeric_score = None
-            elif score.shot_id != shot.id:
-                raise MediaError(f"Quality score key does not match shot ID: {shot.id}")
-            elif score.total < minimum_quality:
-                selected = False
-                reason = "below_minimum_quality"
-                numeric_score = score.total
-            elif duration < profile_min:
-                selected = False
-                reason = "shorter_than_profile_minimum"
-                numeric_score = score.total
+            elif isinstance(raw_score, ShotScore):
+                if raw_score.shot_id != shot.id:
+                    raise MediaError(f"Quality score key does not match shot ID: {shot.id}")
+                numeric_score = raw_score.total
+                selected, reason = _selection_reason(
+                    shot.id,
+                    numeric_score,
+                    duration,
+                    profile_min,
+                    profile_max,
+                    minimum_quality,
+                    eligible_shot_ids,
+                )
             else:
-                selected = True
-                numeric_score = score.total
-                reason = "selected"
-                if duration > profile_max:
-                    reason = "selected_long_shot_review_recommended"
+                if (
+                    isinstance(raw_score, bool)
+                    or not isinstance(raw_score, (int, float))
+                    or not math.isfinite(raw_score)
+                    or not 0.0 <= raw_score <= 1.0
+                ):
+                    raise MediaError(f"Quality score for {shot.id} must be between 0 and 1.")
+                numeric_score = float(raw_score)
+                selected, reason = _selection_reason(
+                    shot.id,
+                    numeric_score,
+                    duration,
+                    profile_min,
+                    profile_max,
+                    minimum_quality,
+                    eligible_shot_ids,
+                )
             decisions.append(
                 ShotDecision(
                     shot_id=shot.id,

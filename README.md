@@ -23,7 +23,7 @@ commercials, product videos, social media, automotive and custom work.
 ## Current implemented foundation
 
 - Protected project creation and project browsing.
-- Seven validated creative profiles with project-specific sequence defaults.
+- Eight validated creative profiles, including Motion Design, with project-specific sequence defaults.
 - Media indexing, scene detection, audio analysis and quality scoring foundations.
 - EDL and FCP7 XML generation for Premiere import.
 - Authenticated loopback Premiere bridge with bounded command/result queues.
@@ -82,3 +82,18 @@ Run static checks:
 - configs/creative_profiles.yaml: editable creative profiles.
 - tests/: virtual unit and integration tests.
 - docs/: architecture and security contracts.
+
+
+## Studio AI monorepo integration
+
+The integration branch keeps the desktop application, web experience and cloud API in one repository while preserving separate application boundaries:
+
+- web/: Next.js website, account and Studio workspace.
+- cloud-api/: FastAPI account, licensing, device registration and cloud task API.
+- src/wedding_editor/: local-first desktop application and workflow engine.
+- src/wedding_editor/cloud/: metadata-only desktop connector client.
+- premiere-extension/: Premiere Pro bridge panel.
+
+Run the website from web/ with npm ci and npm run dev. Run the cloud API from cloud-api/ with its Python environment and uvicorn app.main:app --reload --host 127.0.0.1 --port 8000. The API's development database is local and must not be committed.
+
+The cloud integration currently exchanges account, device and task metadata only. Original media and project files remain local. Production deployment, database migrations, desktop secure token storage and worker execution are not yet enabled.
