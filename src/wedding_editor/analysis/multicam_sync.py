@@ -1,4 +1,4 @@
-﻿"""Windowed multi-camera audio synchronization with drift diagnostics.
+"""Windowed multi-camera audio synchronization with drift diagnostics.
 
 This module is pure: it consumes decoded waveforms and never opens or writes
 media files. Positive offsets mean the candidate camera starts later than the
@@ -15,9 +15,8 @@ import numpy as np
 from numpy.typing import NDArray
 
 from wedding_editor.core.errors import MediaError
-from wedding_editor.core.models import SyncResult
 
-from .audio_sync import estimate_audio_offset
+from .audio_sync import estimate_audio_offset_precise
 
 
 @dataclass(frozen=True, slots=True)
@@ -47,7 +46,7 @@ class CameraSync:
 
 @dataclass(frozen=True, slots=True)
 class MulticamSyncReport:
-    """Immutable report for a two- or three-camera synchronization pass."""
+    """Immutable report for a two- to four-camera synchronization pass."""
 
     schema: Literal["studio-ai-multicam-sync/1"]
     reference_camera: str
@@ -107,7 +106,7 @@ def _sync_camera(
     min_confidence_db: float,
     max_abs_drift_ppm: float,
 ) -> CameraSync:
-    coarse: SyncResult = estimate_audio_offset(
+    coarse = estimate_audio_offset_precise(
         reference_id,
         camera_id,
         reference,
@@ -117,7 +116,7 @@ def _sync_camera(
         max_offset_seconds=max_initial_offset_seconds,
         min_confidence_db=min_confidence_db,
     )
-    initial_offset = coarse.offset_frames / sequence_fps
+    initial_offset = coarse.offset_seconds
     reference_duration = reference.size / sample_rate
     candidate_duration = candidate.size / sample_rate
     effective_window = min(window_seconds, reference_duration / 2, candidate_duration / 2)
@@ -143,7 +142,7 @@ def _sync_camera(
         if ref_window.size != count or candidate_window.size != count:
             continue
         try:
-            local = estimate_audio_offset(
+            local = estimate_audio_offset_precise(
                 reference_id,
                 camera_id,
                 ref_window,
@@ -155,7 +154,7 @@ def _sync_camera(
             )
         except MediaError:
             continue
-        residual_seconds = local.offset_frames / sequence_fps
+        residual_seconds = local.offset_seconds
         total_offset = initial_offset + residual_seconds
         segments.append(
             SyncSegment(
@@ -188,9 +187,7 @@ def _sync_camera(
     if len(reliable) >= 2 and float(np.ptp(centers)) > 0:
         slope = float(np.polyfit(centers, offsets, 1)[0])
         drift_ppm = slope * 1_000_000.0
-        drift_status = (
-            "estimated" if abs(drift_ppm) <= max_abs_drift_ppm else "review_required"
-        )
+        drift_status = "estimated" if abs(drift_ppm) <= max_abs_drift_ppm else "review_required"
     else:
         drift_status = "insufficient_windows"
 
@@ -223,14 +220,14 @@ def estimate_multicam_sync(
     min_confidence_db: float = 8.0,
     max_abs_drift_ppm: float = 5_000.0,
 ) -> MulticamSyncReport:
-    """Estimate offsets and long-recording drift for two or three cameras.
+    """Estimate offsets and long-recording drift for two to four cameras.
 
     The first camera in insertion order is the reference. The returned offsets
     are relative to it. Low-confidence windows remain visible for manual review.
     This function does not write files or modify source waveforms.
     """
-    if not 2 <= len(audio_by_camera) <= 3:
-        raise ValueError("Multicam Sync hozircha 2 yoki 3 ta kamerani qo'llab-quvvatlaydi.")
+    if not 2 <= len(audio_by_camera) <= 4:
+        raise ValueError("Multicam Sync hozircha 2 dan 4 tagacha kamerani qo'llab-quvvatlaydi.")
     if sample_rate <= 0 or sequence_fps <= 0:
         raise ValueError("Sample rate va sequence FPS musbat bo'lishi kerak.")
     if (

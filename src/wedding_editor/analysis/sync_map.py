@@ -60,8 +60,8 @@ def validate_verified_sync_map(payload: Mapping[str, Any]) -> dict[str, Any]:
         raise MediaError("Sequence FPS must be a positive rational timebase.")
 
     raw_cameras = data.get("cameras")
-    if not isinstance(raw_cameras, list) or not 2 <= len(raw_cameras) <= 3:
-        raise MediaError("Verified sync map must contain two or three cameras.")
+    if not isinstance(raw_cameras, list) or not 2 <= len(raw_cameras) <= 4:
+        raise MediaError("Verified sync map must contain two to four cameras.")
     reference_id = data.get("reference_camera")
     if not isinstance(reference_id, str) or not reference_id.strip():
         raise MediaError("Reference camera ID is required.")
@@ -222,8 +222,8 @@ def build_verified_sync_map(
     if not isinstance(reference_id, str) or not reference_id.strip():
         raise MediaError("Reference camera ID is required.")
     raw_pairs = report.get("pairs")
-    if not isinstance(raw_pairs, list) or not 1 <= len(raw_pairs) <= 2:
-        raise MediaError("Verified hand-off requires one or two candidate camera pairs.")
+    if not isinstance(raw_pairs, list) or not 1 <= len(raw_pairs) <= 3:
+        raise MediaError("Verified hand-off requires one to three candidate camera pairs.")
     if report.get("camera_count") != len(raw_pairs) + 1:
         raise MediaError("Camera count does not match the sync report pairs.")
 

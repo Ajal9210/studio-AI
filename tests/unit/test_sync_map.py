@@ -59,6 +59,36 @@ def _payload() -> dict[str, object]:
     }
 
 
+def test_verified_sync_map_accepts_four_cameras() -> None:
+    payload = _payload()
+    for camera_id, offset in (("CAM_C", 24), ("CAM_D", 36)):
+        payload["cameras"].append(
+            {
+                "camera_id": camera_id,
+                "source": {
+                    "relative_path": f"{camera_id}/clip.mp4",
+                    "size_bytes": 300,
+                    "sha256": camera_id[-1].lower() * 64,
+                },
+                "offset_frames": offset,
+                "drift_ppm": 80.0,
+                "confidence_db": 17.0,
+                "drift_status": "estimated",
+                "segments": [
+                    {
+                        "reference_start_frame": 0,
+                        "offset_frames": offset,
+                        "confidence_db": 17.0,
+                        "status": "ok",
+                    }
+                ],
+                "uncertain_ranges": [],
+            }
+        )
+    result = validate_verified_sync_map(payload)
+    assert len(result["cameras"]) == 4
+
+
 def test_valid_verified_sync_map_is_normalized_without_mutating_input() -> None:
     payload = _payload()
     before = deepcopy(payload)
@@ -175,6 +205,61 @@ def _manifest_for_builder(root) -> dict[str, object]:
             },
         ],
     }
+
+
+def test_builder_accepts_four_camera_sync_report_and_manifest(tmp_path) -> None:
+    report = _sync_report_for_builder()
+    report["camera_count"] = 4
+    for camera_id, offset in (("CAM_C", 24), ("CAM_D", 36)):
+        report["pairs"].append(
+            {
+                "camera_a": "CAM_A",
+                "camera_b": camera_id,
+                "offset_frames": offset,
+                "confidence_db": 17.0,
+                "status": "ok",
+                "needs_manual_review": False,
+                "drift_ppm": 80.0,
+                "drift_status": "estimated",
+                "segments": [
+                    {
+                        "reference_start_seconds": 0.0,
+                        "offset_frames": offset,
+                        "confidence_db": 17.0,
+                        "status": "ok",
+                    },
+                    {
+                        "reference_start_seconds": 10.0,
+                        "offset_frames": offset,
+                        "confidence_db": 17.0,
+                        "status": "ok",
+                    },
+                ],
+                "uncertain_segments": [],
+            }
+        )
+    source_files = {
+        "CAM_A": "CAM_A/a.mp4",
+        "CAM_B": "CAM_B/b.mp4",
+        "CAM_C": "CAM_C/c.mp4",
+        "CAM_D": "CAM_D/d.mp4",
+    }
+    manifest = _manifest_for_builder(tmp_path / "source")
+    for camera_id, filename in (("CAM_C", "c.mp4"), ("CAM_D", "d.mp4")):
+        manifest["entries"].append(
+            {
+                "path": str(tmp_path / "source" / camera_id / filename),
+                "size": 300,
+                "sha256": camera_id[-1].lower() * 64,
+            }
+        )
+    result = build_verified_sync_map(
+        report,
+        source_files=source_files,
+        source_manifest=manifest,
+        source_root=str(tmp_path / "source"),
+    )
+    assert len(result["cameras"]) == 4
 
 
 def test_builder_binds_sync_result_to_source_manifest(tmp_path) -> None:

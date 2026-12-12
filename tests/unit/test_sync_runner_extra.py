@@ -137,6 +137,34 @@ def test_sync_runner_keeps_the_longest_recording_per_camera(tmp_path: Path) -> N
     assert report["camera_count"] == 1
 
 
+def test_sync_runner_fails_closed_when_camera_has_multiple_clips(
+    tmp_path: Path,
+) -> None:
+    source, output, tools, policy, writer = _roots(tmp_path)
+    _source_camera(source, "cam-a")
+    _source_camera(source, "cam-b")
+    records = [
+        _record("a1", "cam-a/clip.mp4", duration="12.0"),
+        _record("a2", "cam-a/clip-02.mp4", duration="8.0"),
+        _record("b1", "cam-b/clip.mp4", duration="10.0"),
+    ]
+    config = _config(source, output, tools)
+
+    report = sync_module.run_audio_sync(
+        records,
+        source_root=source,
+        config=config,
+        policy=policy,
+        writer=writer,
+    )
+
+    assert report["status"] == "review_required"
+    assert report["sync_mode"] == "multi_clip_requires_clip_aware_sync"
+    assert report["camera_clip_counts"] == {"cam-a": 2, "cam-b": 1}
+    assert report["pairs"] == []
+    assert not (output / "sync_audio").exists()
+
+
 # --- 89: SOURCE bo'lmagan manba yo'li rad etiladi ---------------------------
 
 

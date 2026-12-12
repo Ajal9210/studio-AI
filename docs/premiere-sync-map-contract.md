@@ -49,7 +49,7 @@ Define the fail-closed hand-off between verified Multicam Sync results and the l
 
 ## Validation rules
 1. Reject unknown schema versions, invalid rational FPS, duplicate camera IDs, missing reference camera, malformed hashes, absolute/traversal paths, negative sizes, non-finite numeric values, or unsupported statuses.
-2. Require two or three cameras, exactly one declared reference camera, and zero relative offset/drift for the reference.
+2. Require two to four cameras, exactly one declared reference camera, and zero relative offset/drift for the reference.
 3. Export is eligible only when status is `verified`, all candidate drift estimates are verified, every segment is `ok`, and no unresolved uncertain ranges remain.
 4. Keep time in integer frames at the declared rational timebase. Do not round-trip final positions through floating-point seconds.
 5. Re-check source size and SHA-256 immediately before any future XML export. If identity differs, abort.

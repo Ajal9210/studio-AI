@@ -52,6 +52,7 @@ def run_audio_sync(
         raise MediaError("Audio sync source_root SOURCE sifatida tasdiqlanmagan.")
 
     candidates: dict[str, tuple[int, dict[str, Any]]] = {}
+    camera_clip_counts: dict[str, int] = {}
     for record in records:
         if not isinstance(record, dict):
             continue
@@ -65,11 +66,34 @@ def run_audio_sync(
         except MediaError:
             continue
         camera = _camera_name(record)
+        camera_clip_counts[camera] = camera_clip_counts.get(camera, 0) + 1
         previous = candidates.get(camera)
         if previous is None or media.duration_frames > previous[0]:
             candidates[camera] = (media.duration_frames, record)
 
     camera_names = sorted(candidates)
+    multi_clip_cameras = {
+        camera: count for camera, count in camera_clip_counts.items() if count > 1
+    }
+    if len(camera_names) >= 2 and multi_clip_cameras:
+        report = {
+            "schema": "ai-editor-audio-sync/1",
+            "status": "review_required",
+            "reason": (
+                "Har bir kamera papkasida bir nechta audio klip bor. "
+                "Kliplararo vaqt xaritasi aniqlanmaguncha faqat eng uzun klipni "
+                "tanlab sinxronlash xavfsiz emas."
+            ),
+            "camera_count": len(camera_names),
+            "camera_clip_counts": camera_clip_counts,
+            "pairs": [],
+            "sync_mode": "multi_clip_requires_clip_aware_sync",
+            "source_policy": "read_only",
+            "automatic_timeline_alignment": False,
+        }
+        writer.write_json("sync_report.json", report)
+        return report
+
     if len(camera_names) < 2:
         report = {
             "schema": "ai-editor-audio-sync/1",
@@ -141,7 +165,7 @@ def run_audio_sync(
     reference_camera = camera_names[0]
     sequence_fps = config.export.sequence_fps_num / config.export.sequence_fps_den
     audio_by_camera = {camera: decoded[camera][0] for camera in camera_names}
-    use_windowed_multicam = len(camera_names) <= 3 and all(
+    use_windowed_multicam = len(camera_names) <= 4 and all(
         samples.size >= config.sync.sample_rate * 4 for samples in audio_by_camera.values()
     )
     pairs: list[dict[str, Any]] = []

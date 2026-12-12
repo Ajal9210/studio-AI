@@ -45,14 +45,15 @@ def test_premiere_and_media_encoder_are_preferred_when_both_exist() -> None:
     assert "hardware_encoder_candidate_not_runtime_verified" in recommendation.warnings
 
 
-def test_ffmpeg_is_local_fallback_when_adobe_export_path_is_missing() -> None:
+def test_ffmpeg_is_not_selected_as_a_final_delivery_fallback() -> None:
     recommendation = recommend_execution(
         "social_reels",
         _machine(media_encoder_found=False),
     )
 
-    assert recommendation.preferred_render_path == "ffmpeg_local"
+    assert recommendation.preferred_render_path == "unavailable"
     assert recommendation.workload is WorkloadClass.LIGHT
+    assert "premiere_media_encoder_not_detected" in recommendation.warnings
 
 
 def test_missing_local_render_tools_are_reported_without_cloud_requirement() -> None:
@@ -69,7 +70,7 @@ def test_missing_local_render_tools_are_reported_without_cloud_requirement() -> 
     assert recommendation.preferred_render_path == "unavailable"
     assert recommendation.cloud_required is False
     assert recommendation.final_quality_reduced is False
-    assert "no_supported_local_render_path_detected" in recommendation.warnings
+    assert "premiere_media_encoder_delivery_unavailable" in recommendation.warnings
 
 
 def test_low_resource_heavy_profile_suggests_preview_proxy_only() -> None:

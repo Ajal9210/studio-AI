@@ -122,10 +122,12 @@ def recommend_execution(
         render_path: Literal["premiere_media_encoder", "ffmpeg_local", "unavailable"] = (
             "premiere_media_encoder"
         )
-    elif capabilities.ffmpeg_available:
-        render_path = "ffmpeg_local"
     else:
+        # Studio AI prepares and verifies editable Premiere work. It must not
+        # silently replace Premiere/Media Encoder delivery with a flattened
+        # FFmpeg export when the Adobe export path is unavailable.
         render_path = "unavailable"
+        warnings.append("premiere_media_encoder_not_detected")
 
     available_encoders = set(capabilities.ffmpeg_encoders)
     hardware_candidates = tuple(
@@ -149,7 +151,7 @@ def recommend_execution(
     if capabilities.output_disk_free_bytes < 10 * _GIB:
         warnings.append("low_output_disk_space")
     if render_path == "unavailable":
-        warnings.append("no_supported_local_render_path_detected")
+        warnings.append("premiere_media_encoder_delivery_unavailable")
 
     proxy_recommended = capabilities.ram_total_bytes < 8 * _GIB or (
         workload is WorkloadClass.HEAVY and resource_tier == "entry"

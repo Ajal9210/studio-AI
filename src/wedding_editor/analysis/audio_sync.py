@@ -6,6 +6,7 @@ pure: it accepts decoded mono waveforms and never accesses source files.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import Literal
 
 import numpy as np
@@ -40,7 +41,17 @@ def _envelope(
     return envelope / deviation
 
 
-def estimate_audio_offset(
+@dataclass(frozen=True, slots=True)
+class PreciseAudioOffset:
+    """Sub-frame audio alignment measurement used for drift estimation."""
+
+    offset_seconds: float
+    offset_frames: int
+    confidence_db: float
+    status: Literal["ok", "low_confidence"]
+
+
+def estimate_audio_offset_precise(
     camera_a: str,
     camera_b: str,
     audio_a: NDArray[np.float32],
@@ -51,12 +62,13 @@ def estimate_audio_offset(
     max_offset_seconds: float = 600.0,
     min_confidence_db: float = 8.0,
     hop_seconds: float = 0.01,
-) -> SyncResult:
-    """Estimate camera_b's start offset relative to camera_a.
+) -> PreciseAudioOffset:
+    """Estimate camera_b's offset with sub-frame peak interpolation.
 
-    Cross-correlation is restricted to the configured search window. Confidence
-    compares the winning peak to the strongest peak outside a 0.5-second guard
-    band, so periodic music and repeated ambience are less likely to pass.
+    The correlation envelope is sampled at hop_seconds. A parabolic fit
+    around its discrete peak estimates the fractional envelope-sample position,
+    so drift analysis does not quantize every local measurement to a sequence
+    frame. The final timeline offset remains an integer frame.
     """
     if sample_rate <= 0 or sequence_fps <= 0 or max_offset_seconds <= 0:
         raise ValueError("Sample rate, frame rate and search window must be positive.")
@@ -72,11 +84,23 @@ def estimate_audio_offset(
     allowed = np.abs(lags) <= max_lag
     if not np.any(allowed):
         raise MediaError("Audio sync search window has no valid lag samples.")
+    allowed_indices = np.flatnonzero(allowed)
     values = correlation[allowed]
     allowed_lags = lags[allowed]
     peak_index = int(np.argmax(values))
     peak_value = float(values[peak_index])
     peak_lag = int(allowed_lags[peak_index])
+    peak_position = int(allowed_indices[peak_index])
+
+    fractional_lag = 0.0
+    if 0 < peak_position < correlation.size - 1:
+        left = float(correlation[peak_position - 1])
+        center = float(correlation[peak_position])
+        right = float(correlation[peak_position + 1])
+        denominator = left - 2.0 * center + right
+        if abs(denominator) > 1e-12:
+            fractional_lag = float(np.clip(0.5 * (left - right) / denominator, -0.5, 0.5))
+
     guard = max(1, round(0.5 / hop_seconds))
     sidelobes = values[np.abs(allowed_lags - peak_lag) > guard]
     if sidelobes.size == 0:
@@ -85,17 +109,49 @@ def estimate_audio_offset(
         competing_peak = float(np.max(sidelobes))
         confidence = 20.0 * np.log10(max(peak_value, 1e-12) / max(competing_peak, 1e-12))
 
-    offset_seconds = peak_lag * hop_samples / sample_rate
+    offset_seconds = (peak_lag + fractional_lag) * hop_samples / sample_rate
     frame_position = offset_seconds * sequence_fps
     offset_frames = int(np.sign(frame_position) * np.floor(abs(frame_position) + 0.5))
     status: Literal["ok", "low_confidence"] = (
         "ok" if confidence >= min_confidence_db else "low_confidence"
     )
+    return PreciseAudioOffset(
+        offset_seconds=float(offset_seconds),
+        offset_frames=offset_frames,
+        confidence_db=float(confidence),
+        status=status,
+    )
+
+
+def estimate_audio_offset(
+    camera_a: str,
+    camera_b: str,
+    audio_a: NDArray[np.float32],
+    audio_b: NDArray[np.float32],
+    *,
+    sample_rate: int = 16000,
+    sequence_fps: float = 25.0,
+    max_offset_seconds: float = 600.0,
+    min_confidence_db: float = 8.0,
+    hop_seconds: float = 0.01,
+) -> SyncResult:
+    """Backward-compatible integer-frame result for existing callers."""
+    estimate = estimate_audio_offset_precise(
+        camera_a,
+        camera_b,
+        audio_a,
+        audio_b,
+        sample_rate=sample_rate,
+        sequence_fps=sequence_fps,
+        max_offset_seconds=max_offset_seconds,
+        min_confidence_db=min_confidence_db,
+        hop_seconds=hop_seconds,
+    )
     return SyncResult(
         camera_a=camera_a,
         camera_b=camera_b,
-        offset_frames=offset_frames,
-        confidence_db=float(confidence),
+        offset_frames=estimate.offset_frames,
+        confidence_db=estimate.confidence_db,
         method="fft_envelope",
-        status=status,
+        status=estimate.status,
     )
