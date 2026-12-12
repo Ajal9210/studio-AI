@@ -12,7 +12,7 @@ from wedding_editor.core.creative_profiles import (
 )
 
 
-def test_catalog_contains_all_seven_product_directions() -> None:
+def test_catalog_contains_all_eight_product_directions() -> None:
     catalog = load_profile_catalog()
     assert {profile.project_type for profile in catalog.profiles.values()} == {
         "wedding",
@@ -21,6 +21,7 @@ def test_catalog_contains_all_seven_product_directions() -> None:
         "product",
         "social",
         "automotive",
+        "motion_design",
         "custom",
     }
     assert catalog.get(catalog.default_profile).project_type == "wedding"
@@ -35,6 +36,7 @@ def test_profile_defaults_are_valid_for_each_project_type() -> None:
         "product",
         "social",
         "automotive",
+        "motion_design",
         "custom",
     ):
         profile = catalog.default_for(project_type)
@@ -101,7 +103,7 @@ profiles:
         load_profile_catalog(path)
 
 
-def test_all_seven_profiles_resolve_to_concrete_v3_track_templates() -> None:
+def test_all_eight_profiles_resolve_to_concrete_v3_track_templates() -> None:
     catalog = load_profile_catalog()
     for profile in catalog.profiles.values():
         template = build_timeline_template(profile)
