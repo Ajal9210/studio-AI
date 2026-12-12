@@ -17,8 +17,8 @@ from wedding_editor.core.source_reader import SourceReader
 
 from .audio_sync import estimate_audio_offset
 from .media_model import build_media_file
-from .source_paths import resolve_index_record_path
 from .multicam_sync import estimate_multicam_sync
+from .source_paths import resolve_index_record_path
 
 
 def _camera_name(record: dict[str, Any]) -> str:
@@ -115,9 +115,7 @@ def run_audio_sync(
     for camera in camera_names:
         record = candidates[camera][1]
         media = build_media_file(record)
-        source_path = resolve_index_record_path(
-            record, source_root=source, policy=policy
-        )
+        source_path = resolve_index_record_path(record, source_root=source, policy=policy)
         before = reader.check(source_path)
         wav_path = writer.path(f"sync_audio/{media.id}.wav")
         result = run_tool(

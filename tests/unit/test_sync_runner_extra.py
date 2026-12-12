@@ -33,6 +33,7 @@ def _record(
         "extension": ".mp4",
         "duration_seconds": duration,
         "sha256": None,
+        "size_bytes": len(f"{relative_path.split('/')[0]}-synthetic".encode()),
         "streams": [
             {
                 "codec_type": "video",
@@ -183,7 +184,7 @@ def test_sync_runner_rejects_source_path_that_is_not_source(
     ]
     config = _config(source, output, tools)
 
-    with pytest.raises(MediaError, match="SOURCE emas"):
+    with pytest.raises(MediaError, match="escapes its source root"):
         sync_module.run_audio_sync(
             records, source_root=source, config=config, policy=policy, writer=writer
         )

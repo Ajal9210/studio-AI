@@ -30,6 +30,7 @@ def test_sync_runner_routes_four_cameras_through_windowed_sync(tmp_path: Path, m
                 "extension": ".mp4",
                 "duration_seconds": "5.0",
                 "sha256": None,
+                "size_bytes": len(f"{camera}-synthetic".encode()),
                 "streams": [
                     {
                         "codec_type": "video",
@@ -132,6 +133,7 @@ def test_sync_runner_exports_windowed_drift_and_uncertain_segments(
                 "extension": ".mp4",
                 "duration_seconds": "5.0",
                 "sha256": None,
+                "size_bytes": len(f"{camera}-synthetic".encode()),
                 "streams": [
                     {
                         "codec_type": "video",
