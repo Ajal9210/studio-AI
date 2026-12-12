@@ -37,6 +37,26 @@ def test_audio_sync_detects_positive_offset_with_frame_accuracy() -> None:
     assert result.confidence_db >= 3.0
 
 
+def test_audio_sync_preserves_sub_frame_offset_precision() -> None:
+    reference = _speech_like_noise(123)
+    delay_samples = int(0.725 * 16000)
+    delayed = np.concatenate(
+        [np.zeros(delay_samples, dtype=np.float32), reference[:-delay_samples]]
+    )
+    result = estimate_audio_offset(
+        "CAM_A",
+        "CAM_B",
+        reference,
+        delayed,
+        sample_rate=16000,
+        sequence_fps=25.0,
+        max_offset_seconds=2.0,
+        min_confidence_db=3.0,
+    )
+    assert result.offset_frames == 18
+    assert result.offset_seconds == pytest.approx(0.725, abs=0.005)
+
+
 def test_audio_sync_detects_negative_offset() -> None:
     reference = _speech_like_noise(7)
     delay_samples = int(0.48 * 16000)
