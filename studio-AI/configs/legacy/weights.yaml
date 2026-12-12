@@ -1,0 +1,50 @@
+# Kadr sifatini baholash og'irliklari.
+#
+# Har bir metrika 0..1 oralig'ida normalanadi, keyin og'irlik bilan yig'iladi:
+#   total = Σ (weight_i × metric_i)
+# Har bir uslub uchun og'irliklar yig'indisi 1.0 bo'lishi shart (validatsiya qilinadi).
+
+version: 1
+
+default_profile: cinematic
+
+weights:
+  cinematic:
+    sharpness: 0.30
+    exposure: 0.20
+    stability: 0.15
+    face_ratio: 0.25
+    audio: 0.10
+
+  energetic:
+    sharpness: 0.32
+    exposure: 0.18
+    stability: 0.22
+    face_ratio: 0.18
+    audio: 0.10
+
+  documentary:
+    sharpness: 0.20
+    exposure: 0.18
+    stability: 0.12
+    face_ratio: 0.20
+    audio: 0.30
+
+  highlight:
+    sharpness: 0.35
+    exposure: 0.20
+    stability: 0.25
+    face_ratio: 0.15
+    audio: 0.05
+
+# Metrikaning "yaroqsiz" chegaralari — bundan past kadr tanlanmaydi.
+hard_filters:
+  min_sharpness: 0.15 # fokus yo'q kadrlar
+  max_clipped_highlight: 0.25 # kuygan oq joylar ulushi
+  max_clipped_shadow: 0.40 # qorayib ketgan soyalar ulushi
+  min_stability: 0.20 # qo'l titrashi juda kuchli
+
+# Dublikat aniqlash (dHash).
+dedupe:
+  hamming_threshold: 6
+  window_frames: 12

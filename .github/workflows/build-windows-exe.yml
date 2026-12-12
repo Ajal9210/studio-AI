@@ -1,0 +1,81 @@
+name: Build Studio AI Windows Installer (.exe)
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Reliz versiyasi (masalan: 1.0.0)"
+        required: true
+        default: "1.0.0"
+      channel:
+        description: "Reliz kanali"
+        type: choice
+        options:
+          - stable
+          - beta
+        default: stable
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-win64:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: studio-AI
+        shell: pwsh
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install build dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install . pyinstaller
+
+      - name: Install Inno Setup 6
+        run: choco install innosetup -y
+
+      - name: Resolve version and channel
+        id: meta
+        run: |
+          if ("${{ github.event_name }}" -eq "push") {
+            $ver = "${{ github.ref_name }}".TrimStart("v")
+            $ch = if ($ver -match "beta|rc|alpha") { "beta" } else { "stable" }
+          } else {
+            $ver = "${{ github.event.inputs.version }}"
+            $ch = "${{ github.event.inputs.channel }}"
+          }
+          "version=$ver" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "channel=$ch" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
+      - name: Build StudioAI-Setup .exe
+        run: |
+          .\installer\build_release.ps1 `
+            -Version "${{ steps.meta.outputs.version }}" `
+            -Channel "${{ steps.meta.outputs.channel }}"
+
+      - name: Upload installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: StudioAI-Setup-${{ steps.meta.outputs.version }}-${{ steps.meta.outputs.channel }}-win64
+          path: |
+            studio-AI/installer/dist_installer/*.exe
+            studio-AI/installer/dist_installer/SHA256SUMS.txt
+
+      - name: Publish GitHub Release on tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            studio-AI/installer/dist_installer/*.exe
+            studio-AI/installer/dist_installer/SHA256SUMS.txt

@@ -1,0 +1,6 @@
+{
+  "name": "KodNazorat — GitHub Tahlil va Kengaytirish Studiyasi",
+  "description": "GitHub OAuth orqali repozitoriylarni ko'rib chiqish, kod kamchiliklarini to'liq audit qilish va yangi funksiyalar qo'shish studiyasi.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

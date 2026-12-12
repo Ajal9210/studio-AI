@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="uz">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline'; connect-src http://127.0.0.1:*">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Studio AI — Premiere Bridge</title>
+  <style>
+    :root { color-scheme: dark; font: 13px "Segoe UI", Arial, sans-serif; background: #090a0d; color: #f3f4f6; }
+    body { margin: 0; padding: 16px; background: #090a0d; }
+    .brand { font-size: 18px; font-weight: 700; letter-spacing: .04em; color: #ffffff; }
+    .brand span { color: #f59e0b; }
+    .sub { color: #9ca3af; font-size: 10px; letter-spacing: .16em; margin: 4px 0 16px; text-transform: uppercase; }
+    label { display: block; color: #d1d5db; font-size: 12px; margin: 10px 0 5px; }
+    input { box-sizing: border-box; width: 100%; padding: 9px; background: #111318; border: 1px solid #272b35; color: #ffffff; border-radius: 6px; outline: none; }
+    input:focus { border-color: #f59e0b; }
+    button { padding: 9px 12px; border: 0; border-radius: 6px; background: #f59e0b; color: #090a0d; font-weight: 700; cursor: pointer; }
+    button:hover:not(:disabled) { background: #fbbf24; }
+    button.secondary { background: #1c2029; color: #e5e7eb; border: 1px solid #2f3542; font-weight: 600; }
+    button.secondary:hover:not(:disabled) { background: #262b36; }
+    button:disabled { opacity: .48; cursor: not-allowed; }
+    .status { margin-top: 12px; padding: 10px; background: #111318; border: 1px solid #272b35; border-radius: 6px; color: #d1d5db; min-height: 36px; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.4; }
+    .warn { border-color: rgba(245, 158, 11, .45); color: #fcd34d; background: rgba(245, 158, 11, .08); }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+    .small { font-size: 10px; color: #9ca3af; line-height: 1.45; margin-top: 12px; }
+  </style>
+</head>
+<body>
+  <div class="brand">STUDIO <span>AI</span></div>
+  <div class="sub">Karimov Production · Premiere Bridge</div>
+
+  <label for="port">Bridge porti (127.0.0.1)</label>
+  <input id="port" type="number" min="1024" max="65535" value="8765" autocomplete="off">
+
+  <label for="token">Mahalliy Bridge tokeni</label>
+  <input id="token" type="password" autocomplete="off" placeholder="Studio AI dasturidagi tokenni joylang">
+
+  <div class="actions">
+    <button id="connect">Ulash</button>
+    <button class="secondary" id="disconnect" disabled>Uzish</button>
+    <button class="secondary" id="inspect" disabled>Loyiha ma’lumoti</button>
+  </div>
+
+  <div id="status" class="status">Bridge ulanmagan.</div>
+
+  <div id="pending" hidden>
+    <div class="status warn" id="pendingText"></div>
+    <div class="actions">
+      <button id="confirm">XML ni faol loyihaga import qilish</button>
+      <button class="secondary" id="reject">Bekor qilish</button>
+    </div>
+  </div>
+
+  <div class="small">
+    Import hech qachon avtomatik bajarilmaydi. Avval Premiere Pro’da alohida loyiha oching yoki saqlang. Tasdiqlangach XML ketma-ketlik faol loyihaga qo‘shiladi, mavjud materiallar o‘chirilmaydi.
+  </div>
+
+  <script src="CSInterface.js"></script>
+  <script src="main.js"></script>
+</body>
+</html>

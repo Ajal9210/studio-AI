@@ -1,0 +1,5 @@
+# Local machine configuration example. Copy to local.yaml and set your own paths.
+# Do not commit configs/local.yaml. Keep source media separate from output.
+source_roots:
+  - "C:/Users/YourName/Videos/Source"
+output_root: "C:/AI-Editor-Output"

@@ -1,0 +1,70 @@
+# Montaj uslublari (presets)
+#
+# `shot_min_s` / `shot_max_s` — bitta kadrning ekranda turish vaqti.
+# `cut_on` — kesim qaysi ritm birligiga "snap" bo'ladi.
+# `transition` — asosiy o'tish turi (safe_io/models dagi TransitionKind).
+
+version: 1
+
+default_style: cinematic
+
+styles:
+  cinematic:
+    shot_min_s: 4.0
+    shot_max_s: 7.0
+    cut_on: downbeat # har bar boshida
+    transition: dissolve
+    transition_frames: 18
+    max_effect_ratio: 0.25 # effektli kadrlar ulushi (over-edit himoyasi)
+
+  energetic:
+    shot_min_s: 1.5
+    shot_max_s: 3.0
+    cut_on: beat
+    transition: whip_pan
+    transition_frames: 6
+    max_effect_ratio: 0.40
+
+  documentary:
+    shot_min_s: 3.0
+    shot_max_s: 9.0
+    cut_on: speech_pause
+    transition: cut
+    transition_frames: 0
+    max_effect_ratio: 0.10
+
+  highlight:
+    shot_min_s: 0.8
+    shot_max_s: 2.0
+    cut_on: beat
+    transition: zoom_blur
+    transition_frames: 4
+    max_effect_ratio: 0.50
+
+# Filmning bo'limlari va ularning umumiy davomiylikdagi ulushi.
+sections:
+  - id: intro
+    weight: 0.08
+    min_s: 5.0
+    max_s: 12.0
+  - id: preparation
+    weight: 0.18
+    min_s: 20.0
+    max_s: 90.0
+  - id: ceremony
+    weight: 0.30
+    min_s: 30.0
+    max_s: 180.0
+  - id: celebration
+    weight: 0.32
+    min_s: 30.0
+    max_s: 180.0
+  - id: outro
+    weight: 0.12
+    min_s: 6.0
+    max_s: 15.0
+
+# Kesim nuqtasini kadr chegarasiga kvantlash qoidasi.
+quantize:
+  mode: floor # floor | round | ceil
+  min_gap_frames: 1

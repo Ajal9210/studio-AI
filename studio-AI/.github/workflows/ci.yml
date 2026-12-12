@@ -1,0 +1,29 @@
+name: Studio AI CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  python-desktop:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+      - run: uv sync --group dev
+      - run: uv run ruff check src tests backend
+      - run: uv run mypy src backend
+      - run: uv run pytest -q --ignore=tests/unit/test_gui_window.py --cov=wedding_editor --cov=backend --cov-fail-under=85
+
+  premiere-extension:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: node --check premiere-extension/main.js
+      - run: node --check premiere-extension/CSInterface.js

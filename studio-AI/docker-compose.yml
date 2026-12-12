@@ -1,0 +1,60 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: studioai
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run installer/generate_secrets.py to configure .env}
+      POSTGRES_DB: studio_ai
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./cloud/sql/001_initial.sql:/docker-entrypoint-initdb.d/001_initial.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U studioai -d studio_ai"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  cloud:
+    build:
+      context: ./cloud
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+psycopg://studioai:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@postgres:5432/studio_ai
+      STUDIO_AI_CORS_ORIGINS: ${STUDIO_AI_CORS_ORIGINS:-http://localhost:3000,http://localhost:3001}
+      STUDIO_AI_SESSION_SECRET: ${STUDIO_AI_SESSION_SECRET:-}
+      STUDIO_AI_WEBHOOK_SECRET: ${STUDIO_AI_WEBHOOK_SECRET:-}
+      STUDIO_AI_DEV_RETURN_TOKENS: ${STUDIO_AI_DEV_RETURN_TOKENS:-false}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      STUDIO_AI_ED25519_KEY_ID: ${STUDIO_AI_ED25519_KEY_ID:-cloud-main-1}
+      STUDIO_AI_ED25519_PRIVATE_PEM: ${STUDIO_AI_ED25519_PRIVATE_PEM:-}
+      CLICK_SERVICE_ID: ${CLICK_SERVICE_ID:-}
+      CLICK_MERCHANT_ID: ${CLICK_MERCHANT_ID:-}
+      CLICK_SECRET_KEY: ${CLICK_SECRET_KEY:-}
+      PAYME_MERCHANT_ID: ${PAYME_MERCHANT_ID:-}
+      PAYME_MERCHANT_KEY: ${PAYME_MERCHANT_KEY:-}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+    ports:
+      - "8000:8000"
+
+  web:
+    build:
+      context: ./web
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      - cloud
+    environment:
+      NEXT_PUBLIC_STUDIO_AI_API: http://localhost:8000
+      NEXT_PUBLIC_GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+    ports:
+      - "3001:3001"
+
+volumes:
+  postgres_data:
