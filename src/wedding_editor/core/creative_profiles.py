@@ -12,7 +12,7 @@ from .config import PROJECT_ROOT
 from .models import TransitionKind
 from .timeline_v3 import AudioRole, ColorLook, TimelineSequence, TimelineTrack, VideoRole
 
-ProjectType = Literal["wedding", "event", "commercial", "product", "social", "automotive", "custom"]
+ProjectType = Literal["wedding", "event", "commercial", "product", "social", "automotive", "motion_design", "custom"]
 AspectRatio = Literal["16:9", "9:16", "1:1", "4:5", "custom"]
 CutMode = Literal["beat", "downbeat", "speech_pause", "manual"]
 AnalysisModule = Literal["scene_detection", "quality_scoring", "camera_sync"]
@@ -153,6 +153,7 @@ class CreativeProfileCatalog(BaseModel):
             "product",
             "social",
             "automotive",
+            "motion_design",
             "custom",
         }
         available_types = {profile.project_type for profile in self.profiles.values()}
