@@ -109,7 +109,7 @@ def test_sync_runner_routes_four_cameras_through_windowed_sync(tmp_path: Path, m
     assert report["camera_count"] == 4
     assert report["status"] == "synchronized"
     assert len(report["pairs"]) == 3
-    assert report["automatic_timeline_alignment"] is False
+    assert report["automatic_timeline_alignment"] is True
 
 
 def test_sync_runner_exports_windowed_drift_and_uncertain_segments(

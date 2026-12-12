@@ -258,7 +258,7 @@ def run_audio_sync(
         },
         "source_policy": "read_only",
         "extraction_method": "pinned_ffmpeg_pcm_wav",
-        "automatic_timeline_alignment": False,
+        "automatic_timeline_alignment": bool(all_ok and use_windowed_multicam),
         "sync_mode": "windowed_multicam" if use_windowed_multicam else "pairwise_fallback",
         "drift_window_seconds": config.sync.drift_window_s,
         "drift_step_seconds": config.sync.drift_step_s,

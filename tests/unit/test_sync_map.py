@@ -19,7 +19,7 @@ def _payload() -> dict[str, object]:
         "sequence_timebase": {"fps_num": 25, "fps_den": 1},
         "reference_camera": "CAM_A",
         "source_policy": "read_only",
-        "automatic_timeline_alignment": False,
+        "automatic_timeline_alignment": True,
         "cameras": [
             {
                 "camera_id": "CAM_A",
@@ -95,7 +95,7 @@ def test_valid_verified_sync_map_is_normalized_without_mutating_input() -> None:
     result = validate_verified_sync_map(payload)
     assert result["schema"] == SYNC_MAP_SCHEMA
     assert result["reference_camera"] == "CAM_A"
-    assert result["automatic_timeline_alignment"] is False
+    assert result["automatic_timeline_alignment"] is True
     assert payload == before
     assert len(result["cameras"]) == 2
 
@@ -105,7 +105,7 @@ def test_valid_verified_sync_map_is_normalized_without_mutating_input() -> None:
     [
         (lambda p: p.update(status="review_required"), "not verified"),
         (lambda p: p.update(source_policy="writable"), "read_only"),
-        (lambda p: p.update(automatic_timeline_alignment=True), "disabled"),
+        (lambda p: p.update(automatic_timeline_alignment=False), "enabled"),
         (lambda p: p["sequence_timebase"].update(fps_num=0), "positive rational"),
         (lambda p: p["cameras"][1].update(offset_frames=1.5), "integer"),
         (lambda p: p["cameras"][1]["source"].update(sha256="bad"), "SHA-256"),
@@ -184,7 +184,7 @@ def _sync_report_for_builder() -> dict[str, object]:
         ],
         "sequence_fps": {"numerator": 25, "denominator": 1},
         "source_policy": "read_only",
-        "automatic_timeline_alignment": False,
+        "automatic_timeline_alignment": True,
         "sync_mode": "windowed_multicam",
     }
 

@@ -11,7 +11,7 @@ Define the fail-closed hand-off between verified Multicam Sync results and the l
 - Candidate camera: integer offset frames, finite confidence, estimated drift in ppm, verified segments, and no unresolved uncertainty.
 - Media identity: source-relative path, byte size, and SHA-256 captured during read-only ingest.
 - Positive offset: candidate camera starts later than the reference camera.
-- Source policy: `read_only`; automatic alignment: `false`.
+- Source policy: read_only; automatic timeline alignment: true only for fully verified windowed multicamera results.
 
 ## Required payload
 ```json
@@ -21,7 +21,7 @@ Define the fail-closed hand-off between verified Multicam Sync results and the l
   "sequence_timebase": {"fps_num": 25, "fps_den": 1},
   "reference_camera": "CAM_A",
   "source_policy": "read_only",
-  "automatic_timeline_alignment": false,
+  "automatic_timeline_alignment": true,
   "cameras": [
     {
       "camera_id": "CAM_A",
@@ -54,7 +54,7 @@ Define the fail-closed hand-off between verified Multicam Sync results and the l
 4. Keep time in integer frames at the declared rational timebase. Do not round-trip final positions through floating-point seconds.
 5. Re-check source size and SHA-256 immediately before any future XML export. If identity differs, abort.
 6. Any future XML must be created only inside the configured OUTPUT root using SafeWriter, with a unique filename. Never overwrite an existing output.
-7. Premiere Bridge remains an explicit, user-confirmed import. No silent import, retime, save, or close action.
+7. Verified timeline placement is enabled. Premiere Bridge still requires a separate explicit user confirmation before importing the generated sequence. No silent import, retime, save, or close action.
 
 ## Current implementation boundary
 `analysis.sync_map.validate_verified_sync_map` validates and normalizes this contract. It does not yet generate FCP7 XML or send Bridge commands. That next stage requires source identity re-check and a separate explicit confirmation flow.
@@ -67,7 +67,7 @@ Define the fail-closed hand-off between verified Multicam Sync results and the l
 - The report's camera-to-relative-path map matches the source SHA-256 manifest (`source-manifest/1`); size and digest are copied from that manifest.
 - Source paths are relative and traversal-free. Missing or mismatched manifest entries fail closed.
 
-The builder is still data-only. It does not read source media, create XML, or contact Premiere. The manifest binding proves which source files the report refers to; a future export stage must still re-check their current hashes immediately before writing an output artifact.
+The builder is still data-only. It does not read source media, create XML, or contact Premiere. The alignment flag is true only after a fully synchronized windowed multicamera report passes every validation gate. The manifest binding proves which source files the report refers to; a future export stage must still re-check their current hashes immediately before writing an output artifact.
 
 ## Multicam Timeline adapter (implemented, not yet imported)
 

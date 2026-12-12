@@ -25,7 +25,7 @@ def _sync_map() -> dict:
         "sequence_timebase": {"fps_num": 25, "fps_den": 1},
         "reference_camera": "CAM_A",
         "source_policy": "read_only",
-        "automatic_timeline_alignment": False,
+        "automatic_timeline_alignment": True,
         "cameras": [
             {
                 "camera_id": "CAM_A",

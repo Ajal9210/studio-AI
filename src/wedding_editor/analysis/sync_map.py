@@ -43,8 +43,8 @@ def validate_verified_sync_map(payload: Mapping[str, Any]) -> dict[str, Any]:
         raise MediaError("Sync map is not verified; manual review is required.")
     if data.get("source_policy") != "read_only":
         raise MediaError("Sync map must declare source_policy=read_only.")
-    if data.get("automatic_timeline_alignment") is not False:
-        raise MediaError("Automatic timeline alignment must remain disabled.")
+    if data.get("automatic_timeline_alignment") is not True:
+        raise MediaError("Automatic timeline alignment must be enabled for a verified hand-off.")
 
     timebase = _require_mapping(data.get("sequence_timebase"), "sequence_timebase")
     fps_num = timebase.get("fps_num")
@@ -173,7 +173,7 @@ def validate_verified_sync_map(payload: Mapping[str, Any]) -> dict[str, Any]:
         "sequence_timebase": {"fps_num": fps_num, "fps_den": fps_den},
         "reference_camera": reference_id,
         "source_policy": "read_only",
-        "automatic_timeline_alignment": False,
+        "automatic_timeline_alignment": True,
         "cameras": normalized,
     }
 
@@ -203,8 +203,8 @@ def build_verified_sync_map(
         raise MediaError("Verified hand-off requires windowed multicamera sync.")
     if report.get("source_policy") != "read_only":
         raise MediaError("Sync report must declare source_policy=read_only.")
-    if report.get("automatic_timeline_alignment") is not False:
-        raise MediaError("Automatic timeline alignment must remain disabled.")
+    if report.get("automatic_timeline_alignment") is not True:
+        raise MediaError("Automatic timeline alignment must be enabled for a verified hand-off.")
 
     fps = _require_mapping(report.get("sequence_fps"), "sequence_fps")
     fps_num, fps_den = fps.get("numerator"), fps.get("denominator")
@@ -361,7 +361,7 @@ def build_verified_sync_map(
         "sequence_timebase": {"fps_num": fps_num, "fps_den": fps_den},
         "reference_camera": reference_id,
         "source_policy": "read_only",
-        "automatic_timeline_alignment": False,
+        "automatic_timeline_alignment": True,
         "cameras": cameras,
     }
     return validate_verified_sync_map(payload)
