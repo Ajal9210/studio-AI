@@ -1,12 +1,14 @@
-"""Windows desktop entry point with zero-question first-run setup."""
+"""Windows desktop entry point with automatic, repairable first-run setup."""
+
 from __future__ import annotations
 
-import json
 import logging
 import os
 import tkinter as tk
 from pathlib import Path
 from tkinter import messagebox
+
+import yaml
 
 
 def _app_data_dir() -> Path:
@@ -34,23 +36,56 @@ def _configure_logging() -> None:
     )
 
 
+def _write_config(config_path: Path, data: dict[str, object]) -> None:
+    config_path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = config_path.with_suffix(".yaml.tmp")
+    temporary.write_text(
+        yaml.safe_dump(data, allow_unicode=True, sort_keys=False),
+        encoding="utf-8",
+    )
+    os.replace(temporary, config_path)
+
+
 def _ensure_first_run_config() -> Path:
     config_path = _user_config_path()
-    if not config_path.exists():
+    data: dict[str, object] = {}
+    if config_path.exists():
+        try:
+            loaded = yaml.safe_load(config_path.read_text(encoding="utf-8")) or {}
+            if isinstance(loaded, dict):
+                data = loaded
+            else:
+                logging.warning("Config root was not a mapping; using safe defaults.")
+        except (OSError, yaml.YAMLError):
+            logging.exception("Existing config could not be read; using safe defaults.")
+
+    configured_root = data.get("output_root")
+    output_root = (
+        Path(str(configured_root)).expanduser() if configured_root else _default_output_root()
+    )
+
+    # A stale drive letter (for example F: after a removable disk is unplugged)
+    # must never prevent startup. Keep a valid configured destination; otherwise
+    # fall back to the current user's Videos folder and persist the repair.
+    drive_root = Path(output_root.anchor) if output_root.anchor else None
+    if drive_root is not None and not drive_root.exists():
+        logging.warning("Configured output drive is unavailable: %s", output_root)
+        output_root = _default_output_root()
+
+    try:
+        output_root.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        logging.exception("Configured output folder could not be created: %s", output_root)
         output_root = _default_output_root()
         output_root.mkdir(parents=True, exist_ok=True)
-        config_path.parent.mkdir(parents=True, exist_ok=True)
-        payload = (
-            "source_roots: []\n"
-            "output_root: " + json.dumps(str(output_root), ensure_ascii=False) + "\n"
-        )
-        temporary = config_path.with_suffix(".yaml.tmp")
-        temporary.write_text(payload, encoding="utf-8")
-        os.replace(temporary, config_path)
-        logging.info("Created default config; output directory: %s", output_root)
 
-    # The first-run guide remains available from the app menu, but must not
-    # interrupt a one-click launch with a modal dialog, including upgrades.
+    if str(configured_root) != str(output_root) or not config_path.exists():
+        data["output_root"] = str(output_root)
+        data.setdefault("source_roots", [])
+        _write_config(config_path, data)
+        logging.info("Created/repaired config; output directory: %s", output_root)
+
+    # Never interrupt a one-click launch with an onboarding modal.
     onboarding_marker = _app_data_dir() / "onboarding-v1.done"
     if not onboarding_marker.exists():
         onboarding_marker.parent.mkdir(parents=True, exist_ok=True)
