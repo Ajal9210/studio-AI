@@ -50,7 +50,7 @@ def estimate_audio_offset(
     sequence_fps: float = 25.0,
     max_offset_seconds: float = 600.0,
     min_confidence_db: float = 8.0,
-    hop_seconds: float = 0.01,
+    hop_seconds: float = 0.005,
 ) -> SyncResult:
     """Estimate camera_b's start offset relative to camera_a.
 
@@ -95,6 +95,7 @@ def estimate_audio_offset(
         camera_a=camera_a,
         camera_b=camera_b,
         offset_frames=offset_frames,
+        offset_seconds=float(offset_seconds),
         confidence_db=float(confidence),
         method="fft_envelope",
         status=status,

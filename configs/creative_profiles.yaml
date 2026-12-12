@@ -175,6 +175,35 @@ profiles:
         contrast: 0.40
     timeline_tracks: [MAIN_VIDEO, BROLL, OVERLAY, MUSIC, SFX]
     color_look: contrast_automotive
+  motion_design:
+    profile_id: motion_design
+    name: Motion Design
+    project_type: motion_design
+    analysis_modules: [scene_detection, quality_scoring]
+    description: Motion-led visual storytelling with layered graphics, titles and deliberate animation pacing.
+    aspect_ratio: "16:9"
+    width: 1920
+    height: 1080
+    fps_num: 30
+    fps_den: 1
+    shot_min_seconds: 1.0
+    shot_max_seconds: 5.0
+    cut_on: beat
+    transition: cut
+    transition_frames: 0
+    music_sync: true
+    quality_thresholds:
+      min_total_score: 0.42
+      min_sharpness: 0.18
+      min_exposure: 0.35
+      min_contrast: 0.15
+      selection_ratio: 0.70
+      weights:
+        sharpness: 0.40
+        exposure: 0.30
+        contrast: 0.30
+    timeline_tracks: [MAIN_VIDEO, BROLL, OVERLAY, TITLE, VOICEOVER, MUSIC, SFX]
+    color_look: brand_clean
   custom_flexible:
     profile_id: custom_flexible
     name: Custom Flexible

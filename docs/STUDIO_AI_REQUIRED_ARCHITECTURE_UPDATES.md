@@ -1,0 +1,110 @@
+# Studio AI Required Architecture Updates
+
+Status: approved implementation backlog
+Target branch: work/required-architecture-updates
+Base: main
+Scope: safe implementation; no changes to source media or existing Premiere projects.
+
+## Product invariants
+
+1. Studio AI is an AI orchestration and Premiere bridge, not a standalone NLE.
+2. Source media and existing Premiere projects are read-only by default. Never delete, move, rename, overwrite, or modify them without explicit user approval.
+3. Generate new editable Premiere timeline/project outputs in a separate output location.
+4. Final delivery rendering remains the responsibility of Premiere Pro / Adobe Media Encoder. FFmpeg may be used for analysis, probing, waveform/audio processing, or approved proxies, but must not silently take over final delivery export.
+5. Run synthetic tests first. Real-media validation must use copied sample assets and a disposable Premiere project, never the user's working project.
+
+## P0: Multicam synchronization correctness
+
+### Required changes
+- Replace frame-rounded offset estimation in the internal synchronization calculation with sub-frame/time-domain precision. Convert to frame positions only at the Premiere timeline serialization boundary.
+- Retain sample-rate, time-base, frame-rate, and source-duration metadata. Do not infer drift from already frame-quantized offsets.
+- Discover and process every eligible clip in each camera source, not only the longest representative clip.
+- Build a per-clip/per-camera synchronization map with stable source identifiers, offsets, confidence, drift segments, and diagnostics.
+- Handle 2–4 camera inputs. If the product requirement is configured for more cameras, make the limit configurable rather than silently dropping cameras.
+- Detect and report low-confidence audio, silence, clipping, ambiguous matches, discontinuities, mixed frame rates, and insufficient overlap.
+- Keep source files read-only and write reports/maps only to the designated output directory.
+
+### Acceptance tests
+- Sub-frame offsets are preserved until timeline generation.
+- Drift tests at 23.976, 24, 25, 29.97, and 30 fps do not quantize away small drift.
+- Multiple clips per camera folder are all represented; no clip is silently omitted.
+- 2, 3, and 4 camera cases are covered, including mixed FPS and variable drift.
+- Silence, noisy audio, repeated music, weak correlation, and insufficient overlap produce explicit low-confidence results rather than fabricated alignment.
+- Source SHA-256 values remain unchanged.
+
+## P0: Premiere timeline integration
+
+- Define a versioned synchronization-map contract between analysis and Premiere bridge.
+- Map every source clip to a Premiere media identity and timeline placement; validate missing/duplicate media identities.
+- Support drift segments only where the Premiere timeline representation can preserve them accurately. Otherwise mark the result unsupported and request review; never flatten variable drift into a misleading constant offset.
+- Generate a new editable timeline/project output. Do not edit the open user's project in place.
+- Add preview/review approval before applying generated timeline changes.
+- Keep automatic timeline alignment disabled until integration tests pass.
+
+### Acceptance tests
+- Round-trip tests validate timebase, sequence FPS, clip in/out points, offsets, and drift representation.
+- A disposable Premiere project opens with all expected media and no missing-media references.
+- Manual edits to the original project remain untouched.
+- Integration failure leaves the original project and source media unchanged.
+
+## P0: Render ownership and capability detection
+
+- Separate capability discovery from runtime verification. A detected encoder is not considered runtime-verified until a disposable test encode/decode succeeds.
+- Report CPU/GPU/encoder availability, test result, and failure reason independently.
+- Keep final export on Premiere Pro / Adobe Media Encoder.
+- If Premiere/AME is unavailable, prepare an export handoff/report and explain the blocker; do not silently switch final rendering to FFmpeg.
+- FFmpeg use is limited to approved analysis/proxy/intermediate tasks and must be clearly labelled.
+
+### Acceptance tests
+- Hardware encoder capability is reported as detected, verified, or unavailable, never conflated.
+- Runtime probe uses a temporary test asset and cleans up only its own temporary output.
+- No final-delivery FFmpeg fallback is invoked.
+- Export preparation produces a valid Premiere/AME handoff.
+
+## P0: Creative profile consistency
+
+The canonical profile set is:
+- AI Wedding & Family
+- AI Commercial
+- AI Product
+- AI Social Media
+- AI Automotive
+- AI Motion Design
+- AI Events
+- AI Custom
+
+- Use stable profile IDs and a single canonical schema across desktop, orchestration, web, and tests.
+- Add schema validation and a parity test that fails if a required profile is missing from any shipped profile registry.
+- Keep profile configuration separate from claims of implemented capability: a profile entry does not imply the corresponding AI engine is complete.
+- Preserve the ability to rename public-facing labels without changing stable IDs.
+
+## P1: AI pipeline and creative intelligence
+
+- Keep the user workflow simple: select media in Premiere and start the workflow.
+- Break the monolithic desktop pipeline into explicit, observable stages with typed inputs/outputs, cancellation, checkpointing, and recoverable errors.
+- Clearly distinguish heuristic analysis from model-backed semantic understanding.
+- Add semantic event/person/action labels only when supported by actual model output and confidence; do not infer bride/groom/parents or emotional states from generic visual heuristics.
+- Add review gates for uncertain or high-impact edit decisions.
+- Make checkpoint recovery survive application restart, with versioned checkpoint data and safe resume validation.
+
+## P1: Validation and release gates
+
+- Run unit tests, regression tests, lint, type checks, and schema validation on the update branch.
+- Add integration tests using synthetic fixtures and copied sample media.
+- Run Premiere bridge tests against a disposable project on a test workstation.
+- Record test environment, Premiere version, media FPS/audio format, results, and known limitations.
+- Do not merge into main while required CI checks fail or while source-media immutability tests are missing.
+
+## Delivery order
+
+1. Inspect current main and candidate branch implementations; map each requirement to existing code.
+2. Implement the synchronization precision and all-clips processing fixes with focused tests.
+3. Implement the versioned sync-map contract and isolated Premiere timeline handoff.
+4. Correct render capability semantics and enforce Premiere/AME final-export ownership.
+5. Unify the eight creative profiles and add parity tests.
+6. Run full regression and disposable Premiere validation.
+7. Submit a reviewable pull request. Do not merge automatically.
+
+## Safety note
+
+This document records required changes and acceptance criteria. It does not claim that the implementation or real Premiere validation is complete. Existing user media and working Premiere projects must remain untouched.

@@ -151,9 +151,7 @@ def run_audio_sync(
                 "camera_a": estimate.camera_a,
                 "camera_b": estimate.camera_b,
                 "offset_frames": estimate.offset_frames,
-                "offset_seconds": estimate.offset_frames
-                * config.export.sequence_fps_den
-                / config.export.sequence_fps_num,
+                "offset_seconds": estimate.offset_seconds,
                 "confidence_db": estimate.confidence_db,
                 "method": estimate.method,
                 "status": estimate.status,
