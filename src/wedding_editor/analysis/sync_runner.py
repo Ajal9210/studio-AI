@@ -95,6 +95,7 @@ def run_audio_sync(
             "file_count": len(media_files),
             "pairs": [],
             "files": [],
+            "excluded_files": excluded_files,
             "source_policy": "read_only",
             "timeline_alignment_applied": False,
         }
@@ -265,6 +266,7 @@ def run_audio_sync(
             "file_count": len(media_files),
             "pairs": pair_reports,
             "files": [],
+            "excluded_files": excluded_files,
             "source_policy": "read_only",
             "extraction_method": "pinned_ffmpeg_pcm_wav",
             "timeline_plan_generated": False,
