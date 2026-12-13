@@ -484,6 +484,13 @@ def run_auto_pipeline(
         "sync_report": str(writer.root / "sync_report.json"),
         "sync_status": sync_report["status"],
         "automatic_timeline_alignment": False,
+        "sync_application_status": (
+            "not_requested_by_profile"
+            if sync_report["status"] == "skipped_by_profile"
+            else "offset_estimates_not_applied_to_timeline"
+        ),
+        "timeline_mode": "single_track_rough_cut",
+        "multicam_timeline_ready": False,
         "source_policy": "read_only",
         "premiere_project_modified": False,
         "cloud_transfer": False,
