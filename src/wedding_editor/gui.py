@@ -791,7 +791,7 @@ class WeddingEditorWindow:
                 f"AI TAHLIL TAYYOR | {result['source_files']} video | "
                 f"{result['shots']} sahna | {result['selected_shots']} tanlandi | "
                 f"{result['duration_seconds']:.1f} soniya\n"
-                f"Audio sync: {result['sync_status']} | Musiqa: "
+                f"Audio sync: {result['sync_status']} (timeline'ga qo'llanmagan) | Musiqa: "
                 f"{'bor' if result['music_included'] else 'topilmadi'}\n"
                 f"{render_status}\nPremiere XML: {self.auto_xml_path}"
             )
