@@ -217,3 +217,15 @@ Start with P0-A and P0-B: inspect the current source and test files, reproduce t
 Current branch HEAD at log entry: `6592cce84e378aed3a7f34ab9aaeeb31384451c2`.
 
 No changes have been merged into the base branch. No real media, Premiere project, production service, or production secret has been accessed.
+
+
+## 11. Work log — 2026-12-14
+
+- Inspected the actual sync runner, audio offset estimator, EDL builder, V3 timeline contract, V3 project adapter, and FCP7 XML serializer.
+- Confirmed that Timeline V3 and its XML serializer already support multiple typed video/audio tracks, but the current project contract permits only one `MAIN_VIDEO` track. Extra video lanes are overlays/B-roll, not a complete synchronized multicamera editing model.
+- Confirmed the existing automatic pipeline still uses the legacy single-track EDL path. The separate project-timeline export path can serialize a validated V3 project, but the current audio sync runner does not create or populate that project.
+- Updated the sync report to expose its true coverage: one representative recording per camera folder, per-camera audio-file counts, and the selected representative file paths. The report explicitly records that all files are not synchronized and timeline alignment has not been applied.
+- Added a regression assertion for the representative-file coverage contract using synthetic metadata only.
+- CI status for the newest commits remains unverified; no successful test run is claimed.
+
+Next engineering gate: design a per-file synchronization result contract that handles split recordings, source time bases, missing/ambiguous overlaps, and confidence review. Only after that contract is tested should a dedicated multicamera project/timeline builder be connected to the V3 serializer.
