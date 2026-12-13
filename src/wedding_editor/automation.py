@@ -714,6 +714,8 @@ def run_auto_pipeline(
             else None
         ),
         "automatic_timeline_alignment": multicam_timeline_report is not None,
+        "premiere_import_applied": False,
+        "premiere_session_modified": False,
         "source_policy": "read_only",
         "premiere_project_modified": False,
         "cloud_transfer": False,
