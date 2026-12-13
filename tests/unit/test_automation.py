@@ -188,6 +188,9 @@ def test_auto_pipeline_builds_premiere_package_without_writing_source(
     assert report["original_audio_track_count"] == 1
     assert report["music_source"] == str(music)
     assert report["automatic_timeline_alignment"] is False
+    assert report["sync_application_status"] == "not_requested_by_profile"
+    assert report["timeline_mode"] == "single_track_rough_cut"
+    assert report["multicam_timeline_ready"] is False
     xml = (output_dir / "premiere_import.xml").read_text(encoding="utf-8")
     assert "<xmeml" in xml
     xml_root = ET.fromstring(xml)
