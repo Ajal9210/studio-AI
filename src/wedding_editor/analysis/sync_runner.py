@@ -45,6 +45,7 @@ def run_audio_sync(
         raise MediaError("Audio sync source_root SOURCE sifatida tasdiqlanmagan.")
 
     candidates: dict[str, tuple[int, dict[str, Any]]] = {}
+    camera_inventory: dict[str, list[dict[str, str]]] = {}
     for record in records:
         if not isinstance(record, dict):
             continue
@@ -58,6 +59,12 @@ def run_audio_sync(
         except MediaError:
             continue
         camera = _camera_name(record)
+        camera_inventory.setdefault(camera, []).append(
+            {
+                "media_id": media.id,
+                "relative_path": media.path,
+            }
+        )
         previous = candidates.get(camera)
         if previous is None or media.duration_frames > previous[0]:
             candidates[camera] = (media.duration_frames, record)
@@ -70,6 +77,13 @@ def run_audio_sync(
             "reason": "Kamida ikkita audio yozuvi mavjud kamera kerak.",
             "camera_count": len(camera_names),
             "pairs": [],
+            "sync_scope": "one_representative_file_per_camera",
+            "per_camera_audio_file_counts": {
+                camera: len(camera_inventory[camera]) for camera in camera_names
+            },
+            "representative_files": [],
+            "all_camera_files_synchronized": False,
+            "timeline_alignment_applied": False,
             "source_policy": "read_only",
         }
         writer.write_json("sync_report.json", report)
@@ -168,6 +182,20 @@ def run_audio_sync(
         "reference_camera": reference_camera,
         "camera_count": len(camera_names),
         "pairs": pairs,
+        "sync_scope": "one_representative_file_per_camera",
+        "per_camera_audio_file_counts": {
+            camera: len(camera_inventory[camera]) for camera in camera_names
+        },
+        "representative_files": [
+            {
+                "camera": camera,
+                "media_id": str(candidates[camera][1].get("id", "")),
+                "relative_path": str(candidates[camera][1].get("relative_path", "")),
+            }
+            for camera in camera_names
+        ],
+        "all_camera_files_synchronized": False,
+        "timeline_alignment_applied": False,
         "sample_rate": config.sync.sample_rate,
         "sequence_fps": {
             "numerator": config.export.sequence_fps_num,
