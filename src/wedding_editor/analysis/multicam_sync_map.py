@@ -102,7 +102,9 @@ def resolve_sync_anchors(
         SyncAnchor(
             media_id=media_id,
             offset_frames=offsets[media_id],
-            confidence_db=confidences[media_id],
+            confidence_db=(
+                min_confidence_db if media_id == reference_media_id else confidences[media_id]
+            ),
             status="ok",
         )
         for media_id in sorted(ids)
