@@ -31,7 +31,17 @@ from wedding_editor.core.models import EDLSchema
 from wedding_editor.core.policy import PathRole, ProtectionPolicy
 from wedding_editor.core.safe_io import SafeWriter
 from wedding_editor.core.source_reader import SourceReader
-from wedding_editor.core.timeline_models import TimelineProject
+from wedding_editor.core.timeline_models import (
+    AudioPlacement,
+    AudioStream,
+    ClipKind,
+    MediaAsset,
+    SequenceSettings,
+    TimelineClip,
+    TimelineProject,
+    TimelineTrack,
+    TrackKind,
+)
 from wedding_editor.render.edl_adapter import build_render_job_from_edl
 from wedding_editor.render.plan import ResolvedAudioAsset, ResolvedAudioStream, ResolvedMediaAsset
 from wedding_editor.render.presets import get_render_preset
@@ -126,6 +136,182 @@ def _resolved_audio_streams_from_record(record: dict[str, Any]) -> tuple[Resolve
             start_offset_samples=stream.start_offset_samples,
         )
         for index, stream in enumerate(streams)
+    )
+
+
+
+def _multicam_project_from_sync_report(
+    records: list[dict[str, Any]],
+    sync_report: dict[str, Any],
+    *,
+    config: AppConfig,
+    profile_id: str | None,
+    project_name: str,
+) -> TimelineProject:
+    """Build an editable V3 multi-track project from verified per-file offsets."""
+    if sync_report.get("status") != "synchronized":
+        raise MediaError("Multicamera timeline requires a fully synchronized file graph.")
+    file_entries = sync_report.get("files")
+    if not isinstance(file_entries, list) or not file_entries:
+        raise MediaError("Multicamera sync report has no per-file placements.")
+    reference_id = str(sync_report.get("reference_media_id", ""))
+    record_by_id = {
+        str(record.get("id")): record
+        for record in records
+        if isinstance(record, dict) and record.get("id") is not None
+    }
+    included_ids = {
+        str(item.get("media_id")) for item in file_entries if isinstance(item, dict)
+    }
+    media_by_id = {
+        media_id: build_media_file(record_by_id[media_id])
+        for media_id in included_ids
+        if media_id in record_by_id
+    }
+    placed_entries = [
+        item
+        for item in file_entries
+        if isinstance(item, dict)
+        and item.get("placement_status") == "placed"
+        and item.get("track") is not None
+    ]
+    reference_entry = next(
+        (item for item in placed_entries if str(item.get("media_id")) == reference_id),
+        None,
+    )
+    if reference_entry is None:
+        raise MediaError("Reference media has no valid sequence placement.")
+
+    overlay_keys = sorted(
+        {
+            (str(item["camera"]), int(item["track"]))
+            for item in placed_entries
+            if str(item.get("media_id")) != reference_id
+        }
+    )
+    overlay_track_ids = {
+        key: f"multicam-overlay-{index:02d}"
+        for index, key in enumerate(overlay_keys, start=1)
+    }
+    tracks = [
+        TimelineTrack(
+            track_id="multicam-main",
+            name=f"Main Camera: {reference_entry['camera']}",
+            kind=TrackKind.VIDEO,
+            order=0,
+        )
+    ]
+    for index, key in enumerate(overlay_keys, start=1):
+        tracks.append(
+            TimelineTrack(
+                track_id=overlay_track_ids[key],
+                name=f"Camera {key[0]} Lane {key[1]}",
+                kind=TrackKind.VIDEO_OVERLAY,
+                order=index,
+            )
+        )
+    tracks.append(
+        TimelineTrack(
+            track_id="multicam-original-audio",
+            name="Reference Camera Audio",
+            kind=TrackKind.AUDIO_SOURCE,
+            order=len(tracks),
+        )
+    )
+
+    assets: list[MediaAsset] = []
+    clips: list[TimelineClip] = []
+    for item in placed_entries:
+        media_id = str(item["media_id"])
+        media = media_by_id.get(media_id)
+        record = record_by_id.get(media_id)
+        if media is None or record is None:
+            raise MediaError(f"Multicamera placement references missing media: {media_id}")
+        raw_streams = _audio_streams_from_record(record)
+        audio_streams = tuple(
+            AudioStream(
+                stream_id=f"a:{stream.track_index}",
+                sample_rate=stream.sample_rate,
+                channels=stream.channels,
+                duration_samples=stream.duration_samples,
+            )
+            for stream in raw_streams
+        )
+        assets.append(
+            MediaAsset(
+                media_id=media_id,
+                media_type="video",
+                media_ref=media.path,
+                duration_frames=media.duration_frames,
+                fps_num=media.fps_num,
+                fps_den=media.fps_den,
+                audio_streams=audio_streams,
+            )
+        )
+
+        is_reference = media_id == reference_id
+        track_id = (
+            "multicam-main"
+            if is_reference
+            else overlay_track_ids[(media.camera, int(item["track"]))]
+        )
+        audio_placement: AudioPlacement | None = None
+        if is_reference and raw_streams:
+            stream = raw_streams[0]
+            sample_start = _round_nonnegative_fraction(
+                Fraction(
+                    int(item["src_in_frames"]) * media.fps_den * stream.sample_rate,
+                    media.fps_num,
+                )
+            )
+            sample_end = _round_nonnegative_fraction(
+                Fraction(
+                    int(item["src_out_frames"]) * media.fps_den * stream.sample_rate,
+                    media.fps_num,
+                )
+            )
+            if 0 <= sample_start < sample_end <= stream.duration_samples:
+                audio_placement = AudioPlacement(
+                    stream_id=f"a:{stream.track_index}",
+                    sample_rate=stream.sample_rate,
+                    sample_start=sample_start,
+                    sample_end=sample_end,
+                    source_audio_policy="retain",
+                )
+        clips.append(
+            TimelineClip(
+                clip_id=f"multicam-{media_id}",
+                track_id=track_id,
+                kind=ClipKind.VIDEO,
+                timeline_start_frame=int(item["rec_in_frames"]),
+                timeline_end_frame=int(item["rec_out_frames"]),
+                media_id=media_id,
+                source_in_frame=int(item["src_in_frames"]),
+                source_out_frame=int(item["src_out_frames"]),
+                source_fps_num=media.fps_num,
+                source_fps_den=media.fps_den,
+                audio=audio_placement,
+            )
+        )
+
+    if not any(clip.track_id == "multicam-main" for clip in clips):
+        raise MediaError("Multicamera project has no MAIN_VIDEO clip.")
+    total_frames = max(clip.timeline_end_frame for clip in clips)
+    return TimelineProject(
+        project_id=f"multicam-{project_name}",
+        name=project_name,
+        sequence=SequenceSettings(
+            width=config.export.width,
+            height=config.export.height,
+            fps_num=config.export.sequence_fps_num,
+            fps_den=config.export.sequence_fps_den,
+            audio_sample_rate=config.export.audio_rate,
+            duration_frames=total_frames,
+        ),
+        tracks=tuple(tracks),
+        media=tuple(assets),
+        clips=tuple(clips),
+        creative_profile_id=profile_id,
     )
 
 
