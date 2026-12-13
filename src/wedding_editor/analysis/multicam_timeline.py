@@ -7,7 +7,7 @@ modified here.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from fractions import Fraction
 from math import isfinite
 from typing import Literal, Sequence
@@ -95,7 +95,6 @@ def build_multicam_timeline_plan(
         raise ValueError(f"Every media file needs its own sync anchor: {sorted(missing)}")
 
     cameras = sorted({item.camera for item in media_files})
-    track_by_camera = {camera: index + 1 for index, camera in enumerate(cameras)}
     placements: list[TimelinePlacement] = []
 
     for media in sorted(media_files, key=lambda item: (item.camera, item.path, item.id)):
@@ -133,7 +132,7 @@ def build_multicam_timeline_plan(
             TimelinePlacement(
                 media_id=media.id,
                 camera=media.camera,
-                track=track_by_camera[media.camera],
+                track=0,
                 src_in_frames=source_in,
                 src_out_frames=media.duration_frames,
                 rec_in_frames=record_in,
@@ -143,6 +142,30 @@ def build_multicam_timeline_plan(
             )
         )
 
+    # Assign non-overlapping clips from one camera to the same lane. If a
+    # camera has overlapping files, allocate another lane instead of silently
+    # placing two clips over one another on the same Premiere track.
+    track_by_media: dict[str, int] = {}
+    next_track = 1
+    for camera in cameras:
+        lane_ends: list[int] = []
+        camera_items = sorted(
+            (item for item in placements if item.camera == camera),
+            key=lambda item: (item.rec_in_frames, item.rec_out_frames, item.media_id),
+        )
+        lane_tracks: list[int] = []
+        for item in camera_items:
+            lane = next((i for i, end in enumerate(lane_ends) if end <= item.rec_in_frames), None)
+            if lane is None:
+                lane = len(lane_ends)
+                lane_ends.append(item.rec_out_frames)
+                lane_tracks.append(next_track)
+                next_track += 1
+            else:
+                lane_ends[lane] = item.rec_out_frames
+            track_by_media[item.media_id] = lane_tracks[lane]
+
+    placements = [replace(item, track=track_by_media[item.media_id]) for item in placements]
     return MultiCamTimelinePlan(
         sequence_fps_num=sequence_fps_num,
         sequence_fps_den=sequence_fps_den,
