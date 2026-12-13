@@ -6,7 +6,7 @@ placement for an unobserved split recording.
 """
 from __future__ import annotations
 
-from collections import deque
+import heapq
 from dataclasses import dataclass
 from math import isfinite
 from typing import Literal, Sequence
@@ -45,6 +45,7 @@ def resolve_sync_anchors(
 
     graph: dict[str, list[tuple[str, int, float]]] = {media_id: [] for media_id in ids}
     seen_pairs: set[frozenset[str]] = set()
+    validated_edges: list[SyncEdge] = []
     for edge in edges:
         if edge.media_a not in ids or edge.media_b not in ids:
             raise ValueError("Sync edge references unknown media.")
@@ -63,26 +64,35 @@ def resolve_sync_anchors(
                 f"Pairwise sync is not approved: {edge.media_a} <-> {edge.media_b}."
             )
         # Store both directions. Each delta means next_offset - current_offset.
+        validated_edges.append(edge)
         graph[edge.media_a].append((edge.media_b, edge.offset_frames, edge.confidence_db))
         graph[edge.media_b].append((edge.media_a, -edge.offset_frames, edge.confidence_db))
 
     offsets = {reference_media_id: 0}
     confidences = {reference_media_id: float("inf")}
-    queue = deque([reference_media_id])
+    queue: list[tuple[float, str]] = [(-float("inf"), reference_media_id)]
     while queue:
-        current = queue.popleft()
-        for neighbor, delta, confidence in sorted(graph[current], key=lambda item: item[0]):
-            proposed = offsets[current] + delta
-            if neighbor not in offsets:
-                offsets[neighbor] = proposed
-                confidences[neighbor] = min(confidences[current], confidence)
-                queue.append(neighbor)
-            elif abs(offsets[neighbor] - proposed) > consistency_tolerance_frames:
-                raise ValueError(
-                    "Inconsistent sync cycle: "
-                    f"{current} -> {neighbor} proposes {proposed}, "
-                    f"existing offset is {offsets[neighbor]}."
-                )
+        negative_confidence, current = heapq.heappop(queue)
+        current_confidence = -negative_confidence
+        if current_confidence < confidences[current]:
+            continue
+        for neighbor, delta, edge_confidence in graph[current]:
+            proposed_confidence = min(current_confidence, edge_confidence)
+            if proposed_confidence > confidences.get(neighbor, float("-inf")):
+                offsets[neighbor] = offsets[current] + delta
+                confidences[neighbor] = proposed_confidence
+                heapq.heappush(queue, (-proposed_confidence, neighbor))
+
+    # Check every measured edge, including edges outside the selected
+    # highest-confidence spanning paths. Contradictory cycles fail closed.
+    for edge in validated_edges:
+        measured_delta = offsets[edge.media_b] - offsets[edge.media_a]
+        if abs(measured_delta - edge.offset_frames) > consistency_tolerance_frames:
+            raise ValueError(
+                "Inconsistent sync cycle: "
+                f"{edge.media_a} -> {edge.media_b} measures {edge.offset_frames}, "
+                f"resolved offset difference is {measured_delta}."
+            )
 
     disconnected = ids - set(offsets)
     if disconnected:
