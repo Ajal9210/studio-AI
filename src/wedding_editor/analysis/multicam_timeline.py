@@ -76,8 +76,8 @@ def build_multicam_timeline_plan(
     """
     if sequence_fps_num <= 0 or sequence_fps_den <= 0:
         raise ValueError("Sequence FPS numerator and denominator must be positive.")
-    if min_confidence_db <= 0:
-        raise ValueError("Minimum confidence must be positive.")
+    if not isfinite(min_confidence_db) or min_confidence_db <= 0:
+        raise ValueError("Minimum confidence must be positive and finite.")
 
     sequence_fps = Fraction(sequence_fps_num, sequence_fps_den)
     media_by_id = {item.id: item for item in media_files}
