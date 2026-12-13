@@ -124,3 +124,73 @@ def test_run_audio_sync_indexes_every_file_and_writes_absolute_placements(
     saved = json.loads((writer.root / "sync_report.json").read_text(encoding="utf-8"))
     assert saved["schema"] == "studio-ai-multicam-sync/2"
     assert {path: path.read_bytes() for path in original_hashes} == original_hashes
+
+def test_run_audio_sync_blocks_export_when_any_video_has_no_audio(
+    tmp_path: Path,
+    monkeypatch,
+) -> None:
+    source = tmp_path / "source"
+    (source / "CAM_A").mkdir(parents=True)
+    (source / "CAM_B").mkdir()
+    output = tmp_path / "output"
+    output.mkdir()
+    records = [_record("a1", "CAM_A"), _record("b1", "CAM_B")]
+    silent = _record("silent", "CAM_B")
+    silent["streams"] = [silent["streams"][0]]
+    for record in [*records, silent]:
+        (source / str(record["relative_path"])).write_bytes(b"source")
+
+    policy = build_policy(sources=(source,), output_root=output)
+    writer = SafeWriter(output / "sync-run")
+    writer.ensure_root(fresh=True)
+
+    class FakeReader:
+        def __init__(self, _policy) -> None:
+            pass
+
+        def check(self, _path: Path):
+            return SimpleNamespace(sha256="stable", size=123, mtime_ns=456)
+
+    class FakePinnedTools:
+        def verify(self) -> None:
+            return None
+
+    def fake_run_tool(*_args, output_path: Path, **_kwargs):
+        output_path.write_bytes(b"synthetic-wav")
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    monkeypatch.setattr(sync_runner, "SourceReader", FakeReader)
+    monkeypatch.setattr(sync_runner, "load_pinned_tools", lambda _path: FakePinnedTools())
+    monkeypatch.setattr(sync_runner, "run_tool", fake_run_tool)
+    monkeypatch.setattr(
+        sync_runner.sf,
+        "read",
+        lambda *_args, **_kwargs: (np.ones(16000, dtype=np.float32), 16000),
+    )
+    monkeypatch.setattr(
+        sync_runner,
+        "estimate_audio_offset",
+        lambda media_a, media_b, *_args, **_kwargs: SimpleNamespace(
+            camera_a=media_a,
+            camera_b=media_b,
+            offset_frames=20,
+            offset_seconds=0.8,
+            confidence_db=16.0,
+            method="synthetic",
+            status="ok",
+            needs_manual_review=False,
+        ),
+    )
+
+    report = sync_runner.run_audio_sync(
+        [*records, silent],
+        source_root=source,
+        config=AppConfig(),
+        policy=policy,
+        writer=writer,
+    )
+
+    assert report["status"] == "review_required"
+    assert report["timeline_plan_generated"] is False
+    assert report["excluded_files"][0]["media_id"] == "silent"
+    assert report["excluded_files"][0]["reason"] == "no_audio_stream_for_sync"
