@@ -40,7 +40,7 @@ def resolve_sync_anchors(
         raise ValueError("Media IDs must be non-empty and unique.")
     if reference_media_id not in ids:
         raise ValueError("Reference media ID is not in the media set.")
-    if min_confidence_db <= 0 or consistency_tolerance_frames < 0:
+    if not isfinite(min_confidence_db) or min_confidence_db <= 0 or consistency_tolerance_frames < 0:
         raise ValueError("Confidence must be positive and tolerance non-negative.")
 
     graph: dict[str, list[tuple[str, int, float]]] = {media_id: [] for media_id in ids}
