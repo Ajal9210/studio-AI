@@ -99,3 +99,22 @@ def test_rejects_anchor_for_unknown_media() -> None:
             [SyncAnchor("unknown", 0, 20.0)],
             sequence_fps_num=25,
         )
+
+def test_rejects_non_finite_sync_confidence() -> None:
+    media = [_media("bad-confidence", "CAM_A")]
+    with pytest.raises(ValueError, match="must be finite"):
+        build_multicam_timeline_plan(
+            media,
+            [SyncAnchor("bad-confidence", 0, float("nan"))],
+            sequence_fps_num=25,
+        )
+
+
+def test_rejects_boolean_offset_as_not_a_frame_count() -> None:
+    media = [_media("bad-offset", "CAM_A")]
+    with pytest.raises(ValueError, match="integer frame count"):
+        build_multicam_timeline_plan(
+            media,
+            [SyncAnchor("bad-offset", True, 20.0)],
+            sequence_fps_num=25,
+        )
