@@ -44,9 +44,11 @@ Release 1.0 is acceptable only when all of the following are demonstrated on a c
 
 The audit to date inspected repository files on `beta/windows-desktop-distribution` at base commit `43efa83da2c482187757e69e5a7cb72c1d05e98b`.
 
+Correction from follow-up path verification: the proposed `src/wedding_editor/orchestration/` package described in `docs/ai-core-phase1-design.md` is not present at the inspected branch/commit. Attempts to fetch `orchestration/runner.py` and `orchestration/desktop_pipeline.py` returned 404. Do not treat the orchestration contracts/runner/registry as implemented. Phase 1 design explicitly describes this package as proposed and implementation pending review. The actual existing integration is `gui.py` -> `gui_workers.run_auto_worker` -> `automation.run_auto_pipeline`.
+
 Existing code/documentation includes:
 - Python desktop application and orchestration contracts.
-- Orchestrator runner, registry, and desktop pipeline modules.
+- A legacy one-command local pipeline in `src/wedding_editor/automation.py`, invoked from the Tkinter GUI through `gui_workers.py`.
 - Creative profile configuration.
 - Premiere extension/Bridge code and integration documentation.
 - Licensing and update-signing primitives.
@@ -54,7 +56,7 @@ Existing code/documentation includes:
 - Safe I/O, runtime guard, audit-log, and signed update-staging components.
 
 Gaps requiring code-level verification or implementation:
-- Verify that the desktop UI actually invokes the orchestrator and that cancellation, progress, failure, and recovery are wired end to end.
+- Add the proposed orchestration package only after inspecting the actual legacy pipeline and preserving its compatibility path. The GUI currently invokes `run_auto_pipeline` through a worker queue; verify cancellation, progress, failure, and recovery, which are not yet demonstrated as complete.
 - Verify multi-camera synchronization behavior. The existing roadmap identifies alignment as not yet enabled; implement only after tests define the sync confidence contract.
 - Run synthetic Premiere Bridge and XML import/open tests against the supported Premiere version. Repository presence is not proof of a working live connection.
 - Wire license verification into all relevant desktop entry points, establish a stable device ID, protect local secrets with Windows DPAPI, and implement server refresh/revocation behavior.
