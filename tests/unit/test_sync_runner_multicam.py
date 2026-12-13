@@ -1,0 +1,126 @@
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from types import SimpleNamespace
+
+import numpy as np
+
+from wedding_editor.analysis import sync_runner
+from wedding_editor.core.config import AppConfig
+from wedding_editor.core.policy import build_policy
+from wedding_editor.core.safe_io import SafeWriter
+
+
+def _record(media_id: str, camera: str) -> dict[str, object]:
+    return {
+        "id": media_id,
+        "relative_path": f"{camera}/{media_id}.mp4",
+        "extension": ".mp4",
+        "duration_seconds": 10.0,
+        "streams": [
+            {
+                "codec_type": "video",
+                "avg_frame_rate": "25/1",
+                "duration": "10.0",
+                "nb_frames": "250",
+                "width": 1920,
+                "height": 1080,
+            },
+            {
+                "codec_type": "audio",
+                "sample_rate": "48000",
+                "channels": 2,
+                "duration": "10.0",
+            },
+        ],
+    }
+
+
+def test_run_audio_sync_indexes_every_file_and_writes_absolute_placements(
+    tmp_path: Path,
+    monkeypatch,
+) -> None:
+    source = tmp_path / "source"
+    (source / "CAM_A").mkdir(parents=True)
+    (source / "CAM_B").mkdir()
+    output = tmp_path / "output"
+    output.mkdir()
+    records = [
+        _record("a1", "CAM_A"),
+        _record("a2", "CAM_A"),
+        _record("b1", "CAM_B"),
+    ]
+    original_hashes = {}
+    for record in records:
+        path = source / str(record["relative_path"])
+        path.write_bytes(b"synthetic-source-media")
+        original_hashes[path] = path.read_bytes()
+
+    policy = build_policy(sources=(source,), output_root=output)
+    writer = SafeWriter(output / "sync-run")
+    writer.ensure_root(fresh=True)
+
+    class FakeReader:
+        def __init__(self, _policy) -> None:
+            pass
+
+        def check(self, _path: Path):
+            return SimpleNamespace(sha256="stable", size=123, mtime_ns=456)
+
+    class FakePinnedTools:
+        def verify(self) -> None:
+            return None
+
+    def fake_run_tool(*_args, output_path: Path, **_kwargs):
+        output_path.write_bytes(b"synthetic-wav")
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    offsets = {
+        ("a1", "a2"): 100,
+        ("a1", "b1"): 20,
+        ("a2", "b1"): -80,
+    }
+
+    def fake_estimate(media_a, media_b, *_args, **_kwargs):
+        offset = offsets[(media_a, media_b)]
+        return SimpleNamespace(
+            camera_a=media_a,
+            camera_b=media_b,
+            offset_frames=offset,
+            offset_seconds=offset / 25,
+            confidence_db=16.0,
+            method="synthetic",
+            status="ok",
+            needs_manual_review=False,
+        )
+
+    monkeypatch.setattr(sync_runner, "SourceReader", FakeReader)
+    monkeypatch.setattr(sync_runner, "load_pinned_tools", lambda _path: FakePinnedTools())
+    monkeypatch.setattr(sync_runner, "run_tool", fake_run_tool)
+    monkeypatch.setattr(
+        sync_runner.sf,
+        "read",
+        lambda *_args, **_kwargs: (np.ones(16000, dtype=np.float32), 16000),
+    )
+    monkeypatch.setattr(sync_runner, "estimate_audio_offset", fake_estimate)
+
+    report = sync_runner.run_audio_sync(
+        records,
+        source_root=source,
+        config=AppConfig(),
+        policy=policy,
+        writer=writer,
+    )
+
+    assert report["status"] == "synchronized"
+    assert report["file_count"] == 3
+    assert report["timeline_plan_generated"] is True
+    assert report["timeline_alignment_applied"] is False
+    assert {
+        item["media_id"]: item["offset_frames"] for item in report["files"]
+    } == {"a1": 0, "a2": 100, "b1": 20}
+    assert len({item["track"] for item in report["files"]}) == 3
+    saved = json.loads((writer.root / "sync_report.json").read_text(encoding="utf-8"))
+    assert saved["schema"] == "studio-ai-multicam-sync/2"
+    assert {path: path.read_bytes() for path in original_hashes} == original_hashes
