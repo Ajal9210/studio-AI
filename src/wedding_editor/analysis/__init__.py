@@ -1,6 +1,7 @@
 """Scene-analysis domain package."""
 
 from .media_model import build_media_file
+from .multicam_sync_map import SyncEdge, resolve_sync_anchors
 from .multicam_timeline import (
     MultiCamTimelinePlan,
     SyncAnchor,
@@ -16,6 +17,7 @@ from .timebase import duration_frames_from, frame_to_seconds, normalize_rational
 __all__ = [
     "MultiCamTimelinePlan",
     "SyncAnchor",
+    "SyncEdge",
     "TimelinePlacement",
     "SceneParams",
     "ShotsDocument",
@@ -29,6 +31,7 @@ __all__ = [
     "params_from_config",
     "read_shard",
     "run_scene_detection",
+    "resolve_sync_anchors",
     "seconds_to_frame",
     "write_shard",
 ]
