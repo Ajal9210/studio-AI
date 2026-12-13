@@ -22,12 +22,6 @@ from .multicam_sync_map import SyncEdge, resolve_sync_anchors
 from .multicam_timeline import build_multicam_timeline_plan
 
 
-def _camera_name(record: dict[str, Any]) -> str:
-    relative = str(record.get("relative_path", "")).replace("\\", "/")
-    parts = relative.split("/")
-    return parts[-2] if len(parts) > 1 else "unknown"
-
-
 def run_audio_sync(
     records: list[dict[str, Any]],
     *,
