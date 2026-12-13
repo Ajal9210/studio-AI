@@ -50,18 +50,35 @@ def run_audio_sync(
         raise MediaError("Audio sync source_root SOURCE sifatida tasdiqlanmagan.")
 
     media_records: dict[str, tuple[Any, dict[str, Any]]] = {}
+    excluded_files: list[dict[str, Any]] = []
     for record in records:
         if not isinstance(record, dict):
+            excluded_files.append({"media_id": None, "reason": "invalid_index_record"})
             continue
         streams = record.get("streams", [])
         if not isinstance(streams, list) or not any(
             isinstance(stream, dict) and stream.get("codec_type") == "audio"
             for stream in streams
         ):
+            excluded_files.append(
+                {
+                    "media_id": record.get("id"),
+                    "path": record.get("relative_path"),
+                    "reason": "no_audio_stream_for_sync",
+                }
+            )
             continue
         try:
             media = build_media_file(record)
-        except MediaError:
+        except MediaError as exc:
+            excluded_files.append(
+                {
+                    "media_id": record.get("id"),
+                    "path": record.get("relative_path"),
+                    "reason": "invalid_media_metadata",
+                    "detail": str(exc),
+                }
+            )
             continue
         if media.id in media_records:
             raise MediaError(f"Takrorlangan media ID audio sync uchun mumkin emas: {media.id}")
@@ -202,6 +219,35 @@ def run_audio_sync(
             reference_media_id=reference_media_id,
             min_confidence_db=config.sync.min_confidence_db,
         )
+        if excluded_files:
+            anchor_by_id = {anchor.media_id: anchor for anchor in anchors}
+            report = {
+                "schema": "studio-ai-multicam-sync/2",
+                "status": "review_required",
+                "reason": "Some indexed video files could not be safely synchronized.",
+                "reference_media_id": reference_media_id,
+                "camera_count": len(camera_names),
+                "file_count": len(media_files),
+                "pairs": pair_reports,
+                "files": [
+                    {
+                        "media_id": media.id,
+                        "path": media.path,
+                        "camera": media.camera,
+                        "offset_frames": anchor_by_id[media.id].offset_frames,
+                        "confidence_db": anchor_by_id[media.id].confidence_db,
+                        "placement_status": "not_exported_due_to_excluded_media",
+                    }
+                    for media in ordered_media
+                ],
+                "excluded_files": excluded_files,
+                "source_policy": "read_only",
+                "extraction_method": "pinned_ffmpeg_pcm_wav",
+                "timeline_plan_generated": False,
+                "timeline_alignment_applied": False,
+            }
+            writer.write_json("sync_report.json", report)
+            return report
         plan = build_multicam_timeline_plan(
             media_files,
             anchors,
@@ -257,6 +303,7 @@ def run_audio_sync(
         "file_count": len(media_files),
         "pairs": pair_reports,
         "files": file_reports,
+        "excluded_files": excluded_files,
         "sample_rate": config.sync.sample_rate,
         "sequence_fps": {
             "numerator": config.export.sequence_fps_num,
