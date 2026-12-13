@@ -118,3 +118,29 @@ def test_rejects_boolean_offset_as_not_a_frame_count() -> None:
             [SyncAnchor("bad-offset", True, 20.0)],
             sequence_fps_num=25,
         )
+
+def test_overlapping_files_from_same_camera_use_separate_tracks() -> None:
+    media = [
+        _media("part1", "CAM_A", duration=250),
+        _media("part2", "CAM_A", duration=250),
+        _media("cam_b", "CAM_B", duration=250),
+    ]
+    anchors = [
+        SyncAnchor("part1", 0, 20.0),
+        SyncAnchor("part2", 100, 20.0),
+        SyncAnchor("cam_b", 0, 20.0),
+    ]
+    plan = build_multicam_timeline_plan(media, anchors, sequence_fps_num=25)
+    tracks = {p.media_id: p.track for p in plan.placements}
+    assert tracks["part1"] != tracks["part2"]
+    assert tracks["cam_b"] not in {tracks["part1"], tracks["part2"]}
+
+
+def test_non_overlapping_split_files_reuse_camera_track() -> None:
+    media = [
+        _media("part1", "CAM_A", duration=100),
+        _media("part2", "CAM_A", duration=100),
+    ]
+    anchors = [SyncAnchor("part1", 0, 20.0), SyncAnchor("part2", 100, 20.0)]
+    plan = build_multicam_timeline_plan(media, anchors, sequence_fps_num=25)
+    assert len({p.track for p in plan.placements}) == 1
