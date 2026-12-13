@@ -139,8 +139,6 @@ def run_audio_sync(
     pair_reports: list[dict[str, Any]] = []
     accepted_edges: list[SyncEdge] = []
     for media_a, media_b in combinations(ordered_media, 2):
-        if media_a.camera == media_b.camera:
-            continue
         samples_a, rate_a = sf.read(wav_paths[media_a.id], dtype="float32", always_2d=False)
         samples_b, rate_b = sf.read(wav_paths[media_b.id], dtype="float32", always_2d=False)
         if rate_a != config.sync.sample_rate or rate_b != config.sync.sample_rate:
