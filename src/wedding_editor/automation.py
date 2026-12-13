@@ -713,6 +713,11 @@ def run_auto_pipeline(
             if multicam_timeline_report is not None
             else None
         ),
+        "preferred_premiere_xml": (
+            multicam_timeline_report["fcp7_xml"]
+            if multicam_timeline_report is not None
+            else str(writer.root / "premiere_import.xml")
+        ),
         "automatic_timeline_alignment": multicam_timeline_report is not None,
         "premiere_import_applied": False,
         "premiere_session_modified": False,
