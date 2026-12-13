@@ -270,7 +270,10 @@ def _multicam_project_from_sync_report(
                     media.fps_num,
                 )
             )
-            if 0 <= sample_start < sample_end <= stream.duration_samples:
+            if (
+                stream.start_offset_samples == 0
+                and 0 <= sample_start < sample_end <= stream.duration_samples
+            ):
                 audio_placement = AudioPlacement(
                     stream_id=f"a:{stream.track_index}",
                     sample_rate=stream.sample_rate,
@@ -606,6 +609,21 @@ def run_auto_pipeline(
         music_duration_frames=music_duration_frames,
         audio_streams=audio_streams,
     )
+    multicam_timeline_report: dict[str, Any] | None = None
+    if sync_report.get("status") == "synchronized":
+        multicam_project = _multicam_project_from_sync_report(
+            video_records,
+            sync_report,
+            config=config,
+            profile_id=profile.profile_id if profile is not None else None,
+            project_name=f"{resolved_sequence_name} - Multicam",
+        )
+        multicam_timeline_report = export_project_timeline(
+            multicam_project,
+            source_root=source_root,
+            policy=policy,
+            include_fcp7_xml=True,
+        )
     writer.write_json("quality_report.json", quality_report)
     writer.write_json("edl.json", edl.model_dump(mode="json"))
     writer.write_text("premiere_import.xml", xml_text)
@@ -669,7 +687,22 @@ def run_auto_pipeline(
         "edl_json": str(writer.root / "edl.json"),
         "sync_report": str(writer.root / "sync_report.json"),
         "sync_status": sync_report["status"],
-        "automatic_timeline_alignment": False,
+        "multicam_timeline_status": (
+            multicam_timeline_report["status"]
+            if multicam_timeline_report is not None
+            else "pending_sync_graph"
+        ),
+        "multicam_timeline_report": (
+            multicam_timeline_report["timeline_report"]
+            if multicam_timeline_report is not None
+            else None
+        ),
+        "multicam_timeline_xml": (
+            multicam_timeline_report["fcp7_xml"]
+            if multicam_timeline_report is not None
+            else None
+        ),
+        "automatic_timeline_alignment": multicam_timeline_report is not None,
         "source_policy": "read_only",
         "premiere_project_modified": False,
         "cloud_transfer": False,
