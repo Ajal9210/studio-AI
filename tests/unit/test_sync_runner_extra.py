@@ -135,6 +135,13 @@ def test_sync_runner_keeps_the_longest_recording_per_camera(tmp_path: Path) -> N
 
     assert report["status"] == "not_applicable"
     assert report["camera_count"] == 1
+    assert report["sync_scope"] == "one_representative_file_per_camera"
+    assert report["per_camera_audio_file_counts"] == {"cam-a": 2}
+    assert report["representative_files"] == [
+        {"camera": "cam-a", "media_id": "cam-a-long", "relative_path": "cam-a/long.mp4"}
+    ]
+    assert report["all_camera_files_synchronized"] is False
+    assert report["timeline_alignment_applied"] is False
 
 
 # --- 89: SOURCE bo'lmagan manba yo'li rad etiladi ---------------------------
