@@ -342,6 +342,17 @@ def run_auto_pipeline(
 
     profile_catalog = load_profile_catalog()
     profile = profile_catalog.get(profile_id) if profile_id is not None else None
+    sync_config = config
+    if profile is not None:
+        sync_export = config.export.model_copy(
+            update={
+                "sequence_fps_num": profile.fps_num,
+                "sequence_fps_den": profile.fps_den,
+                "width": profile.width,
+                "height": profile.height,
+            }
+        )
+        sync_config = config.model_copy(update={"export": sync_export})
 
     try:
         payload = json.loads(index_file.read_text(encoding="utf-8"))
@@ -378,7 +389,7 @@ def run_auto_pipeline(
         sync_report = run_audio_sync(
             video_records,
             source_root=source_root,
-            config=config,
+            config=sync_config,
             policy=policy,
             writer=writer,
         )
@@ -614,7 +625,7 @@ def run_auto_pipeline(
         multicam_project = _multicam_project_from_sync_report(
             video_records,
             sync_report,
-            config=config,
+            config=sync_config,
             profile_id=profile.profile_id if profile is not None else None,
             project_name=f"{resolved_sequence_name} - Multicam",
         )
