@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from fractions import Fraction
+from math import isfinite
 from typing import Literal, Sequence
 
 from wedding_editor.core.models import MediaFile
@@ -99,6 +100,10 @@ def build_multicam_timeline_plan(
 
     for media in sorted(media_files, key=lambda item: (item.camera, item.path, item.id)):
         anchor = anchors_by_id[media.id]
+        if not isinstance(anchor.offset_frames, int) or isinstance(anchor.offset_frames, bool):
+            raise ValueError(f"Media {media.id} sync offset must be an integer frame count.")
+        if not isfinite(anchor.confidence_db):
+            raise ValueError(f"Media {media.id} sync confidence must be finite.")
         if anchor.status != "ok" or anchor.confidence_db < min_confidence_db:
             raise ValueError(
                 f"Media {media.id} sync is not approved "
