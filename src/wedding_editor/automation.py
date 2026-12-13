@@ -816,6 +816,7 @@ def export_project_timeline(
         "sequence": timeline.sequence.model_dump(mode="json"),
         "edl_v3_json": str(writer.root / "edl_v3.json"),
         "media_manifest": str(writer.root / "media_manifest.json"),
+        "timeline_report": str(writer.root / "timeline_report.json"),
         "xml_export_status": "written" if xml_text is not None else "pending_v3_serializer",
         "fcp7_xml": str(writer.root / "timeline_v3.xml") if xml_text is not None else None,
         "source_policy": "read_only",
