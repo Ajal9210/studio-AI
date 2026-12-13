@@ -17,6 +17,7 @@ def test_resolves_offsets_for_split_recordings_across_overlap_graph() -> None:
     )
     offsets = {item.media_id: item.offset_frames for item in anchors}
     assert offsets == {"a1": 0, "a2": 120, "b1": 20, "c1": -20}
+    assert all(item.confidence_db >= 8.0 for item in anchors)
 
 
 def test_accepts_cycle_consistent_within_frame_tolerance() -> None:
