@@ -201,3 +201,19 @@ Every test report must record commit SHA, command, environment, pass/fail/skip c
 ## 9. Immediate next action
 
 Start with P0-A and P0-B: inspect the current source and test files, reproduce the baseline in a safe environment, then implement the smallest missing desktop orchestration adapters and tests. Do not jump to real wedding footage or production services before the synthetic gates pass.
+
+
+## 10. Work log — 2026-12-13
+
+- Created `work/studio-ai-release-1.0-completion` from base commit `43efa83da2c482187757e69e5a7cb72c1d05e98b`.
+- Added this Release 1.0 completion plan.
+- Added `.github/workflows/studio-ai-validation.yml` for Python 3.12, Ruff, mypy, and pytest validation.
+- Added explicit `sync_application_status`, `timeline_mode`, and `multicam_timeline_ready` fields to the auto-run report. This makes it clear that current audio offset estimates are analysis-only and are not yet applied to the single-track rough-cut timeline.
+- Updated the GUI status line to state that the sync estimate has not been applied to the timeline.
+- Added regression assertions for these report fields.
+- Follow-up source inspection confirmed the proposed orchestration package is not present in the inspected base branch; the real GUI path is `gui.py` -> `gui_workers.run_auto_worker` -> `automation.run_auto_pipeline`.
+- GitHub Actions workflow run `49150158878` was created and ended in failure before a runner was assigned (`runner_id: 0`, no execution steps, no job logs available). This is an infrastructure/runner-start failure, not evidence that lint or tests failed or passed. Re-run CI when a GitHub-hosted runner is available.
+
+Current branch HEAD at log entry: `6592cce84e378aed3a7f34ab9aaeeb31384451c2`.
+
+No changes have been merged into the base branch. No real media, Premiere project, production service, or production secret has been accessed.
