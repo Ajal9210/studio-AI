@@ -108,3 +108,24 @@ The canonical profile set is:
 ## Safety note
 
 This document records required changes and acceptance criteria. It does not claim that the implementation or real Premiere validation is complete. Existing user media and working Premiere projects must remain untouched.
+
+
+## Implementation update — 2026-12-14
+
+Implemented on this branch:
+- Per-file synchronization graph contract. Pairwise edges retain source media IDs, frame offsets, confidence, and explicit status.
+- Graph resolution uses the strongest-confidence paths, rejects disconnected media sets, and checks every measured edge for cycle consistency.
+- Every audio-bearing source file is extracted independently. Pairwise matches are attempted across the indexed recordings; clips are not reduced to one longest representative file per camera.
+- Per-file timeline placement converts mixed source FPS to sequence frames using rational arithmetic, trims negative starts, and allocates separate lanes for overlapping clips.
+- The auto pipeline can convert a fully resolved sync report into a typed TimelineProject, export EDL V3, and serialize a separate multi-track FCP7 XML handoff. Original media and existing Premiere projects remain read-only.
+- Synthetic unit tests were added for graph resolution, per-file placements, overlap lanes, the sync runner, and V3 XML export.
+
+Still not complete / not yet accepted:
+- Drift-segment estimation and correction. Current offsets are constant per file; variable drift is not represented.
+- Robust overlap-window selection, ambiguity rejection based on absolute correlation quality, and scaling controls for large clip counts.
+- Full real Premiere Pro import/open validation on a disposable workstation project.
+- Bridge-side automatic import/application into an open Premiere session.
+- Full repository pytest, Ruff, mypy and CI execution for the latest commit. The connected desktop workstations were offline during this work, and the latest commit had no associated GitHub check runs.
+- Windows EXE/installer build and end-to-end release acceptance.
+
+Release gate: keep PR #30 in Draft. Do not tag or publish Studio AI 1.1.0 until the remaining P0 validation gates pass.
