@@ -1,7 +1,8 @@
-"""Protected FFmpeg audio extraction and camera-pair synchronization."""
+"""Protected per-file audio extraction and multicamera synchronization."""
 
 from __future__ import annotations
 
+from itertools import combinations
 from pathlib import Path
 from typing import Any
 
@@ -17,6 +18,8 @@ from wedding_editor.core.source_reader import SourceReader
 
 from .audio_sync import estimate_audio_offset
 from .media_model import build_media_file
+from .multicam_sync_map import SyncEdge, resolve_sync_anchors
+from .multicam_timeline import build_multicam_timeline_plan
 
 
 def _camera_name(record: dict[str, Any]) -> str:
@@ -33,10 +36,12 @@ def run_audio_sync(
     policy: ProtectionPolicy,
     writer: SafeWriter,
 ) -> dict[str, Any]:
-    """Synchronize one representative audio recording per camera folder.
+    """Synchronize every audio-bearing media file using overlap measurements.
 
-    Source files are opened read-only by FFmpeg and SHA-256 checked immediately
-    before and after extraction. The extracted WAVs are output artifacts.
+    Files are never assumed to be continuous merely because they share a camera
+    folder. Every file receives an independent anchor through a connected graph
+    of cross-camera audio matches. Disconnected or contradictory graphs require
+    manual review and do not produce timeline placements.
     """
     if policy.role_of(writer.root) is not PathRole.OUTPUT:
         raise MediaError("Audio sync output papkasi OUTPUT sifatida tasdiqlanmagan.")
@@ -44,33 +49,37 @@ def run_audio_sync(
     if policy.role_of(source) is not PathRole.SOURCE:
         raise MediaError("Audio sync source_root SOURCE sifatida tasdiqlanmagan.")
 
-    candidates: dict[str, tuple[int, dict[str, Any]]] = {}
+    media_records: dict[str, tuple[Any, dict[str, Any]]] = {}
     for record in records:
         if not isinstance(record, dict):
             continue
         streams = record.get("streams", [])
         if not isinstance(streams, list) or not any(
-            isinstance(stream, dict) and stream.get("codec_type") == "audio" for stream in streams
+            isinstance(stream, dict) and stream.get("codec_type") == "audio"
+            for stream in streams
         ):
             continue
         try:
             media = build_media_file(record)
         except MediaError:
             continue
-        camera = _camera_name(record)
-        previous = candidates.get(camera)
-        if previous is None or media.duration_frames > previous[0]:
-            candidates[camera] = (media.duration_frames, record)
+        if media.id in media_records:
+            raise MediaError(f"Takrorlangan media ID audio sync uchun mumkin emas: {media.id}")
+        media_records[media.id] = (media, record)
 
-    camera_names = sorted(candidates)
-    if len(camera_names) < 2:
+    media_files = [entry[0] for entry in media_records.values()]
+    camera_names = sorted({media.camera for media in media_files})
+    if len(camera_names) < 2 or len(media_files) < 2:
         report = {
-            "schema": "ai-editor-audio-sync/1",
+            "schema": "studio-ai-multicam-sync/2",
             "status": "not_applicable",
             "reason": "Kamida ikkita audio yozuvi mavjud kamera kerak.",
             "camera_count": len(camera_names),
+            "file_count": len(media_files),
             "pairs": [],
+            "files": [],
             "source_policy": "read_only",
+            "timeline_alignment_applied": False,
         }
         writer.write_json("sync_report.json", report)
         return report
@@ -79,11 +88,9 @@ def run_audio_sync(
     pinned = load_pinned_tools(config.ffmpeg_dir)
     pinned.verify()
     reader = SourceReader(policy)
-    decoded: dict[str, tuple[Any, int]] = {}
+    wav_paths: dict[str, Path] = {}
 
-    for camera in camera_names:
-        record = candidates[camera][1]
-        media = build_media_file(record)
+    for media in sorted(media_files, key=lambda item: (item.camera, item.path, item.id)):
         source_path = (source / media.path).resolve(strict=True)
         if policy.role_of(source_path) is not PathRole.SOURCE or not source_path.is_file():
             raise MediaError(f"Audio sync manba yo'li SOURCE emas: {media.path}")
@@ -126,46 +133,132 @@ def run_audio_sync(
             or before.mtime_ns != after.mtime_ns
         ):
             raise MediaError(f"Audio extraction vaqtida manba o'zgardi: {media.path}")
-        samples, rate = sf.read(wav_path, dtype="float32", always_2d=False)
-        if rate != config.sync.sample_rate:
-            raise MediaError(f"Audio sample rate kutilmagan: {rate}")
-        decoded[camera] = (samples, rate)
+        wav_paths[media.id] = wav_path
 
-    reference_camera = camera_names[0]
-    reference_audio, _ = decoded[reference_camera]
-    pairs: list[dict[str, Any]] = []
-    for camera in camera_names[1:]:
-        candidate_audio, _ = decoded[camera]
-        estimate = estimate_audio_offset(
-            reference_camera,
-            camera,
-            reference_audio,
-            candidate_audio,
-            sample_rate=config.sync.sample_rate,
-            sequence_fps=config.export.sequence_fps_num / config.export.sequence_fps_den,
-            max_offset_seconds=config.sync.coarse_window_s,
+    ordered_media = sorted(media_files, key=lambda item: (item.camera, item.path, item.id))
+    pair_reports: list[dict[str, Any]] = []
+    accepted_edges: list[SyncEdge] = []
+    for media_a, media_b in combinations(ordered_media, 2):
+        if media_a.camera == media_b.camera:
+            continue
+        samples_a, rate_a = sf.read(wav_paths[media_a.id], dtype="float32", always_2d=False)
+        samples_b, rate_b = sf.read(wav_paths[media_b.id], dtype="float32", always_2d=False)
+        if rate_a != config.sync.sample_rate or rate_b != config.sync.sample_rate:
+            raise MediaError("Audio sample rate kutilmagan.")
+        try:
+            estimate = estimate_audio_offset(
+                media_a.id,
+                media_b.id,
+                samples_a,
+                samples_b,
+                sample_rate=config.sync.sample_rate,
+                sequence_fps=(
+                    config.export.sequence_fps_num / config.export.sequence_fps_den
+                ),
+                max_offset_seconds=config.sync.coarse_window_s,
+                min_confidence_db=config.sync.min_confidence_db,
+            )
+            pair_status = estimate.status
+            if pair_status == "ok":
+                accepted_edges.append(
+                    SyncEdge(
+                        media_a=media_a.id,
+                        media_b=media_b.id,
+                        offset_frames=estimate.offset_frames,
+                        confidence_db=estimate.confidence_db,
+                        status="ok",
+                    )
+                )
+            pair_reports.append(
+                {
+                    "media_a": media_a.id,
+                    "media_b": media_b.id,
+                    "camera_a": media_a.camera,
+                    "camera_b": media_b.camera,
+                    "offset_frames": estimate.offset_frames,
+                    "offset_seconds": estimate.offset_seconds,
+                    "confidence_db": estimate.confidence_db,
+                    "method": estimate.method,
+                    "status": pair_status,
+                    "needs_manual_review": estimate.needs_manual_review,
+                }
+            )
+        except MediaError as exc:
+            pair_reports.append(
+                {
+                    "media_a": media_a.id,
+                    "media_b": media_b.id,
+                    "camera_a": media_a.camera,
+                    "camera_b": media_b.camera,
+                    "status": "failed",
+                    "needs_manual_review": True,
+                    "reason": str(exc),
+                }
+            )
+
+    reference_media_id = ordered_media[0].id
+    try:
+        anchors = resolve_sync_anchors(
+            [media.id for media in ordered_media],
+            accepted_edges,
+            reference_media_id=reference_media_id,
             min_confidence_db=config.sync.min_confidence_db,
         )
-        pairs.append(
+        plan = build_multicam_timeline_plan(
+            media_files,
+            anchors,
+            sequence_fps_num=config.export.sequence_fps_num,
+            sequence_fps_den=config.export.sequence_fps_den,
+            min_confidence_db=config.sync.min_confidence_db,
+        )
+    except ValueError as exc:
+        report = {
+            "schema": "studio-ai-multicam-sync/2",
+            "status": "review_required",
+            "reason": str(exc),
+            "reference_media_id": reference_media_id,
+            "camera_count": len(camera_names),
+            "file_count": len(media_files),
+            "pairs": pair_reports,
+            "files": [],
+            "source_policy": "read_only",
+            "extraction_method": "pinned_ffmpeg_pcm_wav",
+            "timeline_plan_generated": False,
+            "timeline_alignment_applied": False,
+        }
+        writer.write_json("sync_report.json", report)
+        return report
+
+    anchor_by_id = {anchor.media_id: anchor for anchor in anchors}
+    placement_by_id = {placement.media_id: placement for placement in plan.placements}
+    file_reports = []
+    for media in ordered_media:
+        anchor = anchor_by_id[media.id]
+        placement = placement_by_id.get(media.id)
+        file_reports.append(
             {
-                "camera_a": estimate.camera_a,
-                "camera_b": estimate.camera_b,
-                "offset_frames": estimate.offset_frames,
-                "offset_seconds": estimate.offset_seconds,
-                "confidence_db": estimate.confidence_db,
-                "method": estimate.method,
-                "status": estimate.status,
-                "needs_manual_review": estimate.needs_manual_review,
+                "media_id": media.id,
+                "path": media.path,
+                "camera": media.camera,
+                "offset_frames": anchor.offset_frames,
+                "confidence_db": anchor.confidence_db,
+                "track": placement.track if placement else None,
+                "src_in_frames": placement.src_in_frames if placement else None,
+                "src_out_frames": placement.src_out_frames if placement else None,
+                "rec_in_frames": placement.rec_in_frames if placement else None,
+                "rec_out_frames": placement.rec_out_frames if placement else None,
+                "placement_status": "placed" if placement else "before_sequence_origin",
             }
         )
 
-    all_ok = bool(pairs) and all(pair["status"] == "ok" for pair in pairs)
     report = {
-        "schema": "ai-editor-audio-sync/1",
-        "status": "synchronized" if all_ok else "review_required",
-        "reference_camera": reference_camera,
+        "schema": "studio-ai-multicam-sync/2",
+        "status": "synchronized",
+        "reference_media_id": reference_media_id,
         "camera_count": len(camera_names),
-        "pairs": pairs,
+        "file_count": len(media_files),
+        "pairs": pair_reports,
+        "files": file_reports,
         "sample_rate": config.sync.sample_rate,
         "sequence_fps": {
             "numerator": config.export.sequence_fps_num,
@@ -173,7 +266,9 @@ def run_audio_sync(
         },
         "source_policy": "read_only",
         "extraction_method": "pinned_ffmpeg_pcm_wav",
-        "automatic_timeline_alignment": False,
+        "timeline_plan_generated": True,
+        "timeline_alignment_applied": False,
+        "timeline_track_count": len({p.track for p in plan.placements}),
     }
     writer.write_json("sync_report.json", report)
     return report
