@@ -73,7 +73,7 @@ def _reference_audio_metadata(record: dict[str, Any]) -> dict[str, Any] | None:
             hint=str(exc),
         ) from exc
     return {
-        "stream_id": "a:0",
+        "stream_id": "a:1",
         "sample_rate": sample_rate,
         "duration_samples": duration_samples,
     }
