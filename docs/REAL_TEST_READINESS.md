@@ -7,8 +7,9 @@ Safety rule: the test uses copied media and a new disposable Premiere project. T
 ## 1. What is prepared
 
 - `tools/real_test_preflight.ps1`: read-only Windows/Studio AI/Premiere/CEP environment preflight.
-- The same script has an explicit `Stage` action that copies only user-selected relative media paths into a new test folder, verifies SHA-256 before/after copying, and writes a local manifest.
-- The explicit `Verify` action checks both original and staged copies against the manifest and writes an integrity report.
+- Its explicit `Stage` action copies only user-selected relative media paths into a new test folder with separate `source`, `output` and `evidence` roots. It verifies SHA-256 before/after copying, optionally records the original working Premiere project's baseline SHA-256, and writes a local manifest.
+- Its explicit `Verify` action checks both original and staged media copies plus the protected original Premiere project against their baselines.
+- `tools/build_real_test_inventory.ps1`: probes only the staged copies using the pinned FFprobe binary after checking its size and SHA-256 against `tools/ffmpeg/VERSION.lock`. It writes the exact read-only inventory schema expected by Studio AI's ingest command.
 - Test order, acceptance conditions, stop conditions and result evidence are defined below.
 - Existing synthetic unit tests remain separate from the later real-media/Premiere acceptance run.
 
@@ -49,13 +50,49 @@ Replace the sample relative paths with real, existing filenames. The script refu
 
 The generated `media-manifest.json` contains original and staged paths, byte sizes and SHA-256 values. It is local test evidence and must not be committed to GitHub because it contains machine-specific paths.
 
-### 2.3 Verify before and after the test
+
+### 2.3 Build a read-only FFprobe inventory from the staged copies
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\\tools\\build_real_test_inventory.ps1 -SourceRoot "E:\\StudioAI_RealTest\\Job01\\source" -OutputRoot "E:\\StudioAI_RealTest\\Job01\\output" -InventoryPath "E:\\StudioAI_RealTest\\Job01\\output\\ffprobe-inventory.json" -MediaFiles @(
+  "CAM_A\\sample_A_001.mp4",
+  "CAM_A\\sample_A_002.mp4",
+  "CAM_B\\sample_B_001.mp4",
+  "CAM_B\\sample_B_002.mp4"
+)
+```
+
+The builder verifies the pinned FFprobe binary against `tools/ffmpeg/VERSION.lock`, probes only the explicitly selected staged copies, hashes each staged file before and after probing, and writes a `READ_ONLY_MEDIA_TECHNICAL_INVENTORY` JSON report. It refuses to overwrite an existing inventory file.
+
+Create a job-local config file outside the repository (do not edit `configs/local.yaml`):
+
+```powershell
+@"
+source_roots:
+  - "E:/StudioAI_RealTest/Job01/source"
+output_root: "E:/StudioAI_RealTest/Job01/output"
+"@ | Set-Content -LiteralPath "E:\\StudioAI_RealTest\\Job01\\local.test.yaml" -Encoding UTF8
+```
+
+Then run the existing doctor, ingest and auto pipeline only against this job-local config and staged source:
+
+```powershell
+.\\.venv\\Scripts\\python.exe -m wedding_editor.cli doctor --config "E:\\StudioAI_RealTest\\Job01\\local.test.yaml"
+.\\.venv\\Scripts\\python.exe -m wedding_editor.cli ingest build --inventory "E:\\StudioAI_RealTest\\Job01\\output\\ffprobe-inventory.json" --config "E:\\StudioAI_RealTest\\Job01\\local.test.yaml"
+$index = Get-ChildItem "E:\\StudioAI_RealTest\\Job01\\output\\ingest-*\\media_index.json" | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+if (-not $index) { throw "No media index was generated." }
+.\\.venv\\Scripts\\python.exe -m wedding_editor.cli auto --index $index.FullName --config "E:\\StudioAI_RealTest\\Job01\\local.test.yaml" --sequence-name "Studio AI Real Test"
+```
+
+The auto command writes its job output under the isolated `output` root. Do not point the config at the original media directory or the user's normal output directory.
+
+### 2.4 Verify before and after the test
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\real_test_preflight.ps1 -Action Verify -ManifestPath "E:\StudioAI_RealTest\Job01\media-manifest.json"
 ```
 
-Run Verify once immediately after staging and again after the Premiere test. Any FAIL means stop: do not continue, clean up, or overwrite anything. Preserve the evidence and investigate.
+Run Verify once immediately after staging and again after the Premiere test. If `-ProtectedProject` was supplied during Stage, its original project hash is also compared. Any FAIL means stop: do not continue, clean up, or overwrite anything. Preserve the evidence and investigate.
 
 ## 3. Disposable Premiere project
 
