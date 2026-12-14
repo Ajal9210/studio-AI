@@ -22,9 +22,9 @@ project. It stops at `ready_for_review`.
 | camera_sync | analysis.sync_runner.run_audio_sync | Integrated, optional by profile |
 | quality_scoring | analysis.quality.score_documents | Integrated |
 | creative_director | Creative profile rules and selected-shot report | Deterministic rules only |
-| editing_engine | EDL builder + existing multicamera project builder + Timeline V3 adapter + FCP7 V3 XML serializer | Exports synchronized multi-track XML when sync status is `synchronized`; otherwise emits sequential review XML |
+| editing_engine | EDL builder + synchronized source timeline + quality-ranked camera cut + Timeline V3/FCP7 V3 serializer | Exports a video-only AI cut and a separate synchronized source sequence when sync succeeds; otherwise emits sequential review XML |
 | audio_engine | Original-audio inventory and music-candidate planning | Planning only; no mix/master |
-| quality_inspector | EDL/selection/source-policy checks + FCP7 XML parse and multicamera-track validation | Integrated |
+| quality_inspector | EDL/selection/source-policy checks + both FCP7 XML parse checks + camera-track/cut validation | Integrated |
 
 ## Explicitly not yet integrated
 
@@ -70,6 +70,8 @@ explicit import confirmation. Human review remains mandatory.
 - Added `tests/unit/test_ai_core_multicam.py` to exercise the AI Core job path with
   synthetic two-camera media, a verified sync graph, Timeline V3 conversion, XML
   track assertions, and source-byte preservation.
+- Added `tests/unit/test_multicam_editor.py` for sync-offset-to-source-frame mapping,
+  quality ranking, pacing continuity, and compact sequential cut construction.
 - Added GUI tests for AI Core approval, background worker result handling, and XML
   handoff reporting in `tests/unit/test_gui_window.py`.
 - Existing `tests/unit/test_automation_multicam.py` already covers the underlying
