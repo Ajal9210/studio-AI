@@ -35,6 +35,7 @@ def build_ai_multicam_edit_timeline(
     media_records: list[dict[str, Any]],
     *,
     profile: CreativeProfile,
+    audio_sample_rate: int = 48000,
 ) -> tuple[TimelineV3, dict[str, Any]]:
     """Select the strongest synchronized camera angle for each timeline span.
 
@@ -167,6 +168,7 @@ def build_ai_multicam_edit_timeline(
             chosen.append(
                 {
                     **current,
+                    "candidate_global_start": current["global_start"],
                     "global_start": current_start,
                     "global_end": current_end,
                 }
@@ -196,23 +198,21 @@ def build_ai_multicam_edit_timeline(
         best = ranked[0]
         if current is not None:
             current_duration = start - current_start
-            current_still_covers = current["global_end"] >= end
             current_candidate = next(
                 (item for item in covering if item["shot_id"] == current["shot_id"]),
                 None,
             )
             if current_candidate is not None:
-                if (
-                    current_candidate["score"] >= best["score"] - 0.03
-                    or current_duration < minimum_frames
-                    or (
-                        current_duration < maximum_frames
-                        and best["shot_id"] == current["shot_id"]
-                    )
+                alternatives = [
+                    item for item in ranked if item["shot_id"] != current["shot_id"]
+                ]
+                if current_duration >= maximum_frames and alternatives:
+                    best = alternatives[0]
+                elif (
+                    current_duration < minimum_frames
+                    or current_candidate["score"] >= best["score"] - 0.03
                 ):
                     best = current_candidate
-            elif current_still_covers and current_duration < minimum_frames:
-                best = current
         if current is not None and best["shot_id"] == current["shot_id"]:
             current_end = end
             continue
@@ -244,7 +244,9 @@ def build_ai_multicam_edit_timeline(
         global_end = segment["global_end"]
         record_duration = global_end - global_start
         source_start = segment["source_start"] + _round_fraction(
-            Fraction(global_start - segment["global_start"]) * source_fps / sequence_fps
+            Fraction(global_start - segment["candidate_global_start"])
+            * source_fps
+            / sequence_fps
         )
         source_end = source_start + _round_fraction(
             Fraction(record_duration) * source_fps / sequence_fps
@@ -293,7 +295,7 @@ def build_ai_multicam_edit_timeline(
             fps_den=profile.fps_den,
             width=profile.width,
             height=profile.height,
-            audio_sample_rate=48000,
+            audio_sample_rate=audio_sample_rate,
         ),
         tracks=(track,),
         clips=tuple(clips),
