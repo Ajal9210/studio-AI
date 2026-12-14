@@ -233,6 +233,7 @@ def run_audio_sync(
                         "path": media.path,
                         "camera": media.camera,
                         "offset_frames": anchor_by_id[media.id].offset_frames,
+                        "offset_seconds": anchor_by_id[media.id].offset_seconds,
                         "confidence_db": anchor_by_id[media.id].confidence_db,
                         "placement_status": "not_exported_due_to_excluded_media",
                     }
