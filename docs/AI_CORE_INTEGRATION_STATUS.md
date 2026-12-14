@@ -48,3 +48,11 @@ full XML workflow yet.
 The AI Core pipeline reads indexed SOURCE media and writes only beneath its
 assigned OUTPUT directory. Premiere import, project mutation, and rendering are
 not invoked by this pipeline. Human review remains mandatory.
+
+## Verification status
+
+- GitHub Actions run #150 (commit `9707d9f`) was retried once.
+- Both jobs terminated before any workflow step started; GitHub reported runner ID 0
+  and empty step lists. Logs were unavailable.
+- Therefore Python tests, Ruff, mypy and PowerShell parsing remain unverified. This
+  is not evidence of a code failure, and it is not evidence of a passing build.
