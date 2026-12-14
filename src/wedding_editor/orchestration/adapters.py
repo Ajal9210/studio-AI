@@ -356,7 +356,8 @@ def create_default_registry(
             input_refs=("media_inventory.json",),
             output_refs=("audio_plan.json",),
             warnings=(
-                "Audio inventory and planning are integrated; automatic mixing and mastering are not.",
+                "Audio inventory and planning are integrated; automatic mixing and mastering",
+                "are not.",
             ),
             confidence=1.0,
             implementation_version=implementation_version,
