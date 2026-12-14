@@ -8,6 +8,7 @@ va eski public API qayta eksport qilinadi. Loyiha, media va worker logikasi
 from __future__ import annotations
 
 import contextlib
+import json
 import os
 import queue
 import threading
@@ -28,8 +29,8 @@ from .core.creative_profiles import (
 from .core.errors import ConfigError, WeddingEditorError
 from .core.pinned_tools import load_pinned_tools
 from .core.policy import PathRole, ProtectionPolicy, build_policy
-from .core.safe_io import SafeWriter
 from .core.runtime_guard import install_runtime_audit_hook, run_tool
+from .core.safe_io import SafeWriter
 from .core.source_reader import SourceReader
 from .doctor import Check, run_doctor
 from .gui_media import (
@@ -864,7 +865,10 @@ class WeddingEditorWindow:
         self.auto_button.configure(state="disabled")
         self.ai_core_button.configure(state="disabled")
         self.preview_status.configure(
-            text=f"AI Core boshlandi: {video_count} ta video. Sinxronlash va timeline tayyorlanmoqda..."
+            text=(
+                f"AI Core boshlandi: {video_count} ta video. "
+                "Sinxronlash va timeline tayyorlanmoqda..."
+            )
         )
         self.ai_core_thread = threading.Thread(
             target=self._ai_core_worker,
@@ -1055,6 +1059,7 @@ class WeddingEditorWindow:
         self.render_button.configure(state="disabled")
         self.render_job_button.configure(state="disabled")
         self.auto_button.configure(state="disabled")
+        self.ai_core_button.configure(state="disabled")
         self.open_button.configure(state="disabled")
         self.video_combo.configure(state="disabled")
         self.root.configure(cursor="watch")
@@ -1087,6 +1092,7 @@ class WeddingEditorWindow:
         self.root.configure(cursor="")
         self.render_button.configure(state="normal")
         self.auto_button.configure(state="normal")
+        self.ai_core_button.configure(state="normal")
         self.video_combo.configure(state="readonly")
         self.open_button.configure(state="normal" if self.preview_path is not None else "disabled")
         if self.active_render_job is not None:
