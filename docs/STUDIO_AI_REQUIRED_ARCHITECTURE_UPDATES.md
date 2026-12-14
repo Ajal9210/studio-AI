@@ -141,7 +141,7 @@ Completed without access to either Windows workstation:
 
 Validation status:
 - GitHub accepted the workflow and source/documentation commits on this PR branch.
-- GitHub Actions did start the quality workflow for the code commit, but the job ended as failure before any steps were reported. The job-step endpoint returned an empty list and the log artifact was unavailable. This is an unclassified runner/workflow-start failure, not evidence that pytest, Ruff or mypy passed or failed; code checks remain unverified.
+- GitHub Actions started the quality workflow and a retry for the code commit, but both attempts ended as failure before any steps were reported. The job-step endpoint returned an empty list and the log artifact was unavailable. This is an unclassified runner/workflow-start failure, not evidence that pytest, Ruff or mypy passed or failed; code checks remain unverified.
 - No local Python environment, Windows installer, Premiere Pro instance or disposable Premiere project was available. Those acceptance tests remain open.
 - Variable-drift estimation/correction and robust overlap scoring remain unimplemented. Constant-offset sync must not be represented as drift-corrected.
 
