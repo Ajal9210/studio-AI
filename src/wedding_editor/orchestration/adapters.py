@@ -516,20 +516,33 @@ def create_default_registry(
         quality = context.artifacts["quality_report"]
         xml_reference = context.artifacts.get("premiere_xml")
         xml_valid = False
+        video_track_count = 0
         if isinstance(xml_reference, str):
             xml_path = context.writer.path(xml_reference)
             try:
                 xml_root = ET.parse(xml_path).getroot()
-                xml_valid = (
-                    xml_root.tag == "xmeml"
-                    and xml_root.find("./sequence") is not None
-                )
+                sequence_node = xml_root.find("./sequence")
+                xml_valid = xml_root.tag == "xmeml" and sequence_node is not None
+                if sequence_node is not None:
+                    video_track_count = len(
+                        sequence_node.findall("./media/video/track")
+                    )
             except (ET.ParseError, OSError):
                 xml_valid = False
+        sync_report = context.artifacts.get("sync_report", {})
+        sync_status = sync_report.get("status", "not_run")
+        multicamera_applied = bool(
+            context.artifacts.get("multicamera_timeline_applied", False)
+        )
+        multicamera_valid = (
+            sync_status != "synchronized"
+            or (multicamera_applied and video_track_count >= 2)
+        )
         checks = {
             "edl_has_timeline_items": bool(edl.items),
             "quality_has_selected_shots": bool(quality.get("selected_shot_ids")),
             "premiere_xml_is_valid_fcp7": xml_valid,
+            "synchronized_multicamera_has_multiple_video_tracks": multicamera_valid,
             "premiere_xml_not_silently_applied": True,
             "source_policy_read_only": context.policy.role_of(context.request.source_root)
             is PathRole.SOURCE,
@@ -537,12 +550,12 @@ def create_default_registry(
         if not all(checks.values()):
             failed = [name for name, passed in checks.items() if not passed]
             raise MediaError("AI Core quality inspection failed: " + ", ".join(failed))
-        sync_report = context.artifacts.get("sync_report", {})
-        sync_status = sync_report.get("status", "not_run")
-        warnings = [
-            "Current AI Core XML is a sequential single-track edit; synchronized multicamera "
-            "track layout is not yet applied.",
-        ]
+        warnings = []
+        if not multicamera_applied:
+            warnings.append(
+                "No verified synchronized multicamera layout was exported; "
+                "the current timeline is sequential single-track."
+            )
         if sync_status not in {"synchronized", "not_applicable", "skipped_by_profile"}:
             warnings.append("Camera synchronization requires human review.")
         report = {
@@ -552,9 +565,12 @@ def create_default_registry(
             "timeline_item_count": len(edl.items),
             "selected_shot_count": len(quality.get("selected_shot_ids", [])),
             "premiere_xml": xml_reference if xml_valid else None,
+            "video_track_count": video_track_count,
             "sync_status": sync_status,
-            "timeline_mode": "single_track_sequential",
-            "multicamera_timeline_applied": False,
+            "timeline_mode": context.artifacts.get(
+                "timeline_mode", "single_track_sequential"
+            ),
+            "multicamera_timeline_applied": multicamera_applied,
             "premiere_import_applied": False,
             "premiere_project_modified": False,
             "source_media_modified": False,
