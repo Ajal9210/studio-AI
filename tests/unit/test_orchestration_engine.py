@@ -64,9 +64,24 @@ def test_run_job_executes_dependencies_and_stops_for_human_review(tmp_path: Path
     seen: list[str] = []
     registry = _registry(
         (
-            ("media_inventory", (), True, lambda _ctx: seen.append("inventory") or _result("media_inventory")),
-            ("scene_detection", ("media_inventory",), True, lambda _ctx: seen.append("scenes") or _result("scene_detection")),
-            ("quality_scoring", ("scene_detection",), True, lambda _ctx: seen.append("quality") or _result("quality_scoring")),
+            (
+                "media_inventory",
+                (),
+                True,
+                lambda _ctx: seen.append("inventory") or _result("media_inventory"),
+            ),
+            (
+                "scene_detection",
+                ("media_inventory",),
+                True,
+                lambda _ctx: seen.append("scenes") or _result("scene_detection"),
+            ),
+            (
+                "quality_scoring",
+                ("scene_detection",),
+                True,
+                lambda _ctx: seen.append("quality") or _result("quality_scoring"),
+            ),
         )
     )
     checkpoints = []
