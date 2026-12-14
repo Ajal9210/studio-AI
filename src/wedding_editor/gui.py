@@ -990,7 +990,9 @@ class WeddingEditorWindow:
                 "camera_angle_switch_count": inspection.get("camera_angle_switch_count", 0),
                 "ai_edit_audio_included": inspection.get("ai_edit_audio_included", False),
                 "ai_edit_audio_clip_count": inspection.get("ai_edit_audio_clip_count", 0),
-                "ai_edit_audio_coverage_ratio": inspection.get("ai_edit_audio_coverage_ratio", 0.0),
+                "ai_edit_audio_coverage_ratio": inspection.get(
+                    "ai_edit_audio_coverage_ratio", 0.0
+                ),
                 "human_review_required": True,
                 "premiere_import_applied": False,
                 "source_media_modified": False,
@@ -1029,7 +1031,9 @@ class WeddingEditorWindow:
                         "camera_angle_switch_count": inspection.get("camera_angle_switch_count", 0),
                         "ai_edit_audio_included": inspection.get("ai_edit_audio_included", False),
                         "ai_edit_audio_clip_count": inspection.get("ai_edit_audio_clip_count", 0),
-                        "ai_edit_audio_coverage_ratio": inspection.get("ai_edit_audio_coverage_ratio", 0.0),
+                        "ai_edit_audio_coverage_ratio": inspection.get(
+                            "ai_edit_audio_coverage_ratio", 0.0
+                        ),
                         "sync_status": inspection.get("sync_status", "unknown"),
                         "output_root": str(writer.root),
                     },
@@ -1077,12 +1081,18 @@ class WeddingEditorWindow:
             and self.policy.role_of(self.source_xml_path.resolve(strict=True)) is PathRole.OUTPUT
         ):
             self.send_source_premiere_button.configure(state="normal")
+        camera_cut_label = (
+            "ha" if payload["ai_edit_cut_applied"] else "hali yo'q"
+        )
+        audio_label = (
+            "bor" if payload["ai_edit_audio_included"] else "mavjud emas"
+        )
         self.preview_status.configure(
             text=(
                 "AI CORE TIMELINE TAYYOR | "
                 f"Sync: {payload['sync_status']} | "
                 f"Mode: {payload['timeline_mode']}\n"
-                f"AI final camera cut: {'ha' if payload['ai_edit_cut_applied'] else 'hali yo'q'}\n"
+                f"AI final camera cut: {camera_cut_label}\n"
                 f"Angle selection: {payload['camera_angle_selection_method']} | "
                 f"switches: {payload['camera_angle_switch_count']}\n"
                 f"Original audio: {'bor' if payload['ai_edit_audio_included'] else 'yo\'q'} | "
