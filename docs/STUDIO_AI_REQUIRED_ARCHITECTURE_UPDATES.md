@@ -129,3 +129,20 @@ Still not complete / not yet accepted:
 - Windows EXE/installer build and end-to-end release acceptance.
 
 Release gate: keep PR #30 in Draft. Do not tag or publish Studio AI 1.1.0 until the remaining P0 validation gates pass.
+
+
+## Cloud-only work update — 2026-12-14
+
+Completed without access to either Windows workstation:
+- Added a GitHub Actions quality workflow pinned to Python 3.12 and the repository lockfile. It runs Ruff across desktop/backend/tests, strict mypy checks for licensing/updater service code, and the full pytest suite with the configured coverage threshold.
+- Aligned all eight creative profile display names with the approved product catalogue while preserving their stable profile IDs and existing profile configuration.
+- Changed the trial entitlement contract from five days to three days across the shared claims model, server issuer, duplicate-claim response, tests, licensing contract, ecosystem architecture and README. The test now explicitly locks the three-day duration.
+- Updated README profile count and catalogue description.
+
+Validation status:
+- GitHub accepted the workflow and source/documentation commits on this PR branch.
+- GitHub returned no workflow runs or commit status checks for the latest commits, so no CI result is claimed. The workflow still needs an actual run.
+- No local Python environment, Windows installer, Premiere Pro instance or disposable Premiere project was available. Those acceptance tests remain open.
+- Variable-drift estimation/correction and robust overlap scoring remain unimplemented. Constant-offset sync must not be represented as drift-corrected.
+
+The PR remains Draft and the main branch remains untouched. Do not release Studio AI 1.1.0 until all remaining P0 gates pass.
