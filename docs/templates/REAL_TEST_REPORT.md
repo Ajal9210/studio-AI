@@ -53,6 +53,8 @@ Allowed statuses: PASS / FAIL / BLOCKED / NOT RUN.
 - Resolved per-file offsets (seconds):
 - Resolved per-file offsets (frames):
 - Confidence values:
+- Independent reference cue (clap/speech/applause/impact/timecode):
+- Independently measured expected offsets by camera:
 - Rejected/low-confidence files:
 - Mixed-FPS conversion notes:
 - Drift observed?:
