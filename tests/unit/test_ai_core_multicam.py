@@ -147,8 +147,19 @@ def test_ai_core_exports_verified_sync_as_multicamera_premiere_xml(
         "timeline_plan_generated": True,
         "timeline_alignment_applied": False,
     }
+    def fake_audio_sync(
+        _records,
+        *,
+        source_root: Path,
+        config,
+        policy,
+        writer,
+    ) -> dict[str, object]:
+        writer.write_json("sync_report.json", sync_report)
+        return sync_report
+
     monkeypatch.setattr(adapters, "run_scene_detection", fake_scene_detection)
-    monkeypatch.setattr(adapters, "run_audio_sync", lambda *args, **kwargs: sync_report)
+    monkeypatch.setattr(adapters, "run_audio_sync", fake_audio_sync)
     monkeypatch.setattr(
         adapters,
         "score_documents",
@@ -201,5 +212,6 @@ def test_ai_core_exports_verified_sync_as_multicamera_premiere_xml(
         path.read_bytes() == b"synthetic-source-media"
         for path in source.rglob("*.mp4")
     )
+    assert (output / "sync_report.json").is_file()
     assert inspection["premiere_project_modified"] is False
     assert inspection["source_media_modified"] is False
