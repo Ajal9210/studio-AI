@@ -51,12 +51,16 @@ synchronized sequence time, compares overlapping camera candidates by the existi
 visual-quality score, applies a continuity/minimum-shot pacing preference, and
 writes `premiere/StudioAI_AI_Edit_Timeline.xml`. The quality inspector validates
 both XMLs, requires multiple video tracks in the source sequence, and requires a
-non-empty main-track cut. `ai_edit_cut_applied=true` means the deterministic
+non-empty main-track cut. It also validates linked reference-camera audio
+clips when available. `ai_edit_cut_applied=true` means the deterministic
 quality-ranked cut was created, not that semantic AI story direction is complete.
-The AI cut is video-only; original camera audio remains in the separate source
-sequence pending audio editing. When sync is unavailable or requires review, AI
-Core retains the sequential single-track fallback. Neither path imports into or
-modifies the active Premiere project.
+The AI cut retains the reference camera's original audio per selected edit segment
+when the stream has supported sample-rate, duration, and zero-start timing metadata.
+If no supported reference audio stream exists, the cut remains video-only. Music
+selection, beat analysis, dialogue cleanup, mixing, and mastering remain
+unimplemented. When sync is unavailable or requires review, AI Core retains the
+sequential single-track fallback. Neither path imports into or modifies the active
+Premiere project.
 
 ## Safety boundary
 
