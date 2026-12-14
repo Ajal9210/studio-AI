@@ -26,6 +26,23 @@ function Get-Sha256 {
     return (Get-FileHash -LiteralPath $LiteralPath -Algorithm SHA256).Hash.ToLowerInvariant()
 }
 
+function Assert-NoReparsePath {
+    param([string]$Root, [string]$Candidate)
+    $rootFull = Get-FullPath $Root
+    $cursor = Get-FullPath $Candidate
+    if ($cursor -ne $rootFull -and -not (Test-ChildPath $rootFull $cursor)) {
+        throw "Path is not contained by its expected root: $Candidate"
+    }
+    while ($true) {
+        $node = Get-Item -LiteralPath $cursor -Force
+        if (($node.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+            throw "Reparse point/junction rejected in protected path: $cursor"
+        }
+        if ($cursor -eq $rootFull) { break }
+        $cursor = Split-Path -Parent $cursor
+    }
+}
+
 $source = Get-FullPath $SourceRoot
 $output = Get-FullPath $OutputRoot
 $inventory = [System.IO.Path]::GetFullPath($InventoryPath)
@@ -33,6 +50,8 @@ $ffprobe = [System.IO.Path]::GetFullPath($FFprobeExe)
 
 if (-not (Test-Path -LiteralPath $source -PathType Container)) { throw "Staged source root not found: $source" }
 if (-not (Test-Path -LiteralPath $output -PathType Container)) { throw "Output root not found: $output" }
+Assert-NoReparsePath -Root $source -Candidate $source
+Assert-NoReparsePath -Root $output -Candidate $output
 if ($source -eq $output -or (Test-ChildPath $source $output) -or (Test-ChildPath $output $source)) {
     throw 'SourceRoot and OutputRoot must be separate, non-overlapping folders.'
 }
@@ -61,8 +80,8 @@ foreach ($relative in $MediaFiles) {
     $target = [System.IO.Path]::GetFullPath((Join-Path $source $relative))
     if (-not (Test-ChildPath $source $target)) { throw "Media path escapes staged source root: $relative" }
     if (-not (Test-Path -LiteralPath $target -PathType Leaf)) { throw "Staged media file not found: $relative" }
+    Assert-NoReparsePath -Root $source -Candidate $target
     $item = Get-Item -LiteralPath $target -Force
-    if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { throw "Symlink/reparse point rejected: $relative" }
     if ($AllowedExtensions -notcontains $item.Extension.ToLowerInvariant()) { throw "Unsupported media extension: $relative" }
     $key = $relative.Replace('\','/').ToLowerInvariant()
     if ($seen.ContainsKey($key)) { throw "Duplicate media selection: $relative" }
