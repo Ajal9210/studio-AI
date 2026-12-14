@@ -171,7 +171,22 @@ def test_ai_core_exports_verified_sync_as_multicamera_premiere_xml(
             "selected_count": 2,
             "selection_ratio": 1.0,
             "selected_shot_ids": ["shot-a-main", "shot-b-main"],
-            "shots": [],
+            "shots": [
+                {
+                    "shot_id": "shot-a-main",
+                    "media_id": "a-main",
+                    "start_frame": 0,
+                    "end_frame": 250,
+                    "total": 0.72,
+                },
+                {
+                    "shot_id": "shot-b-main",
+                    "media_id": "b-main",
+                    "start_frame": 0,
+                    "end_frame": 250,
+                    "total": 0.91,
+                },
+            ],
             "source_policy": "read_only",
         },
     )
@@ -197,23 +212,36 @@ def test_ai_core_exports_verified_sync_as_multicamera_premiere_xml(
     assert result.stage_results[-1].status.value == "completed"
     inspection = json.loads(writer.path("quality_inspection.json").read_text(encoding="utf-8"))
     assert inspection["multicamera_source_timeline_exported"] is True
-    assert inspection["ai_edit_cut_applied"] is False
-    assert inspection["timeline_mode"] == "synchronized_multicamera_source"
-    assert inspection["video_track_count"] == 2
+    assert inspection["ai_edit_cut_applied"] is True
+    assert inspection["timeline_mode"] == "ai_multicam_cut_with_source_sequence"
+    assert inspection["video_track_count"] == 1
+    assert inspection["source_video_track_count"] == 2
+    assert inspection["ai_edit_clip_count"] == 1
+    assert inspection["camera_angle_selection_method"] == (
+        "synchronized_visual_quality_heuristic"
+    )
     editing_stage = next(
         stage for stage in result.stage_results if stage.module_id == "editing_engine"
     )
     assert "edl_v3.json" in editing_stage.output_refs
+    assert "source_timeline_v3.json" in editing_stage.output_refs
     assert "media_manifest.json" in editing_stage.output_refs
+    assert "camera_cut_decisions.json" in editing_stage.output_refs
 
-    xml_path = writer.path("premiere/StudioAI_Multicam_Timeline.xml")
+    xml_path = writer.path("premiere/StudioAI_AI_Edit_Timeline.xml")
     root = ET.parse(xml_path).getroot()
     assert root.tag == "xmeml"
     video_tracks = root.findall("./sequence/media/video/track")
-    assert len(video_tracks) == 2
+    assert len(video_tracks) == 1
     assert len(video_tracks[0].findall("clipitem")) == 1
-    assert len(video_tracks[1].findall("clipitem")) == 1
+    assert video_tracks[0].findtext("./clipitem/file/name") == "b-main.mp4"
     assert root.findtext("./sequence/duration") == "250"
+
+    source_xml_path = writer.path("premiere/StudioAI_Multicam_Source_Timeline.xml")
+    source_root = ET.parse(source_xml_path).getroot()
+    source_video_tracks = source_root.findall("./sequence/media/video/track")
+    assert len(source_video_tracks) == 2
+    assert len(source_root.findall("./sequence/media/audio/track")) == 1
     assert all(
         path.read_bytes() == b"synthetic-source-media"
         for path in source.rglob("*.mp4")
