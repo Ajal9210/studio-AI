@@ -436,7 +436,7 @@ def create_default_registry(
                     "Synchronized source-camera tracks exported; AI-selected final camera "
                     "cuts are not applied. Premiere import requires explicit confirmation.",
                 )
-                if timeline_mode == "multicamera_v3"
+                if timeline_mode == "synchronized_multicamera_source"
                 else (
                     "No verified synchronized multicamera graph was available; "
                     "a sequential single-track edit was exported for review.",
