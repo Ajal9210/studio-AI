@@ -6,7 +6,7 @@ from typing import Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-TRIAL_DURATION_SECONDS = 5 * 24 * 60 * 60
+TRIAL_DURATION_SECONDS = 3 * 24 * 60 * 60
 OFFLINE_PAID_GRACE_SECONDS = 3 * 24 * 60 * 60
 
 LicensePlan = Literal["trial", "monthly", "yearly"]
@@ -33,7 +33,7 @@ class LicenseClaims(BaseModel):
         if self.expires_at <= self.issued_at:
             raise ValueError("License expiry must be later than issue time.")
         if self.plan == "trial" and self.expires_at - self.issued_at != TRIAL_DURATION_SECONDS:
-            raise ValueError("A trial entitlement must be exactly five days.")
+            raise ValueError("A trial entitlement must be exactly three days.")
         return self
 
 
