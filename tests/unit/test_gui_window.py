@@ -14,6 +14,7 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import ttk
 from types import SimpleNamespace
+from uuid import uuid4
 
 import pytest
 
@@ -21,6 +22,8 @@ import wedding_editor.gui as gui
 from wedding_editor.core.config import AppConfig
 from wedding_editor.core.errors import ConfigError
 from wedding_editor.core.policy import build_policy
+from wedding_editor.core.safe_io import SafeWriter
+from wedding_editor.orchestration.contracts import StageResult, StageStatus
 from wedding_editor.gui import PROJECT_SCHEMA, WeddingEditorWindow
 
 MEDIA_INDEX_SCHEMA = "wedding-media-index/1"
@@ -473,6 +476,98 @@ def test_start_auto_montage_respects_user_decline(
     assert window.auto_running is False
     assert window.auto_thread is None
     assert _dialogs_on(window).last[0] == "askyesno"
+
+
+def test_start_ai_core_montage_requires_index(window: WeddingEditorWindow) -> None:
+    window.start_ai_core_montage()
+
+    assert "Avval media indeksini tanlang" in str(window.preview_status.cget("text"))
+
+
+def test_start_ai_core_montage_respects_user_decline(
+    window: WeddingEditorWindow, config: AppConfig
+) -> None:
+    assert config.output_root is not None
+    index = _write_index(config.output_root, config.source_roots[0], [_video_record()])
+    window.media_index_path = index
+    _dialogs_on(window).answer = False
+
+    window.start_ai_core_montage()
+
+    assert window.auto_running is False
+    assert window.ai_core_thread is None
+    assert _dialogs_on(window).last[0] == "askyesno"
+
+
+def test_ai_core_worker_returns_reviewable_xml(
+    window: WeddingEditorWindow,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    source = tmp_path / "source"
+    output = tmp_path / "output"
+    source.mkdir()
+    output.mkdir()
+    policy = build_policy(sources=(source,), output_root=output)
+    writer = SafeWriter(output)
+    xml_ref = "premiere/StudioAI_Multicam_Timeline.xml"
+    stage = StageResult(
+        module_id="editing_engine",
+        status=StageStatus.COMPLETED,
+        output_refs=(xml_ref,),
+        implementation_version="test",
+    )
+
+    def fake_run_profile_job(
+        _request,
+        *,
+        config,
+        index_path,
+        policy,
+        writer,
+        checkpoint_callback,
+        progress_callback,
+    ):
+        writer.write_text(
+            xml_ref,
+            '<?xml version="1.0"?><xmeml version="5"><sequence/></xmeml>',
+        )
+        writer.write_json(
+            "quality_inspection.json",
+            {
+                "timeline_mode": "synchronized_multicamera_source",
+                "multicamera_source_timeline_exported": True,
+                "ai_edit_cut_applied": False,
+                "sync_status": "synchronized",
+            },
+        )
+        return SimpleNamespace(
+            job_id=uuid4(),
+            state=SimpleNamespace(value="ready_for_review"),
+            stage_results=(stage,),
+        )
+
+    monkeypatch.setattr(gui, "run_profile_job", fake_run_profile_job)
+    results: queue.Queue[tuple[str, object]] = queue.Queue()
+
+    WeddingEditorWindow._ai_core_worker(
+        tmp_path / "media_index.json",
+        source,
+        window.config,
+        policy,
+        "wedding_cinematic",
+        writer,
+        results,
+    )
+
+    event, payload = results.get_nowait()
+    assert event == "complete"
+    assert isinstance(payload, dict)
+    assert payload["timeline_mode"] == "synchronized_multicamera_source"
+    assert payload["ai_edit_cut_applied"] is False
+    report = json.loads(writer.path("ai_core_report.json").read_text(encoding="utf-8"))
+    assert report["premiere_import_applied"] is False
+    assert report["source_media_modified"] is False
 
 
 def test_auto_worker_returns_report(
