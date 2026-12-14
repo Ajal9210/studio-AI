@@ -253,3 +253,10 @@ def test_edl_build_rejects_input_outside_approved_roots(tmp_path: Path) -> None:
 
     assert result.exit_code == 2
     assert "tasdiqlangan" in result.output
+
+
+def test_ai_core_command_is_registered() -> None:
+    result = runner.invoke(app, ["core-run", "--help"])
+    assert result.exit_code == 0
+    assert "--index" in result.output
+    assert "--profile" in result.output
