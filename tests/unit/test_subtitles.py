@@ -32,7 +32,7 @@ def test_transcript_to_srt_formats_milliseconds_and_long_hours() -> None:
 def test_transcript_rejects_blank_text_and_invalid_time_range() -> None:
     with pytest.raises(ValidationError):
         TranscriptDocument.model_validate(
-            {"segments": [{"start_ms": 100, "end_ms": 100, "text": " "}]} 
+            {"segments": [{"start_ms": 100, "end_ms": 100, "text": " "}]}
         )
 
 
