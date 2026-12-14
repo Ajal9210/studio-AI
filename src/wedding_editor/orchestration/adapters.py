@@ -1,0 +1,344 @@
+"""Concrete adapters connecting existing deterministic media modules to AI Core.
+
+The adapters operate only on the validated media index, read-only SOURCE media,
+and a fresh SafeWriter workspace. They never launch Premiere or render output.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+from wedding_editor.analysis import params_from_config
+from wedding_editor.analysis.edl_builder import build_edl
+from wedding_editor.analysis.media_model import build_media_file
+from wedding_editor.analysis.quality import score_documents
+from wedding_editor.analysis.runner import run_scene_detection
+from wedding_editor.analysis.shots_io import SHOTS_SCHEMA, ShotsDocument
+from wedding_editor.analysis.sync_runner import run_audio_sync
+from wedding_editor.core.config import AppConfig
+from wedding_editor.core.creative_profiles import CreativeProfile, load_profile_catalog
+from wedding_editor.core.errors import MediaError
+from wedding_editor.core.models import EDLSchema
+from wedding_editor.core.policy import PathRole
+from wedding_editor.core.source_reader import SourceReader
+
+from .contracts import ModuleSpec, StageResult, StageStatus
+from .registry import ModuleRegistry
+
+
+class AdapterSetupError(ValueError):
+    """Raised when the AI Core adapters cannot be safely configured."""
+
+
+def create_default_registry(
+    *,
+    config: AppConfig,
+    index_path: Path,
+    implementation_version: str = "1.1.0",
+) -> ModuleRegistry:
+    """Build the concrete registry for the currently implemented local pipeline.
+
+    The executable chain is media inventory, scene detection, camera sync,
+    quality scoring, creative direction and EDL assembly. Model-backed creative
+    generation, captions, motion graphics and Premiere application are not
+    registered as fake implementations.
+    """
+    index_file = index_path.resolve(strict=True)
+    catalog = load_profile_catalog()
+    profile_cache: dict[str, CreativeProfile] = {}
+
+    def profile_for(context: Any) -> CreativeProfile:
+        profile_id = context.request.profile_id
+        if profile_id not in profile_cache:
+            profile_cache[profile_id] = catalog.get(profile_id)
+        return profile_cache[profile_id]
+
+    def index_payload(context: Any) -> dict[str, Any]:
+        cached = context.artifacts.get("media_index")
+        if cached is not None:
+            return cached
+        if context.policy.role_of(index_file) not in {PathRole.SOURCE, PathRole.OUTPUT}:
+            raise AdapterSetupError("Media index must be inside approved SOURCE or OUTPUT.")
+        try:
+            payload = json.loads(index_file.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise MediaError("Media index JSON could not be read.", hint=str(exc)) from exc
+        if not isinstance(payload, dict) or payload.get("schema") != "wedding-media-index/1":
+            raise MediaError("Unsupported media index schema.")
+        source_root = Path(str(payload.get("source_root", ""))).resolve(strict=True)
+        if source_root != context.request.source_root.resolve(strict=True):
+            raise MediaError("Media index source_root does not match the AI Core job source.")
+        if context.policy.role_of(source_root) is not PathRole.SOURCE:
+            raise MediaError("Media index source_root is not an approved SOURCE.")
+        records = payload.get("files")
+        if not isinstance(records, list) or not records:
+            raise MediaError("Media index has no indexed files.")
+        context.artifacts["media_index"] = payload
+        context.artifacts["source_root"] = source_root
+        return payload
+
+    def media_inventory(context: Any) -> StageResult:
+        payload = index_payload(context)
+        records = payload["files"]
+        videos = [
+            record for record in records
+            if isinstance(record, dict)
+            and str(record.get("extension", "")).casefold()
+            in {".mp4", ".mov", ".m4v", ".avi", ".mkv", ".mts", ".m2ts"}
+        ]
+        if not videos:
+            raise MediaError("No supported video files in the media index.")
+        media = [build_media_file(record) for record in videos]
+        ids = [item.id for item in media]
+        if len(ids) != len(set(ids)):
+            raise MediaError("Media index contains duplicate video IDs.")
+        context.artifacts["video_records"] = videos
+        context.artifacts["media_files"] = media
+        context.writer.write_json(
+            "media_inventory.json",
+            {
+                "schema": "studio-ai-media-inventory/1",
+                "source_root": str(context.request.source_root),
+                "media_count": len(media),
+                "media": [
+                    {
+                        "media_id": item.id,
+                        "relative_path": item.path,
+                        "camera": item.camera,
+                        "duration_frames": item.duration_frames,
+                        "fps_num": item.fps_num,
+                        "fps_den": item.fps_den,
+                        "width": item.width,
+                        "height": item.height,
+                    }
+                    for item in media
+                ],
+                "source_policy": "read_only",
+            },
+        )
+        return StageResult(
+            module_id="media_inventory",
+            status=StageStatus.COMPLETED,
+            output_refs=("media_inventory.json",),
+            confidence=1.0,
+            implementation_version=implementation_version,
+        )
+
+    def scene_detection(context: Any) -> StageResult:
+        result = run_scene_detection(
+            index_file,
+            policy=context.policy,
+            writer=context.writer,
+            params=params_from_config(config.analysis),
+            limit=context.request.options.get("limit"),
+        )
+        if result.get("failed"):
+            raise MediaError(
+                "Scene detection failed for one or more indexed media files.",
+                hint=json.dumps(result["failed"], ensure_ascii=False),
+            )
+        if not result.get("completed"):
+            raise MediaError("Scene detection produced no completed media documents.")
+        context.artifacts["scene_detection"] = result
+        return StageResult(
+            module_id="scene_detection",
+            status=StageStatus.COMPLETED,
+            input_refs=("media_inventory.json",),
+            output_refs=("shots.json",),
+            confidence=1.0,
+            implementation_version=implementation_version,
+        )
+
+    def camera_sync(context: Any) -> StageResult:
+        profile = profile_for(context)
+        if "camera_sync" not in profile.analysis_modules:
+            return StageResult(
+                module_id="camera_sync",
+                status=StageStatus.SKIPPED,
+                warnings=("Camera synchronization is disabled by this creative profile.",),
+                implementation_version=implementation_version,
+            )
+        sync_export = config.export.model_copy(
+            update={
+                "sequence_fps_num": profile.fps_num,
+                "sequence_fps_den": profile.fps_den,
+                "width": profile.width,
+                "height": profile.height,
+            }
+        )
+        sync_config = config.model_copy(update={"export": sync_export})
+        report = run_audio_sync(
+            context.artifacts["video_records"],
+            source_root=context.artifacts["source_root"],
+            config=sync_config,
+            policy=context.policy,
+            writer=context.writer,
+        )
+        context.artifacts["sync_report"] = report
+        status = (
+            StageStatus.COMPLETED
+            if report.get("status") in {"synchronized", "not_applicable"}
+            else StageStatus.WARNING
+        )
+        warnings = () if status is StageStatus.COMPLETED else (
+            str(report.get("reason") or "Synchronization requires manual review."),
+        )
+        return StageResult(
+            module_id="camera_sync",
+            status=status,
+            input_refs=("media_inventory.json",),
+            output_refs=("sync_report.json",),
+            warnings=warnings,
+            confidence=1.0 if report.get("status") == "synchronized" else None,
+            implementation_version=implementation_version,
+        )
+
+    def quality_scoring(context: Any) -> StageResult:
+        payload = json.loads(context.writer.path("shots.json").read_text(encoding="utf-8"))
+        if payload.get("schema") != SHOTS_SCHEMA or not isinstance(payload.get("media"), list):
+            raise MediaError("Scene detector output has an unsupported shots schema.")
+        documents = tuple(ShotsDocument.model_validate(item) for item in payload["media"])
+        for document in documents:
+            document.validate_invariants()
+        record_by_id = {str(item["id"]): item for item in context.artifacts["video_records"]}
+        media_paths: dict[str, Path] = {}
+        for document in documents:
+            record = record_by_id.get(document.media_id)
+            if record is None:
+                raise MediaError(f"Media record missing for shot document: {document.media_id}")
+            media = build_media_file(record)
+            path = (context.artifacts["source_root"] / media.path).resolve(strict=True)
+            if context.policy.role_of(path) is not PathRole.SOURCE or not path.is_file():
+                raise MediaError(f"Quality scorer refused non-SOURCE media: {media.path}")
+            media_paths[document.media_id] = path
+        report = score_documents(
+            documents,
+            media_paths,
+            policy=context.policy,
+            reader=SourceReader(context.policy),
+            profile=profile_for(context),
+        )
+        context.writer.write_json("quality_report.json", report)
+        context.artifacts["shots_documents"] = documents
+        context.artifacts["quality_report"] = report
+        return StageResult(
+            module_id="quality_scoring",
+            status=StageStatus.COMPLETED,
+            input_refs=("shots.json",),
+            output_refs=("quality_report.json",),
+            confidence=1.0,
+            implementation_version=implementation_version,
+        )
+
+    def creative_director(context: Any) -> StageResult:
+        profile = profile_for(context)
+        quality = context.artifacts["quality_report"]
+        plan = {
+            "schema": "studio-ai-creative-plan/1",
+            "profile_id": profile.profile_id,
+            "project_type": profile.project_type,
+            "sequence": {
+                "width": profile.width,
+                "height": profile.height,
+                "fps_num": profile.fps_num,
+                "fps_den": profile.fps_den,
+                "aspect_ratio": profile.aspect_ratio,
+            },
+            "shot_pacing": {
+                "minimum_seconds": profile.shot_min_seconds,
+                "maximum_seconds": profile.shot_max_seconds,
+                "cut_on": profile.cut_on,
+                "transition": profile.transition,
+                "transition_frames": profile.transition_frames,
+            },
+            "quality_selected_shot_ids": quality["selected_shot_ids"],
+            "automation_scope": "deterministic_profile_rules",
+            "model_backed_creative_direction": "not_implemented",
+            "human_review_required": True,
+        }
+        context.writer.write_json("creative_plan.json", plan)
+        context.artifacts["creative_plan"] = plan
+        return StageResult(
+            module_id="creative_director",
+            status=StageStatus.COMPLETED,
+            input_refs=("quality_report.json",),
+            output_refs=("creative_plan.json",),
+            warnings=("Creative plan uses profile rules; generative AI direction is not connected yet.",),
+            confidence=1.0,
+            implementation_version=implementation_version,
+        )
+
+    def editing_engine(context: Any) -> StageResult:
+        profile = profile_for(context)
+        sequence = EDLSchema(
+            sequence_fps_num=profile.fps_num,
+            sequence_fps_den=profile.fps_den,
+            width=profile.width,
+            height=profile.height,
+            audio_rate=config.export.audio_rate,
+        )
+        edl = build_edl(
+            context.artifacts["shots_documents"],
+            selected_shot_ids=context.artifacts["quality_report"]["selected_shot_ids"],
+            sequence=sequence,
+        )
+        context.writer.write_json("edl.json", edl.model_dump(mode="json"))
+        context.artifacts["edl"] = edl
+        return StageResult(
+            module_id="editing_engine",
+            status=StageStatus.COMPLETED,
+            input_refs=("shots.json", "quality_report.json", "creative_plan.json"),
+            output_refs=("edl.json",),
+            confidence=1.0,
+            implementation_version=implementation_version,
+        )
+
+    registry = ModuleRegistry()
+    registry.register(
+        ModuleSpec(module_id="media_inventory", implementation_version=implementation_version),
+        media_inventory,
+    )
+    registry.register(
+        ModuleSpec(
+            module_id="scene_detection",
+            implementation_version=implementation_version,
+            dependencies=("media_inventory",),
+        ),
+        scene_detection,
+    )
+    registry.register(
+        ModuleSpec(
+            module_id="camera_sync",
+            implementation_version=implementation_version,
+            dependencies=("media_inventory",),
+            required=False,
+        ),
+        camera_sync,
+    )
+    registry.register(
+        ModuleSpec(
+            module_id="quality_scoring",
+            implementation_version=implementation_version,
+            dependencies=("scene_detection",),
+        ),
+        quality_scoring,
+    )
+    registry.register(
+        ModuleSpec(
+            module_id="creative_director",
+            implementation_version=implementation_version,
+            dependencies=("quality_scoring",),
+        ),
+        creative_director,
+    )
+    registry.register(
+        ModuleSpec(
+            module_id="editing_engine",
+            implementation_version=implementation_version,
+            dependencies=("creative_director",),
+        ),
+        editing_engine,
+    )
+    return registry
