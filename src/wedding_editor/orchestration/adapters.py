@@ -298,6 +298,70 @@ def create_default_registry(
             implementation_version=implementation_version,
         )
 
+    def audio_engine(context: Any) -> StageResult:
+        payload = index_payload(context)
+        audio_extensions = {".wav", ".mp3", ".m4a", ".aac", ".flac", ".ogg"}
+        original_audio = []
+        music_candidates = []
+        for record in payload["files"]:
+            if not isinstance(record, dict):
+                continue
+            streams = record.get("streams", [])
+            if not isinstance(streams, list):
+                continue
+            audio_streams = [
+                {
+                    "stream_index": index,
+                    "codec_name": stream.get("codec_name"),
+                    "sample_rate": stream.get("sample_rate"),
+                    "channels": stream.get("channels"),
+                    "duration": stream.get("duration"),
+                }
+                for index, stream in enumerate(streams)
+                if isinstance(stream, dict) and stream.get("codec_type") == "audio"
+            ]
+            if not audio_streams:
+                continue
+            extension = str(record.get("extension", "")).casefold()
+            item = {
+                "media_id": str(record.get("id", "")),
+                "relative_path": str(record.get("relative_path", "")),
+                "extension": extension,
+                "duration_seconds": record.get("duration_seconds"),
+                "streams": audio_streams,
+            }
+            if extension in audio_extensions:
+                music_candidates.append(item)
+            elif extension in {".mp4", ".mov", ".m4v", ".avi", ".mkv", ".mts", ".m2ts"}:
+                original_audio.append(item)
+        music_candidates.sort(
+            key=lambda item: float(item["duration_seconds"] or 0.0),
+            reverse=True,
+        )
+        plan = {
+            "schema": "studio-ai-audio-plan/1",
+            "original_audio_sources": original_audio,
+            "music_candidates": music_candidates,
+            "music_selection": "pending_human_review",
+            "mixing": "not_started",
+            "mastering": "not_started",
+            "rendering": "delegated_to_premiere_or_media_encoder",
+            "source_policy": "read_only",
+        }
+        context.writer.write_json("audio_plan.json", plan)
+        context.artifacts["audio_plan"] = plan
+        return StageResult(
+            module_id="audio_engine",
+            status=StageStatus.COMPLETED,
+            input_refs=("media_inventory.json",),
+            output_refs=("audio_plan.json",),
+            warnings=(
+                "Audio inventory and planning are integrated; automatic mixing and mastering are not.",
+            ),
+            confidence=1.0,
+            implementation_version=implementation_version,
+        )
+
     def quality_inspector(context: Any) -> StageResult:
         edl = context.artifacts["edl"]
         quality = context.artifacts["quality_report"]
@@ -333,7 +397,7 @@ def create_default_registry(
         return StageResult(
             module_id="quality_inspector",
             status=StageStatus.COMPLETED,
-            input_refs=("edl.json", "quality_report.json"),
+            input_refs=("edl.json", "quality_report.json", "audio_plan.json"),
             output_refs=("quality_inspection.json",),
             warnings=warnings,
             confidence=1.0,
@@ -388,9 +452,17 @@ def create_default_registry(
     )
     registry.register(
         ModuleSpec(
-            module_id="quality_inspector",
+            module_id="audio_engine",
             implementation_version=implementation_version,
             dependencies=("editing_engine",),
+        ),
+        audio_engine,
+    )
+    registry.register(
+        ModuleSpec(
+            module_id="quality_inspector",
+            implementation_version=implementation_version,
+            dependencies=("audio_engine",),
         ),
         quality_inspector,
     )
