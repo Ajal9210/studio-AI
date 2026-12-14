@@ -60,6 +60,10 @@ The updater verifies signed manifests and stages verified packages. It does
 not install or execute updates. The installation and rollback workflow will
 be added only after the application distribution format is approved.
 
+## Real-test preparation
+
+The isolated real-media staging, SHA-256 integrity checks, Windows/Premiere preflight and disposable-project acceptance sequence are documented in [docs/REAL_TEST_READINESS.md](docs/REAL_TEST_READINESS.md). The preparation script does not install software, launch Premiere, or modify source media.
+
 ## Development
 
 Requirements: Windows 10/11, Python 3.12, FFmpeg/FFprobe pinned by the project.
