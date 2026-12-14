@@ -489,7 +489,7 @@ def build_ai_multicam_edit_timeline(
         "audio_source_media_id": reference_id if audio_track is not None else None,
         "source_timeline_reference": "premiere/StudioAI_Multicam_Source_Timeline.xml",
         "selected_candidate_count": len(candidates),
-        "cut_count": len(clips),
+        "cut_count": len(decisions),
         "camera_switch_count": sum(
             left["camera"] != right["camera"]
             for left, right in zip(decisions, decisions[1:])
