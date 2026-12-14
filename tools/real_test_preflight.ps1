@@ -190,7 +190,7 @@ function Invoke-Stage {
         if ($segments -contains '..' -or $segments -contains '.') {
             throw "Relative media path cannot contain dot-navigation: $relative"
         }
-        $relativeKey = $relative.Replace('/','\\').ToLowerInvariant()
+        $relativeKey = $relative.Replace('/','\').ToLowerInvariant()
         if (@($selected | Where-Object { $_.Key -eq $relativeKey }).Count -gt 0) {
             throw "Duplicate media selection: $relative"
         }
@@ -210,6 +210,7 @@ function Invoke-Stage {
     if (-not (Test-Path -LiteralPath $stageParent -PathType Container)) {
         New-Item -ItemType Directory -Path $stageParent -Force | Out-Null
     }
+    Assert-NoReparsePath -Root $stageDriveRoot -Candidate $stageParent
     New-Item -ItemType Directory -Path $stage -Force:$false | Out-Null
     $stagedSourceRoot = Join-Path $stage 'source'
     $stagedOutputRoot = Join-Path $stage 'output'
