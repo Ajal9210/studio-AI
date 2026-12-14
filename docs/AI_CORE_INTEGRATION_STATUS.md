@@ -21,7 +21,7 @@ project. It stops at `ready_for_review`.
 | quality_scoring | analysis.quality.score_documents | Integrated |
 | creative_director | Creative profile rules and selected-shot report | Deterministic rules only |
 | editing_engine | analysis.edl_builder.build_edl | Integrated |
-| quality_inspector | Output/EDL/selection/safety checks | Integrated |
+| audio_engine | Original-audio inventory and music-candidate planning | Planning only; no mix/master |\n| quality_inspector | Output/EDL/selection/safety checks | Integrated |
 
 ## Explicitly not yet integrated
 
@@ -29,7 +29,7 @@ These are not represented by placeholder adapters and must not be described as
 complete:
 
 - Model-backed semantic scene understanding and generative Creative Director.
-- Audio mixing, music beat analysis and final audio mastering as an AI Core stage.
+- Automatic audio mixing, music beat analysis and final audio mastering.
 - Speech transcription, subtitle generation and animated Text Engine.
 - Motion Engine and motion-graphics generation.
 - Premiere Bridge import/application from the AI Core job result.
