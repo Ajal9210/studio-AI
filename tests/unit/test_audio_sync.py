@@ -88,3 +88,35 @@ def test_audio_sync_rejects_invalid_waveform() -> None:
     good = _speech_like_noise(1)
     with pytest.raises(MediaError, match="NaN"):
         estimate_audio_offset("A", "B", bad, good)
+
+
+def test_audio_sync_rejects_too_little_overlap() -> None:
+    reference = _speech_like_noise(11, seconds=12.0)
+    short_clip = _speech_like_noise(12, seconds=1.5)
+    with pytest.raises(MediaError, match="enough overlapping material"):
+        estimate_audio_offset(
+            "CAM_A",
+            "CAM_B",
+            reference,
+            short_clip,
+            sample_rate=16000,
+            sequence_fps=25.0,
+            max_offset_seconds=2.0,
+            min_confidence_db=3.0,
+        )
+
+
+def test_audio_sync_marks_unrelated_audio_as_low_confidence() -> None:
+    first = _speech_like_noise(101)
+    unrelated = _speech_like_noise(202)
+    result = estimate_audio_offset(
+        "CAM_A",
+        "CAM_B",
+        first,
+        unrelated,
+        sample_rate=16000,
+        sequence_fps=25.0,
+        max_offset_seconds=2.0,
+        min_confidence_db=3.0,
+    )
+    assert result.status == "low_confidence"
