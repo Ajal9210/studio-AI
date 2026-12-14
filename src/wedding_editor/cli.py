@@ -187,6 +187,12 @@ def _claim_run_dir(output_root: Path) -> SafeWriter:
     raise typer.Exit(code=2)
 
 
+_ConfigOption = Annotated[
+    Path | None,
+    typer.Option("--config", "-c", help="YAML konfiguratsiya fayli."),
+]
+
+
 subtitles_app = typer.Typer(
     name="subtitles",
     help="Tekshirilgan transkriptdan SRT subtitr faylini yaratish.",
@@ -246,12 +252,6 @@ def subtitles_build(
     console.print(f"Subtitrlar: {len(document.segments)} ta")
     console.print("ASR bajarilmadi: matn va timecode tayyor transkriptdan olindi.")
     console.print("Asl transkript va media fayllari o'zgartirilmadi.")
-
-
-_ConfigOption = Annotated[
-    Path | None,
-    typer.Option("--config", "-c", help="YAML konfiguratsiya fayli."),
-]
 
 
 ingest_app = typer.Typer(
