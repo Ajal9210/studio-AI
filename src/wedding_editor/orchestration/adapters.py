@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import math
 from pathlib import Path
+from xml.etree import ElementTree as ET
 from typing import Any
 
 from wedding_editor.analysis import params_from_config
@@ -420,9 +421,22 @@ def create_default_registry(
     def quality_inspector(context: Any) -> StageResult:
         edl = context.artifacts["edl"]
         quality = context.artifacts["quality_report"]
+        xml_reference = context.artifacts.get("premiere_xml")
+        xml_valid = False
+        if isinstance(xml_reference, str):
+            xml_path = context.writer.path(xml_reference)
+            try:
+                xml_root = ET.parse(xml_path).getroot()
+                xml_valid = (
+                    xml_root.tag == "xmeml"
+                    and xml_root.find("./sequence") is not None
+                )
+            except (ET.ParseError, OSError):
+                xml_valid = False
         checks = {
             "edl_has_timeline_items": bool(edl.items),
             "quality_has_selected_shots": bool(quality.get("selected_shot_ids")),
+            "premiere_xml_is_valid_fcp7": xml_valid,
             "premiere_xml_not_silently_applied": True,
             "source_policy_read_only": context.policy.role_of(context.request.source_root)
             is PathRole.SOURCE,
@@ -441,6 +455,7 @@ def create_default_registry(
             "checks": checks,
             "timeline_item_count": len(edl.items),
             "selected_shot_count": len(quality.get("selected_shot_ids", [])),
+            "premiere_xml": xml_reference if xml_valid else None,
             "sync_status": sync_status,
             "premiere_import_applied": False,
             "premiere_project_modified": False,
