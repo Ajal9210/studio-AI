@@ -310,7 +310,7 @@ def build_ai_multicam_edit_timeline(
         "selected_candidate_count": len(candidates),
         "cut_count": len(clips),
         "camera_switch_count": sum(
-            left["media_id"] != right["media_id"]
+            left["camera"] != right["camera"]
             for left, right in zip(decisions, decisions[1:])
         ),
         "duration_frames": timeline.total_frames,
