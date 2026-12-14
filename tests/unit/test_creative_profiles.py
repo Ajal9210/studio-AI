@@ -187,3 +187,17 @@ def test_quality_thresholds_are_profile_specific_and_normalized() -> None:
         weights = profile.quality_thresholds.weights
         assert weights.sharpness + weights.exposure + weights.contrast == pytest.approx(1.0)
 
+
+
+def test_catalog_uses_canonical_eight_profile_display_names() -> None:
+    catalog = load_profile_catalog()
+    assert {key: profile.name for key, profile in catalog.profiles.items()} == {
+        "wedding_cinematic": "AI Wedding & Family",
+        "event_documentary": "AI Events",
+        "commercial_brand": "AI Commercial",
+        "product_showcase": "AI Product",
+        "social_reels": "AI Social Media",
+        "automotive_dynamic": "AI Automotive",
+        "motion_design": "AI Motion Design",
+        "custom_flexible": "AI Custom",
+    }
