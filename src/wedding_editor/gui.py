@@ -950,6 +950,15 @@ class WeddingEditorWindow:
                     if premiere_xml is not None and premiere_xml.is_file()
                     else None
                 ),
+                "timeline_mode": inspection.get("timeline_mode", "unknown"),
+                "source_timeline_xml": inspection.get("source_timeline_xml"),
+                "multicamera_source_timeline_exported": inspection.get(
+                    "multicamera_source_timeline_exported", False
+                ),
+                "ai_edit_cut_applied": inspection.get("ai_edit_cut_applied", False),
+                "camera_angle_selection_method": inspection.get(
+                    "camera_angle_selection_method", "sequential_edl"
+                ),
                 "human_review_required": True,
                 "premiere_import_applied": False,
                 "source_media_modified": False,
