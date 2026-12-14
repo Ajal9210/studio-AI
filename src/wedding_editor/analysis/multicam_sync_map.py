@@ -1,13 +1,15 @@
 """Resolve pairwise per-file sync measurements into one sequence clock.
 
-Edges use the convention offset_b - offset_a = offset_frames. The resolver
-rejects disconnected graphs and inconsistent cycles rather than guessing a
-placement for an unobserved split recording.
+Edges use the convention offset_b - offset_a = offset_seconds. Measurements
+retain sub-frame precision until the Premiere timeline placement boundary.
+The resolver rejects disconnected graphs and inconsistent cycles rather than
+guessing a placement for an unobserved split recording.
 """
 from __future__ import annotations
 
 import heapq
 from dataclasses import dataclass
+from fractions import Fraction
 from math import isfinite
 from typing import Literal, Sequence
 
@@ -24,6 +26,16 @@ class SyncEdge:
     offset_frames: int
     confidence_db: float
     status: EdgeStatus = "ok"
+    offset_seconds: float | None = None
+
+
+def _round_signed_fraction(value: Fraction) -> int:
+    sign = 1 if value >= 0 else -1
+    absolute = abs(value)
+    rounded = (2 * absolute.numerator + absolute.denominator) // (
+        2 * absolute.denominator
+    )
+    return sign * rounded
 
 
 def resolve_sync_anchors(
@@ -32,20 +44,35 @@ def resolve_sync_anchors(
     *,
     reference_media_id: str,
     min_confidence_db: float = 8.0,
+    sequence_fps_num: int = 25,
+    sequence_fps_den: int = 1,
     consistency_tolerance_frames: int = 1,
 ) -> tuple[SyncAnchor, ...]:
-    """Resolve absolute offsets for all files from a connected sync graph."""
+    """Resolve absolute offsets for all files from a connected sync graph.
+
+    Pairwise measurements are accumulated in seconds. Integer frame positions
+    are derived only for the timeline-facing anchor compatibility field.
+    """
     ids = set(media_ids)
     if not ids or len(ids) != len(media_ids):
         raise ValueError("Media IDs must be non-empty and unique.")
     if reference_media_id not in ids:
         raise ValueError("Reference media ID is not in the media set.")
-    if not isfinite(min_confidence_db) or min_confidence_db <= 0 or consistency_tolerance_frames < 0:
-        raise ValueError("Confidence must be positive and tolerance non-negative.")
+    if (
+        not isfinite(min_confidence_db)
+        or min_confidence_db <= 0
+        or sequence_fps_num <= 0
+        or sequence_fps_den <= 0
+        or consistency_tolerance_frames < 0
+    ):
+        raise ValueError("Invalid confidence, frame rate, or consistency tolerance.")
 
-    graph: dict[str, list[tuple[str, int, float]]] = {media_id: [] for media_id in ids}
+    sequence_fps = Fraction(sequence_fps_num, sequence_fps_den)
+    graph: dict[str, list[tuple[str, float, float]]] = {
+        media_id: [] for media_id in ids
+    }
     seen_pairs: set[frozenset[str]] = set()
-    validated_edges: list[SyncEdge] = []
+    validated_edges: list[tuple[SyncEdge, float]] = []
     for edge in edges:
         if edge.media_a not in ids or edge.media_b not in ids:
             raise ValueError("Sync edge references unknown media.")
@@ -63,12 +90,20 @@ def resolve_sync_anchors(
             raise ValueError(
                 f"Pairwise sync is not approved: {edge.media_a} <-> {edge.media_b}."
             )
-        # Store both directions. Each delta means next_offset - current_offset.
-        validated_edges.append(edge)
-        graph[edge.media_a].append((edge.media_b, edge.offset_frames, edge.confidence_db))
-        graph[edge.media_b].append((edge.media_a, -edge.offset_frames, edge.confidence_db))
+        delta_seconds = edge.offset_seconds
+        if delta_seconds is None:
+            delta_seconds = float(Fraction(edge.offset_frames, 1) / sequence_fps)
+        if not isfinite(delta_seconds):
+            raise ValueError("Pairwise sync offset in seconds must be finite.")
+        validated_edges.append((edge, delta_seconds))
+        graph[edge.media_a].append(
+            (edge.media_b, delta_seconds, edge.confidence_db)
+        )
+        graph[edge.media_b].append(
+            (edge.media_a, -delta_seconds, edge.confidence_db)
+        )
 
-    offsets = {reference_media_id: 0}
+    offsets_seconds = {reference_media_id: 0.0}
     confidences = {reference_media_id: float("inf")}
     queue: list[tuple[float, str]] = [(-float("inf"), reference_media_id)]
     while queue:
@@ -76,36 +111,44 @@ def resolve_sync_anchors(
         current_confidence = -negative_confidence
         if current_confidence < confidences[current]:
             continue
-        for neighbor, delta, edge_confidence in graph[current]:
+        for neighbor, delta_seconds, edge_confidence in graph[current]:
             proposed_confidence = min(current_confidence, edge_confidence)
             if proposed_confidence > confidences.get(neighbor, float("-inf")):
-                offsets[neighbor] = offsets[current] + delta
+                offsets_seconds[neighbor] = offsets_seconds[current] + delta_seconds
                 confidences[neighbor] = proposed_confidence
                 heapq.heappush(queue, (-proposed_confidence, neighbor))
 
-    # Check every measured edge, including edges outside the selected
-    # highest-confidence spanning paths. Contradictory cycles fail closed.
-    for edge in validated_edges:
-        measured_delta = offsets[edge.media_b] - offsets[edge.media_a]
-        if abs(measured_delta - edge.offset_frames) > consistency_tolerance_frames:
+    tolerance_seconds = float(
+        Fraction(consistency_tolerance_frames, 1) / sequence_fps
+    )
+    for edge, measured_delta in validated_edges:
+        resolved_delta = offsets_seconds[edge.media_b] - offsets_seconds[edge.media_a]
+        if abs(resolved_delta - measured_delta) > tolerance_seconds + 1e-9:
             raise ValueError(
                 "Inconsistent sync cycle: "
-                f"{edge.media_a} -> {edge.media_b} measures {edge.offset_frames}, "
-                f"resolved offset difference is {measured_delta}."
+                f"{edge.media_a} -> {edge.media_b} measures {measured_delta:.6f}s, "
+                f"resolved difference is {resolved_delta:.6f}s."
             )
 
-    disconnected = ids - set(offsets)
+    disconnected = ids - set(offsets_seconds)
     if disconnected:
-        raise ValueError(f"Sync graph is disconnected; no safe offset for: {sorted(disconnected)}")
+        raise ValueError(
+            f"Sync graph is disconnected; no safe offset for: {sorted(disconnected)}"
+        )
 
     return tuple(
         SyncAnchor(
             media_id=media_id,
-            offset_frames=offsets[media_id],
+            offset_frames=_round_signed_fraction(
+                Fraction(str(offsets_seconds[media_id])) * sequence_fps
+            ),
             confidence_db=(
-                min_confidence_db if media_id == reference_media_id else confidences[media_id]
+                min_confidence_db
+                if media_id == reference_media_id
+                else confidences[media_id]
             ),
             status="ok",
+            offset_seconds=offsets_seconds[media_id],
         )
         for media_id in sorted(ids)
     )
