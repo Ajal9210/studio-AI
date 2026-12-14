@@ -1006,6 +1006,9 @@ class WeddingEditorWindow:
                             "multicamera_source_timeline_exported", False
                         ),
                         "ai_edit_cut_applied": inspection.get("ai_edit_cut_applied", False),
+                        "camera_angle_selection_method": inspection.get(
+                            "camera_angle_selection_method", "sequential_edl"
+                        ),
                         "sync_status": inspection.get("sync_status", "unknown"),
                         "output_root": str(writer.root),
                     },
@@ -1059,6 +1062,7 @@ class WeddingEditorWindow:
                 f"Sync: {payload['sync_status']} | "
                 f"Mode: {payload['timeline_mode']}\n"
                 f"AI final camera cut: {'ha' if payload['ai_edit_cut_applied'] else 'hali yo'q'}\n"
+                f"Angle selection: {payload['camera_angle_selection_method']}\n"
                 f"Premiere XML: {self.auto_xml_path}\n"
                 "Premiere'ga uzatish tugmasi orqali yuboring; import CEP panelida tasdiqlanadi."
             )
