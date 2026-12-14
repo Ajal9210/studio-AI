@@ -242,17 +242,23 @@ def build_ai_multicam_edit_timeline(
         )
         global_start = segment["global_start"]
         global_end = segment["global_end"]
-        record_duration = global_end - global_start
         source_start = segment["source_start"] + _round_fraction(
             Fraction(global_start - segment["candidate_global_start"])
             * source_fps
             / sequence_fps
         )
-        source_end = source_start + _round_fraction(
-            Fraction(record_duration) * source_fps / sequence_fps
+        source_end = segment["source_start"] + _round_fraction(
+            Fraction(global_end - segment["candidate_global_start"])
+            * source_fps
+            / sequence_fps
         )
         source_end = min(source_end, segment["source_end"])
         if source_end <= source_start:
+            continue
+        record_duration = _round_fraction(
+            Fraction(source_end - source_start) * sequence_fps / source_fps
+        )
+        if record_duration <= 0:
             continue
         record_end = record_cursor + record_duration
         clip_id = f"ai-camera-cut-{index:04d}"
