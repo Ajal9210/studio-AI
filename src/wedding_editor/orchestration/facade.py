@@ -48,6 +48,7 @@ def run_profile_job(
         "camera_sync",
         "creative_director",
         "editing_engine",
+        "quality_inspector",
     )
     return run_job(
         request,
