@@ -637,12 +637,22 @@ def create_default_registry(
             sync_status != "synchronized"
             or (ai_edit_cut_applied and xml_valid and ai_edit_clip_count > 0)
         )
+        camera_cut_report = context.artifacts.get("camera_cut_report") or {}
+        audio_expected = bool(camera_cut_report.get("audio_included", False))
+        ai_edit_audio_valid = (
+            not audio_expected
+            or (
+                ai_edit_audio_track_count == 1
+                and ai_edit_audio_clip_count == ai_edit_clip_count
+            )
+        )
         checks = {
             "edl_has_timeline_items": bool(edl.items),
             "quality_has_selected_shots": bool(quality.get("selected_shot_ids")),
             "premiere_xml_is_valid_fcp7": xml_valid,
             "synchronized_source_timeline_has_multiple_video_tracks": multicamera_valid,
             "synchronized_ai_camera_cut_has_clips": ai_edit_valid,
+            "ai_edit_reference_audio_matches_video_cuts": ai_edit_audio_valid,
             "premiere_xml_not_silently_applied": True,
             "source_policy_read_only": context.policy.role_of(context.request.source_root)
             is PathRole.SOURCE,
@@ -651,7 +661,6 @@ def create_default_registry(
             failed = [name for name, passed in checks.items() if not passed]
             raise MediaError("AI Core quality inspection failed: " + ", ".join(failed))
         warnings = []
-        camera_cut_report = context.artifacts.get("camera_cut_report") or {}
         if not multicamera_exported:
             warnings.append(
                 "No verified synchronized multicamera source layout was exported; "
