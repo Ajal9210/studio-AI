@@ -160,3 +160,16 @@ Still open:
 - Variable drift estimation/correction within a recording. This update preserves constant sub-frame offsets only; it does not claim drift correction.
 - Large-set candidate pruning, overlap-window selection at scale, and benchmark-based performance limits.
 - A successful full CI run and Windows/Premiere acceptance.
+
+
+## Real-test preparation update — 2026-12-14
+
+Preparation artifacts added; no real media has been staged or processed:
+- `tools/real_test_preflight.ps1` performs read-only Windows/Python/uv/FFmpeg/FFprobe/Premiere/CEP and free-space checks. Its explicit Stage action copies only a caller-selected file list to a new external test folder, verifies SHA-256 before/after copy, and can baseline a protected original Premiere project. Verify checks the source copies and protected project again.
+- The staged test folder is split into isolated `source`, `output`, and `evidence` roots. The script rejects an existing destination, source-tree nesting, repository nesting, drive-root targets, unsupported files, duplicate paths, and reparse points.
+- `tools/build_real_test_inventory.ps1` verifies the pinned FFprobe executable against the repository VERSION.lock, probes only the staged media, verifies staged file hashes before/after probing, and writes the exact read-only inventory schema expected by `studio-ai ingest build`.
+- `docs/REAL_TEST_READINESS.md` defines the disposable Premiere project workflow, job-local configuration, doctor/ingest/auto commands, 14 acceptance tests, stop conditions, evidence retention, and release gates.
+- `docs/templates/REAL_TEST_REPORT.md` provides the structured environment, media, sync, timeline, Premiere, integrity and defect report.
+- GitHub Actions now has a Windows PowerShell parser job for both preparation scripts. The workflow has not yet produced a visible run for the latest commit, so script syntax and runtime behavior remain unverified on Windows.
+
+No software was installed, no registry setting was changed, Premiere was not launched, and no real media or Premiere project was accessed. This is a prepared runbook and tooling package, not evidence that the real test has passed.
