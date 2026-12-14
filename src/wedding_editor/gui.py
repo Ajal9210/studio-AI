@@ -12,6 +12,7 @@ import os
 import queue
 import threading
 import tkinter as tk
+from datetime import datetime
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
@@ -27,6 +28,7 @@ from .core.creative_profiles import (
 from .core.errors import ConfigError, WeddingEditorError
 from .core.pinned_tools import load_pinned_tools
 from .core.policy import PathRole, ProtectionPolicy, build_policy
+from .core.safe_io import SafeWriter
 from .core.runtime_guard import install_runtime_audit_hook, run_tool
 from .core.source_reader import SourceReader
 from .doctor import Check, run_doctor
@@ -46,6 +48,8 @@ from .gui_project import (
 )
 from .gui_render import load_render_job_manifest
 from .gui_workers import RenderJobEvent, run_auto_worker, run_render_job_worker, run_render_worker
+from .orchestration.contracts import JobRequest
+from .orchestration.facade import run_profile_job
 from .premiere_bridge import PremiereBridge
 from .render.executor import RenderExecutionResult
 from .render.plan import RenderJob
@@ -117,6 +121,9 @@ class WeddingEditorWindow:
         self.auto_results: queue.Queue[tuple[bool, dict[str, object] | Exception]] = queue.Queue()
         self.auto_xml_path: Path | None = None
         self.auto_thread: threading.Thread | None = None
+        self.ai_core_results: queue.Queue[tuple[str, object]] = queue.Queue()
+        self.ai_core_thread: threading.Thread | None = None
+        self.ai_core_writer: SafeWriter | None = None
         self.premiere_bridge: PremiereBridge | None = None
         root.protocol("WM_DELETE_WINDOW", self.on_close)
         root.title("Studio AI")
@@ -416,6 +423,12 @@ class WeddingEditorWindow:
             command=self.start_auto_montage,
         )
         self.auto_button.pack(fill="x", padx=14, pady=(12, 5))
+        self.ai_core_button = ttk.Button(
+            inspector,
+            text="AI Core: Sync Multicamera Timeline",
+            command=self.start_ai_core_montage,
+        )
+        self.ai_core_button.pack(fill="x", padx=14, pady=(0, 7))
         self.render_job_button = ttk.Button(
             inspector,
             text="Yakuniy videoni render qilish",
@@ -717,6 +730,7 @@ class WeddingEditorWindow:
         self.send_premiere_button.configure(state="disabled")
         self.auto_running = True
         self.auto_button.configure(state="disabled")
+        self.ai_core_button.configure(state="disabled")
         self.preview_status.configure(
             text=f"AI tahlil boshlandi: {video_count} ta video. Jarayon fonda ishlaydi..."
         )
@@ -761,6 +775,7 @@ class WeddingEditorWindow:
         self.auto_running = False
         self.auto_thread = None
         self.auto_button.configure(state="normal")
+        self.ai_core_button.configure(state="normal")
         if not succeeded:
             self.preview_status.configure(text=f"AI montaj tayyorlanmadi: {result}")
             return
@@ -794,6 +809,215 @@ class WeddingEditorWindow:
                 f"Audio sync: {result['sync_status']} | Musiqa: "
                 f"{'bor' if result['music_included'] else 'topilmadi'}\n"
                 f"{render_status}\nPremiere XML: {self.auto_xml_path}"
+            )
+        )
+
+    def start_ai_core_montage(self) -> None:
+        if self.auto_running or self.rendering:
+            return
+        if self.media_index_path is None:
+            self.preview_status.configure(text="Avval media indeksini tanlang.")
+            return
+        try:
+            payload = _read_media_index(self.media_index_path, self.policy)
+            source_root = Path(str(payload["source_root"])).resolve(strict=True)
+            files = payload["files"]
+            assert isinstance(files, list)
+            video_count = count_video_records(files)
+        except (OSError, KeyError, TypeError, ValueError, WeddingEditorError) as exc:
+            self.preview_status.configure(text=f"AI Core indeks xatosi: {exc}")
+            return
+        if video_count < 1:
+            self.preview_status.configure(text="Indeksda video topilmadi.")
+            return
+        approved = messagebox.askyesno(
+            "Studio AI Core 1.1",
+            f"{video_count} ta videoni AI Core orqali tahlil va sinxronlashga ruxsat berasizmi?\n\n"
+            "Natijalar yangi output papkasiga yoziladi. Original videolar va Premiere "
+            "loyihasi o'zgartirilmaydi. Premiere importi alohida tasdiqlanadi.",
+            parent=self.root,
+        )
+        if not approved:
+            return
+
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        writer: SafeWriter | None = None
+        for suffix in range(1, 6):
+            tail = "" if suffix == 1 else f"-{suffix}"
+            candidate = SafeWriter(self.policy.output_root / f"ai-core-{stamp}{tail}")
+            try:
+                candidate.ensure_root(fresh=True)
+            except FileExistsError:
+                continue
+            writer = candidate
+            break
+        if writer is None:
+            self.preview_status.configure(text="AI Core output papkasini yaratib bo'lmadi.")
+            return
+
+        self.ai_core_writer = writer
+        self.render_job_manifest_path = None
+        self.render_job_button.configure(state="disabled")
+        self.auto_xml_path = None
+        self.send_premiere_button.configure(state="disabled")
+        self.auto_running = True
+        self.auto_button.configure(state="disabled")
+        self.ai_core_button.configure(state="disabled")
+        self.preview_status.configure(
+            text=f"AI Core boshlandi: {video_count} ta video. Sinxronlash va timeline tayyorlanmoqda..."
+        )
+        self.ai_core_thread = threading.Thread(
+            target=self._ai_core_worker,
+            args=(
+                self.media_index_path,
+                source_root,
+                self.config,
+                self.policy,
+                self.active_profile_id,
+                writer,
+                self.ai_core_results,
+            ),
+            name="studio-ai-core-montage",
+            daemon=False,
+        )
+        self.ai_core_thread.start()
+        self.root.after(200, self._poll_ai_core_result)
+
+    @staticmethod
+    def _ai_core_worker(
+        index_path: Path,
+        source_root: Path,
+        config: AppConfig,
+        policy: ProtectionPolicy,
+        profile_id: str,
+        writer: SafeWriter,
+        results: queue.Queue[tuple[str, object]],
+    ) -> None:
+        checkpoints = []
+        try:
+            request = JobRequest(
+                source_root=source_root,
+                output_root=writer.root,
+                profile_id=profile_id,
+            )
+            result = run_profile_job(
+                request,
+                config=config,
+                index_path=index_path,
+                policy=policy,
+                writer=writer,
+                checkpoint_callback=checkpoints.append,
+                progress_callback=lambda module_id, current, total, state: results.put(
+                    ("progress", f"{current}/{total} | {module_id} | {state.value}")
+                ),
+            )
+            if checkpoints:
+                writer.write_json(
+                    "checkpoint.json",
+                    checkpoints[-1].model_dump(mode="json"),
+                )
+            premiere_xml_ref = next(
+                (
+                    reference
+                    for stage in result.stage_results
+                    if stage.module_id == "editing_engine"
+                    for reference in stage.output_refs
+                    if reference.startswith("premiere/") and reference.endswith(".xml")
+                ),
+                None,
+            )
+            premiere_xml = writer.path(premiere_xml_ref) if premiere_xml_ref else None
+            inspection_path = writer.path("quality_inspection.json")
+            inspection = (
+                json.loads(inspection_path.read_text(encoding="utf-8"))
+                if inspection_path.is_file()
+                else {}
+            )
+            report = {
+                "schema": "studio-ai-core-gui-run/1",
+                "job_id": str(result.job_id),
+                "state": result.state.value,
+                "profile_id": profile_id,
+                "stages": [
+                    stage.model_dump(mode="json") for stage in result.stage_results
+                ],
+                "premiere_xml": (
+                    str(premiere_xml)
+                    if premiere_xml is not None and premiere_xml.is_file()
+                    else None
+                ),
+                "human_review_required": True,
+                "premiere_import_applied": False,
+                "source_media_modified": False,
+                "premiere_project_modified": False,
+            }
+            writer.write_json("ai_core_report.json", report)
+            if result.state.value != "ready_for_review" or premiere_xml is None:
+                details = "; ".join(
+                    warning
+                    for stage in result.stage_results
+                    for warning in stage.warnings
+                )
+                raise RuntimeError(
+                    f"AI Core {result.state.value}. {details or 'Timeline XML not created.'}"
+                )
+            if not premiere_xml.is_file():
+                raise RuntimeError("AI Core Premiere XML output is missing.")
+            results.put(
+                (
+                    "complete",
+                    {
+                        "premiere_xml": str(premiere_xml),
+                        "timeline_mode": inspection.get("timeline_mode", "unknown"),
+                        "multicamera_source_timeline_exported": inspection.get(
+                            "multicamera_source_timeline_exported", False
+                        ),
+                        "ai_edit_cut_applied": inspection.get("ai_edit_cut_applied", False),
+                        "sync_status": inspection.get("sync_status", "unknown"),
+                        "output_root": str(writer.root),
+                    },
+                )
+            )
+        except Exception as exc:
+            results.put(("failed", exc))
+
+    def _poll_ai_core_result(self) -> None:
+        try:
+            event, payload = self.ai_core_results.get_nowait()
+        except queue.Empty:
+            self.root.after(250, self._poll_ai_core_result)
+            return
+        if event == "progress":
+            self.preview_status.configure(text=f"AI Core: {payload}")
+            self.root.after(200, self._poll_ai_core_result)
+            return
+        self.auto_running = False
+        self.ai_core_thread = None
+        self.auto_button.configure(state="normal")
+        self.ai_core_button.configure(state="normal")
+        if event == "failed":
+            self.preview_status.configure(text=f"AI Core bajarilmadi: {payload}")
+            return
+        if not isinstance(payload, dict):
+            self.preview_status.configure(text="AI Core natijasi noto'g'ri formatda.")
+            return
+        self.auto_xml_path = Path(str(payload["premiere_xml"]))
+        if (
+            not self.auto_xml_path.is_file()
+            or self.policy.role_of(self.auto_xml_path.resolve(strict=True)) is not PathRole.OUTPUT
+        ):
+            self.auto_xml_path = None
+            self.preview_status.configure(text="AI Core XML output himoya tekshiruvidan o'tmadi.")
+            return
+        self.send_premiere_button.configure(state="normal")
+        self.preview_status.configure(
+            text=(
+                "AI CORE TIMELINE TAYYOR | "
+                f"Sync: {payload['sync_status']} | "
+                f"Mode: {payload['timeline_mode']}\n"
+                f"AI final camera cut: {'ha' if payload['ai_edit_cut_applied'] else 'hali yo'q'}\n"
+                f"Premiere XML: {self.auto_xml_path}\n"
+                "Premiere'ga uzatish tugmasi orqali yuboring; import CEP panelida tasdiqlanadi."
             )
         )
 
