@@ -146,3 +146,17 @@ Validation status:
 - Variable-drift estimation/correction and robust overlap scoring remain unimplemented. Constant-offset sync must not be represented as drift-corrected.
 
 The PR remains Draft and the main branch remains untouched. Do not release Studio AI 1.1.0 until all remaining P0 gates pass.
+
+
+## Multicam precision update — 2026-12-14
+
+Additional implementation committed:
+- Pairwise sync graph edges now retain measured offsets in seconds. Graph path resolution and cycle-consistency checks operate in seconds; sequence-frame rounding is deferred until the timeline placement boundary.
+- Timeline placements retain both the precise measured offset and the final sequence-frame offset. Negative starts trim source frames from the precise time value.
+- Audio matching now scores each lag using overlap-window Pearson normalization instead of raw correlation sums. It requires a minimum overlap duration/ratio and a minimum absolute peak-correlation score; weak or unrelated matches are marked low-confidence.
+- Added synthetic tests for sub-frame graph resolution, positive and negative sub-frame timeline placement, insufficient overlap, and unrelated audio.
+
+Still open:
+- Variable drift estimation/correction within a recording. This update preserves constant sub-frame offsets only; it does not claim drift correction.
+- Large-set candidate pruning, overlap-window selection at scale, and benchmark-based performance limits.
+- A successful full CI run and Windows/Premiere acceptance.
