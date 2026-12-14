@@ -35,10 +35,13 @@ social media, automotive, motion design and custom work.
 ## Important implementation boundaries
 
 The current media-quality scoring is heuristic. The application does not yet
-perform full semantic AI editing, automatic camera alignment, complete
-beat-aware cutting, professional color grading, or automatic transition
-rendering. The current Premiere bridge queues an XML import and waits for
-explicit confirmation; it does not control every Premiere editing operation.
+perform full semantic AI editing, automatic application of multicamera alignment
+inside Premiere, complete beat-aware cutting, professional color grading, or
+automatic transition rendering. Multicamera analysis now estimates per-file
+offsets and prepares an editable timeline handoff; a human-confirmed Premiere
+import and real-project validation are still required. The current Premiere
+bridge queues an XML import and waits for explicit confirmation; it does not
+control every Premiere editing operation.
 
 The CEP panel source has not yet been installed or practically tested inside
 Premiere on this computer. All current integration checks are virtual.
