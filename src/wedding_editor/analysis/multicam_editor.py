@@ -101,11 +101,13 @@ def build_ai_multicam_edit_timeline(
                 f"Shots document path does not match indexed media: {document.media_id}"
             )
         media = build_media_file(record)
-        if placement.get("path") not in {None, document.relative_path}:
+        placement_path = placement.get("path")
+        if placement_path is not None and placement_path != document.relative_path:
             raise MediaError(
                 f"Sync placement path does not match indexed media: {document.media_id}"
             )
-        if placement.get("camera") not in {None, media.camera}:
+        placement_camera = placement.get("camera")
+        if placement_camera is not None and placement_camera != media.camera:
             raise MediaError(
                 f"Sync camera label does not match media path: {document.media_id}"
             )
