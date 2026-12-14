@@ -36,7 +36,7 @@ complete:
 - Speech transcription, subtitle generation and animated Text Engine.
 - Motion Engine and motion-graphics generation.
 - Automatic queuing of the AI Core XML artifact into the Premiere Bridge. The existing bridge still requires an explicit user-confirmed import action.
-- AI-selected final camera cuts and angle switching on top of the synchronized source-camera sequence.
+- Semantic, story-aware camera-angle selection and generative editing. Current AI cut chooses among overlapping shots using deterministic visual-quality scores; it is not semantic AI.
 - Recovery/resume from a persisted checkpoint (checkpoint writing exists; resume
   execution and idempotent replay still require implementation and tests).
 - End-to-end Windows/Premiere validation on the target editing PC.
@@ -45,13 +45,17 @@ The existing `studio-ai auto` workflow remains available separately. In AI Core,
 when the camera-sync module returns a verified `synchronized` report, the editing
 adapter reuses the existing multicamera placement builder, converts its editable
 project to Timeline V3, validates the media manifest and SOURCE paths, and writes
-`premiere/StudioAI_Multicam_Timeline.xml`. The quality inspector parses the XML and
-requires at least two video tracks before reporting a synchronized source timeline.
-This is not yet the final AI-directed cut: `ai_edit_cut_applied=false`, and camera
-angle selection/switching remains unimplemented. When sync is unavailable or
-requires review, AI Core retains the sequential single-track fallback and marks
-`multicamera_source_timeline_exported=false`. Neither path imports into or modifies
-the active Premiere project.
+`premiere/StudioAI_Multicam_Source_Timeline.xml`. It then maps selected shots into
+synchronized sequence time, compares overlapping camera candidates by the existing
+visual-quality score, applies a continuity/minimum-shot pacing preference, and
+writes `premiere/StudioAI_AI_Edit_Timeline.xml`. The quality inspector validates
+both XMLs, requires multiple video tracks in the source sequence, and requires a
+non-empty main-track cut. `ai_edit_cut_applied=true` means the deterministic
+quality-ranked cut was created, not that semantic AI story direction is complete.
+The AI cut is video-only; original camera audio remains in the separate source
+sequence pending audio editing. When sync is unavailable or requires review, AI
+Core retains the sequential single-track fallback. Neither path imports into or
+modifies the active Premiere project.
 
 ## Safety boundary
 
