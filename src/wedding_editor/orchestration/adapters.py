@@ -650,7 +650,9 @@ def create_default_registry(
                 "the current Premiere XML is a sequential single-track edit."
             )
         elif not ai_edit_cut_applied:
-            warnings.append("Synchronized source sequence is ready, but no AI camera cut was applied.")
+            warnings.append(
+                "Synchronized source sequence is ready, but no AI camera cut was applied."
+            )
         else:
             warnings.append(
                 "Camera angle selection uses deterministic visual-quality scores, not "
