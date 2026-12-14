@@ -24,7 +24,7 @@ project. It stops at `ready_for_review`.
 | quality_scoring | analysis.quality.score_documents | Integrated |
 | creative_director | Creative profile rules and selected-shot report | Deterministic rules only |
 | editing_engine | EDL builder + synchronized source timeline + quality-ranked camera cut + Timeline V3/FCP7 V3 serializer | Exports a video-only AI cut and a separate synchronized source sequence when sync succeeds; otherwise emits sequential review XML |
-| audio_engine | Original-audio inventory and music-candidate planning | Planning only; no mix/master |
+| audio_engine | Original-audio inventory, music-candidate planning, and linked reference-camera audio in the AI cut | Original audio is retained per cut when stream timing is fully known; no music mix/master |
 | quality_inspector | EDL/selection/source-policy checks + both FCP7 XML parse checks + camera-track/cut validation | Integrated |
 
 ## Explicitly not yet integrated
@@ -79,6 +79,11 @@ explicit import confirmation for each sequence. Human review remains mandatory.
   visual quality scores outside `[0, 1]` are rejected instead of silently ranked.
 - Added GUI tests for AI Core approval, background worker result handling, and XML
   handoff reporting in `tests/unit/test_gui_window.py`.
+- The AI multicamera cut now includes the synchronized reference camera's first original
+  audio stream as linked per-cut audio when sample rate, duration, and zero-start timing
+  metadata are available. Unsupported or absent reference audio is not guessed; the cut
+  remains video-only in that case. The AI Core integration test asserts the audio track
+  and clip in the generated Premiere XML.
 - Existing `tests/unit/test_automation_multicam.py` already covers the underlying
   multicamera placement builder and V3 Premiere XML exporter.
 - GitHub Actions has repeatedly terminated jobs before any workflow step started;
