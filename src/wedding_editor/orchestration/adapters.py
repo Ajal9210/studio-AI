@@ -458,6 +458,20 @@ def create_default_registry(
         context.artifacts["premiere_xml"] = xml_reference
         context.artifacts["timeline_mode"] = timeline_mode
         context.artifacts["edl"] = edl
+        if timeline_mode == "ai_multicam_cut_with_source_sequence":
+            if source_xml_reference is None:
+                raise MediaError("Synchronized source-camera XML was not created.")
+            output_refs = (
+                "edl.json",
+                "edl_v3.json",
+                "source_timeline_v3.json",
+                "media_manifest.json",
+                "camera_cut_decisions.json",
+                xml_reference,
+                source_xml_reference,
+            )
+        else:
+            output_refs = ("edl.json", xml_reference)
         return StageResult(
             module_id="editing_engine",
             status=StageStatus.COMPLETED,
@@ -467,19 +481,7 @@ def create_default_registry(
                 "creative_plan.json",
                 "sync_report.json",
             ),
-            output_refs=(
-                (
-                    "edl.json",
-                    "edl_v3.json",
-                    "source_timeline_v3.json",
-                    "media_manifest.json",
-                    "camera_cut_decisions.json",
-                    xml_reference,
-                    source_xml_reference,
-                )
-                if timeline_mode == "ai_multicam_cut_with_source_sequence"
-                else ("edl.json", xml_reference)
-            ),
+            output_refs=output_refs,
             warnings=(
                 (
                     "AI camera cut uses deterministic visual-quality scores, not semantic "
