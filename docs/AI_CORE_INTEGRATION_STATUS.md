@@ -83,10 +83,11 @@ explicit import confirmation for each sequence. Human review remains mandatory.
   visual quality scores outside `[0, 1]` are rejected instead of silently ranked.
 - Added GUI tests for AI Core approval, background worker result handling, and XML
   handoff reporting in `tests/unit/test_gui_window.py`.
-- The AI multicamera cut now includes the synchronized reference camera's first original
-  audio stream as linked per-cut audio when sample rate, duration, and zero-start timing
-  metadata are available. Unsupported or absent reference audio is not guessed; the cut
-  remains video-only in that case. The AI Core integration test asserts the audio track
+- The AI multicamera cut now maps the synchronized reference camera's original audio
+  per selected video cut, including across independently synchronized split recordings.
+  A source segment is used only when it fully covers the selected interval and has
+  supported sample-rate, duration, and zero-start timing metadata. Unsupported audio
+  is omitted and coverage is reported rather than guessed. The AI Core integration test asserts the audio track
   and clip in the generated Premiere XML.
 - Existing `tests/unit/test_automation_multicam.py` already covers the underlying
   multicamera placement builder and V3 Premiere XML exporter.
