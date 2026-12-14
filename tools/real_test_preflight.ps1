@@ -270,7 +270,9 @@ function Invoke-Verify {
     if ($null -ne $manifest.protected_project) {
         $protectedPath = [string]$manifest.protected_project.path
         $exists = Test-Path -LiteralPath $protectedPath -PathType Leaf
-        $currentHash = if ($exists) { Get-Sha256 $protectedPath } else { 'MISSING' }
+        $protectedItem = if ($exists) { Get-Item -LiteralPath $protectedPath -Force } else { $null }
+        $isReparse = $exists -and (($protectedItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)
+        $currentHash = if ($exists -and -not $isReparse) { Get-Sha256 $protectedPath } elseif ($isReparse) { 'REPARSE_POINT' } else { 'MISSING' }
         $projectOk = $currentHash -eq [string]$manifest.protected_project.sha256_before
         Write-Check 'Protected original Premiere project' $projectOk ("current={0}; baseline={1}" -f $currentHash, $manifest.protected_project.sha256_before)
         $protectedProjectResult = [pscustomobject]@{
@@ -285,8 +287,24 @@ function Invoke-Verify {
     foreach ($entry in $manifest.files) {
         $originalExists = Test-Path -LiteralPath $entry.original_path -PathType Leaf
         $stagedExists = Test-Path -LiteralPath $entry.staged_path -PathType Leaf
-        $originalHash = if ($originalExists) { Get-Sha256 $entry.original_path } else { 'MISSING' }
-        $stagedHash = if ($stagedExists) { Get-Sha256 $entry.staged_path } else { 'MISSING' }
+        $originalHash = 'MISSING'
+        $stagedHash = 'MISSING'
+        if ($originalExists) {
+            try {
+                Assert-NoReparsePath -Root $manifest.original_source_root -Candidate $entry.original_path
+                $originalHash = Get-Sha256 $entry.original_path
+            } catch {
+                $originalHash = 'REPARSE_OR_INVALID_PATH'
+            }
+        }
+        if ($stagedExists) {
+            try {
+                Assert-NoReparsePath -Root $manifest.staged_source_root -Candidate $entry.staged_path
+                $stagedHash = Get-Sha256 $entry.staged_path
+            } catch {
+                $stagedHash = 'REPARSE_OR_INVALID_PATH'
+            }
+        }
         $ok = $originalHash -eq $entry.sha256 -and $stagedHash -eq $entry.sha256
         Write-Check $entry.relative_path $ok ("original={0}; staged={1}; expected={2}" -f $originalHash, $stagedHash, $entry.sha256)
         if (-not $ok) { $failures += $entry.relative_path }
