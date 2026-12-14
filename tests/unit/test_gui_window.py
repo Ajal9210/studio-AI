@@ -636,6 +636,38 @@ def test_start_auto_montage_completes_and_enables_send(
     assert "3 video" in status
 
 
+def test_poll_ai_core_result_enables_premiere_handoff(
+    window: WeddingEditorWindow, config: AppConfig
+) -> None:
+    assert config.output_root is not None
+    xml = config.output_root / "ai-core-multicam.xml"
+    xml.write_text(
+        '<?xml version="1.0"?><xmeml version="5"><sequence/></xmeml>',
+        encoding="utf-8",
+    )
+    window.auto_running = True
+    window.ai_core_results.put(
+        (
+            "complete",
+            {
+                "premiere_xml": str(xml),
+                "timeline_mode": "synchronized_multicamera_source",
+                "multicamera_source_timeline_exported": True,
+                "ai_edit_cut_applied": False,
+                "sync_status": "synchronized",
+                "output_root": str(config.output_root),
+            },
+        )
+    )
+
+    window._poll_ai_core_result()
+
+    assert window.auto_running is False
+    assert window.auto_xml_path == xml
+    assert str(window.send_premiere_button.cget("state")) == "normal"
+    assert "AI final camera cut: hali yo'q" in str(window.preview_status.cget("text"))
+
+
 def test_poll_auto_result_reports_failure(window: WeddingEditorWindow) -> None:
     window.auto_running = True
     window.auto_results.put((False, RuntimeError("model yo'q")))
