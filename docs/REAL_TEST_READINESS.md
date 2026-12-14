@@ -51,6 +51,19 @@ Replace the sample relative paths and protected project path with real, existing
 The generated `media-manifest.json` contains original and staged paths, byte sizes and SHA-256 values. It is local test evidence and must not be committed to GitHub because it contains machine-specific paths.
 
 
+### Sample selection rules
+
+For the first real run, select a deliberately small sample rather than an entire event:
+- Start with 2 cameras and 4–8 short clips total.
+- Include at least one split recording from each camera.
+- Prefer clips that overlap in real recording time and contain the same audible event (speech, applause, music cue or a clear impact).
+- Include camera-original audio on the clips used for synchronization. A no-audio clip belongs in a separate negative/exception test.
+- Keep each camera's clips under a stable parent folder name. The current media model derives the camera ID from the immediate parent folder, so files placed flat in one folder will not become separate cameras automatically.
+- Record an independent reference cue and approximate offset for each camera in the report. Do not use Studio AI's own result as the only ground truth.
+- After the two-camera baseline passes, repeat with 3 cameras, then 4 cameras, and only then expand the sample size.
+
+Do not mix silent, weak-audio, or unrelated recordings into the first baseline set. Test those separately so a rejected edge does not make the entire baseline graph disconnected.
+
 ### 2.3 Build a read-only FFprobe inventory from the staged copies
 
 ```powershell
