@@ -634,6 +634,19 @@ def core_run(
         )
         if checkpoints:
             writer.write_json("checkpoint.json", checkpoints[-1].model_dump(mode="json"))
+        premiere_xml_ref = next(
+            (
+                reference
+                for stage in result.stage_results
+                if stage.module_id == "editing_engine"
+                for reference in stage.output_refs
+                if reference.startswith("premiere/") and reference.endswith(".xml")
+            ),
+            None,
+        )
+        premiere_xml_path = (
+            writer.path(premiere_xml_ref) if premiere_xml_ref is not None else None
+        )
         writer.write_json(
             "ai_core_report.json",
             {
@@ -645,8 +658,8 @@ def core_run(
                     stage.model_dump(mode="json") for stage in result.stage_results
                 ],
                 "premiere_xml": (
-                    str(writer.path("premiere/StudioAI_Timeline.xml"))
-                    if writer.path("premiere/StudioAI_Timeline.xml").is_file()
+                    str(premiere_xml_path)
+                    if premiere_xml_path is not None and premiere_xml_path.is_file()
                     else None
                 ),
                 "human_review_required": True,
@@ -664,10 +677,8 @@ def core_run(
     console.print(f"Natijalar: {writer.root}", soft_wrap=True)
     if result.state is JobState.READY_FOR_REVIEW:
         console.print("[green]Tayyor: EDL, Premiere XML va tekshiruv hisoboti yaratildi.[/green]")
-        console.print(
-            f"Premiere XML: {writer.path('premiere/StudioAI_Timeline.xml')}",
-            soft_wrap=True,
-        )
+        if premiere_xml_path is not None and premiere_xml_path.is_file():
+            console.print(f"Premiere XML: {premiere_xml_path}", soft_wrap=True)
         console.print("Premiere importi hali bajarilmadi; CEP panelida tasdiqlash talab qilinadi.")
     else:
         console.print("[yellow]Pipeline yakuniy tekshiruvga yetmadi; hisobotni ko'ring.[/yellow]")
