@@ -26,6 +26,7 @@ class SyncAnchor:
     offset_frames: int
     confidence_db: float
     status: SyncStatus = "ok"
+    offset_seconds: float | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -40,6 +41,7 @@ class TimelinePlacement:
     rec_in_frames: int
     rec_out_frames: int
     sync_offset_frames: int
+    sync_offset_seconds: float
     confidence_db: float
 
 
@@ -103,6 +105,8 @@ def build_multicam_timeline_plan(
             raise ValueError(f"Media {media.id} sync offset must be an integer frame count.")
         if not isfinite(anchor.confidence_db):
             raise ValueError(f"Media {media.id} sync confidence must be finite.")
+        if anchor.offset_seconds is not None and not isfinite(anchor.offset_seconds):
+            raise ValueError(f"Media {media.id} sync offset in seconds must be finite.")
         if anchor.status != "ok" or anchor.confidence_db < min_confidence_db:
             raise ValueError(
                 f"Media {media.id} sync is not approved "
@@ -112,10 +116,21 @@ def build_multicam_timeline_plan(
             raise ValueError(f"Media {media.id} has no usable frames.")
 
         source_fps = Fraction(media.fps_num, media.fps_den)
+        offset_seconds = (
+            Fraction(str(anchor.offset_seconds))
+            if anchor.offset_seconds is not None
+            else Fraction(anchor.offset_frames, 1) / sequence_fps
+        )
+        offset_in_sequence_frames = offset_seconds * sequence_fps
+        signed_magnitude = abs(offset_in_sequence_frames)
+        rounded_offset = (
+            2 * signed_magnitude.numerator + signed_magnitude.denominator
+        ) // (2 * signed_magnitude.denominator)
+        offset_frames = rounded_offset if offset_in_sequence_frames >= 0 else -rounded_offset
         source_in = 0
-        record_in = max(anchor.offset_frames, 0)
-        if anchor.offset_frames < 0:
-            trim = Fraction(-anchor.offset_frames) * source_fps / sequence_fps
+        record_in = max(offset_frames, 0)
+        if offset_seconds < 0:
+            trim = -offset_seconds * source_fps
             source_in = (trim.numerator + trim.denominator - 1) // trim.denominator
 
         if source_in >= media.duration_frames:
@@ -137,7 +152,8 @@ def build_multicam_timeline_plan(
                 src_out_frames=media.duration_frames,
                 rec_in_frames=record_in,
                 rec_out_frames=record_in + record_duration,
-                sync_offset_frames=anchor.offset_frames,
+                sync_offset_frames=offset_frames,
+                sync_offset_seconds=float(offset_seconds),
                 confidence_db=anchor.confidence_db,
             )
         )
