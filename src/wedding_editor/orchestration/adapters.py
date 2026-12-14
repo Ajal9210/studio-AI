@@ -289,12 +289,58 @@ def create_default_registry(
             sequence=sequence,
         )
         context.writer.write_json("edl.json", edl.model_dump(mode="json"))
+
+        # Produce a reviewable FCP7 XML handoff artifact. This serializes only
+        # validated timeline metadata; it does not import or modify Premiere.
+        from wedding_editor.analysis.xml_exporter import build_fcp7_xml
+
+        records_by_id = {
+            str(record["id"]): record for record in context.artifacts["video_records"]
+        }
+        media_paths: dict[str, Path] = {}
+        media_durations: dict[str, int] = {}
+        media_by_id = {
+            candidate.id: candidate for candidate in context.artifacts["media_files"]
+        }
+        for item in edl.items:
+            media = media_by_id.get(item.media_id)
+            record = records_by_id.get(item.media_id)
+            if media is None or record is None or media.duration_frames is None:
+                raise MediaError(
+                    f"Cannot export timeline without complete media metadata: {item.media_id}"
+                )
+            source_path = (
+                context.artifacts["source_root"] / media.path
+            ).resolve(strict=True)
+            if (
+                context.policy.role_of(source_path) is not PathRole.SOURCE
+                or not source_path.is_file()
+                or not source_path.is_relative_to(context.artifacts["source_root"])
+            ):
+                raise MediaError(
+                    f"Premiere XML export refused unsafe source path: {media.path}"
+                )
+            media_paths[item.media_id] = source_path
+            media_durations[item.media_id] = media.duration_frames
+
+        xml_text = build_fcp7_xml(
+            edl,
+            media_paths,
+            media_durations=media_durations,
+            sequence_name=f"Studio AI {profile.profile_id}",
+        )
+        context.writer.write_text("premiere/StudioAI_Timeline.xml", xml_text)
+        context.artifacts["premiere_xml"] = "premiere/StudioAI_Timeline.xml"
         context.artifacts["edl"] = edl
         return StageResult(
             module_id="editing_engine",
             status=StageStatus.COMPLETED,
             input_refs=("shots.json", "quality_report.json", "creative_plan.json"),
-            output_refs=("edl.json",),
+            output_refs=("edl.json", "premiere/StudioAI_Timeline.xml"),
+            warnings=(
+                "Premiere XML is prepared for explicit user-confirmed import; "
+                "the active project has not been changed.",
+            ),
             confidence=1.0,
             implementation_version=implementation_version,
         )
