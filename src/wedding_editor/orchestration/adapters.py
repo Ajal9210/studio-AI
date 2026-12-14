@@ -578,6 +578,8 @@ def create_default_registry(
         xml_valid = False
         video_track_count = 0
         ai_edit_clip_count = 0
+        ai_edit_audio_track_count = 0
+        ai_edit_audio_clip_count = 0
         if isinstance(xml_reference, str):
             xml_path = context.writer.path(xml_reference)
             try:
@@ -590,6 +592,12 @@ def create_default_registry(
                     )
                     ai_edit_clip_count = len(
                         sequence_node.findall("./media/video/track/clipitem")
+                    )
+                    ai_edit_audio_track_count = len(
+                        sequence_node.findall("./media/audio/track")
+                    )
+                    ai_edit_audio_clip_count = len(
+                        sequence_node.findall("./media/audio/track/clipitem")
                     )
             except (ET.ParseError, OSError):
                 xml_valid = False
@@ -656,8 +664,9 @@ def create_default_registry(
         else:
             warnings.append(
                 "Camera angle selection uses deterministic visual-quality scores, not "
-                "semantic event/story understanding. The AI cut is video-only; source "
-                "camera audio remains in the separate synchronized source sequence."
+                "semantic event/story understanding. The AI cut retains reference-camera "
+                "original audio only when the indexed stream timing is fully supported; "
+                "music selection, mixing and mastering remain manual."
             )
         if sync_status not in {"synchronized", "not_applicable", "skipped_by_profile"}:
             warnings.append("Camera synchronization requires human review.")
@@ -674,6 +683,10 @@ def create_default_registry(
             "video_track_count": video_track_count,
             "source_video_track_count": source_video_track_count,
             "ai_edit_clip_count": ai_edit_clip_count,
+            "ai_edit_audio_track_count": ai_edit_audio_track_count,
+            "ai_edit_audio_clip_count": ai_edit_audio_clip_count,
+            "ai_edit_audio_included": bool(camera_cut_report.get("audio_included", False)),
+            "ai_edit_audio_policy": camera_cut_report.get("audio_policy"),
             "sync_status": sync_status,
             "timeline_mode": context.artifacts.get(
                 "timeline_mode", "single_track_sequential"
