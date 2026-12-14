@@ -217,6 +217,9 @@ def test_ai_core_exports_verified_sync_as_multicamera_premiere_xml(
     assert inspection["video_track_count"] == 1
     assert inspection["source_video_track_count"] == 2
     assert inspection["ai_edit_clip_count"] == 1
+    assert inspection["ai_edit_audio_track_count"] == 1
+    assert inspection["ai_edit_audio_clip_count"] == 1
+    assert inspection["ai_edit_audio_included"] is True
     assert inspection["camera_angle_selection_method"] == (
         "synchronized_visual_quality_heuristic"
     )
@@ -236,6 +239,12 @@ def test_ai_core_exports_verified_sync_as_multicamera_premiere_xml(
     assert len(video_tracks[0].findall("clipitem")) == 1
     assert video_tracks[0].findtext("./clipitem/file/name") == "b-main.mp4"
     assert root.findtext("./sequence/duration") == "250"
+    audio_tracks = root.findall("./sequence/media/audio/track")
+    assert len(audio_tracks) == 1
+    audio_clipitems = audio_tracks[0].findall("clipitem")
+    assert len(audio_clipitems) == 1
+    assert audio_clipitems[0].findtext("./file/name") == "a-main.mp4"
+    assert audio_clipitems[0].findtext("./sourcetrack/trackindex") == "1"
 
     source_xml_path = writer.path("premiere/StudioAI_Multicam_Source_Timeline.xml")
     source_root = ET.parse(source_xml_path).getroot()
