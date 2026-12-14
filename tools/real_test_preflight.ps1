@@ -31,12 +31,20 @@ function Get-Sha256 {
 
 function Get-FullPath {
     param([string]$PathValue)
-    return [System.IO.Path]::GetFullPath($PathValue).TrimEnd([System.IO.Path]::DirectorySeparatorChar, [System.IO.Path]::AltDirectorySeparatorChar)
+    $full = [System.IO.Path]::GetFullPath($PathValue)
+    $root = [System.IO.Path]::GetPathRoot($full)
+    if ($full.Length -gt $root.Length) {
+        $full = $full.TrimEnd([System.IO.Path]::DirectorySeparatorChar, [System.IO.Path]::AltDirectorySeparatorChar)
+    }
+    return $full
 }
 
 function Test-ChildPath {
     param([string]$Parent, [string]$Candidate)
-    $parentFull = (Get-FullPath $Parent) + [System.IO.Path]::DirectorySeparatorChar
+    $parentFull = Get-FullPath $Parent
+    if ($parentFull -ne [System.IO.Path]::GetPathRoot($parentFull)) {
+        $parentFull += [System.IO.Path]::DirectorySeparatorChar
+    }
     $candidateFull = Get-FullPath $Candidate
     return $candidateFull.StartsWith($parentFull, [System.StringComparison]::OrdinalIgnoreCase)
 }
@@ -148,8 +156,10 @@ function Invoke-Stage {
     if (-not (Test-Path -LiteralPath $source -PathType Container)) { throw "Source root not found: $source" }
     Assert-NoReparsePath -Root $source -Candidate $source
     $stage = Get-FullPath $StageRoot
-    $stageDriveRoot = [System.IO.Path]::GetPathRoot($stage).TrimEnd([System.IO.Path]::DirectorySeparatorChar)
-    if ($stage -eq $stageDriveRoot) { throw 'StageRoot cannot be a drive root.' }
+    $stageDriveRoot = [System.IO.Path]::GetPathRoot($stage)
+    if ($stage -eq $stageDriveRoot -or $stage -eq $stageDriveRoot.TrimEnd([System.IO.Path]::DirectorySeparatorChar)) {
+        throw 'StageRoot cannot be a drive root.'
+    }
     if ($stage -eq $source -or (Test-ChildPath $source $stage)) {
         throw 'StageRoot must be outside SourceRoot. Original media must never be overwritten.'
     }
