@@ -572,8 +572,10 @@ def create_default_registry(
         edl = context.artifacts["edl"]
         quality = context.artifacts["quality_report"]
         xml_reference = context.artifacts.get("premiere_xml")
+        source_xml_reference = context.artifacts.get("source_timeline_xml")
         xml_valid = False
         video_track_count = 0
+        ai_edit_clip_count = 0
         if isinstance(xml_reference, str):
             xml_path = context.writer.path(xml_reference)
             try:
@@ -584,22 +586,53 @@ def create_default_registry(
                     video_track_count = len(
                         sequence_node.findall("./media/video/track")
                     )
+                    ai_edit_clip_count = len(
+                        sequence_node.findall("./media/video/track/clipitem")
+                    )
             except (ET.ParseError, OSError):
                 xml_valid = False
+
+        source_xml_valid = False
+        source_video_track_count = 0
+        if isinstance(source_xml_reference, str):
+            source_xml_path = context.writer.path(source_xml_reference)
+            try:
+                source_root = ET.parse(source_xml_path).getroot()
+                source_sequence = source_root.find("./sequence")
+                source_xml_valid = (
+                    source_root.tag == "xmeml" and source_sequence is not None
+                )
+                if source_sequence is not None:
+                    source_video_track_count = len(
+                        source_sequence.findall("./media/video/track")
+                    )
+            except (ET.ParseError, OSError):
+                source_xml_valid = False
+
         sync_report = context.artifacts.get("sync_report", {})
         sync_status = sync_report.get("status", "not_run")
         multicamera_exported = bool(
             context.artifacts.get("multicamera_source_timeline_exported", False)
         )
+        ai_edit_cut_applied = bool(context.artifacts.get("ai_edit_cut_applied", False))
         multicamera_valid = (
             sync_status != "synchronized"
-            or (multicamera_exported and video_track_count >= 2)
+            or (
+                multicamera_exported
+                and source_xml_valid
+                and source_video_track_count >= 2
+            )
+        )
+        ai_edit_valid = (
+            sync_status != "synchronized"
+            or (ai_edit_cut_applied and xml_valid and ai_edit_clip_count > 0)
         )
         checks = {
             "edl_has_timeline_items": bool(edl.items),
             "quality_has_selected_shots": bool(quality.get("selected_shot_ids")),
             "premiere_xml_is_valid_fcp7": xml_valid,
-            "synchronized_multicamera_has_multiple_video_tracks": multicamera_valid,
+            "synchronized_source_timeline_has_multiple_video_tracks": multicamera_valid,
+            "synchronized_ai_camera_cut_has_clips": ai_edit_valid,
             "premiere_xml_not_silently_applied": True,
             "source_policy_read_only": context.policy.role_of(context.request.source_root)
             is PathRole.SOURCE,
@@ -608,15 +641,19 @@ def create_default_registry(
             failed = [name for name, passed in checks.items() if not passed]
             raise MediaError("AI Core quality inspection failed: " + ", ".join(failed))
         warnings = []
+        camera_cut_report = context.artifacts.get("camera_cut_report") or {}
         if not multicamera_exported:
             warnings.append(
                 "No verified synchronized multicamera source layout was exported; "
-                "the current timeline is sequential single-track."
+                "the current Premiere XML is a sequential single-track edit."
             )
+        elif not ai_edit_cut_applied:
+            warnings.append("Synchronized source sequence is ready, but no AI camera cut was applied.")
         else:
             warnings.append(
-                "Synchronized source timeline is exported, but AI-selected final camera "
-                "cuts and angle switching are not implemented yet."
+                "Camera angle selection uses deterministic visual-quality scores, not "
+                "semantic event/story understanding. The AI cut is video-only; source "
+                "camera audio remains in the separate synchronized source sequence."
             )
         if sync_status not in {"synchronized", "not_applicable", "skipped_by_profile"}:
             warnings.append("Camera synchronization requires human review.")
@@ -627,13 +664,24 @@ def create_default_registry(
             "timeline_item_count": len(edl.items),
             "selected_shot_count": len(quality.get("selected_shot_ids", [])),
             "premiere_xml": xml_reference if xml_valid else None,
+            "source_timeline_xml": (
+                source_xml_reference if source_xml_valid else None
+            ),
             "video_track_count": video_track_count,
+            "source_video_track_count": source_video_track_count,
+            "ai_edit_clip_count": ai_edit_clip_count,
             "sync_status": sync_status,
             "timeline_mode": context.artifacts.get(
                 "timeline_mode", "single_track_sequential"
             ),
             "multicamera_source_timeline_exported": multicamera_exported,
-            "ai_edit_cut_applied": bool(context.artifacts.get("ai_edit_cut_applied", False)),
+            "ai_edit_cut_applied": ai_edit_cut_applied,
+            "camera_angle_selection_method": camera_cut_report.get(
+                "method", "sequential_edl"
+            ),
+            "camera_angle_switch_count": camera_cut_report.get(
+                "camera_switch_count", 0
+            ),
             "premiere_import_applied": False,
             "premiere_project_modified": False,
             "source_media_modified": False,
