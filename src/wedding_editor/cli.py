@@ -653,6 +653,10 @@ def core_run(
             if inspection_path.is_file()
             else {}
         )
+        source_xml_ref = inspection.get("source_timeline_xml")
+        source_xml_path = (
+            writer.path(source_xml_ref) if isinstance(source_xml_ref, str) else None
+        )
         writer.write_json(
             "ai_core_report.json",
             {
@@ -669,7 +673,11 @@ def core_run(
                     else None
                 ),
                 "timeline_mode": inspection.get("timeline_mode", "unknown"),
-                "source_timeline_xml": inspection.get("source_timeline_xml"),
+                "source_timeline_xml": (
+                    str(source_xml_path)
+                    if source_xml_path is not None and source_xml_path.is_file()
+                    else None
+                ),
                 "multicamera_source_timeline_exported": inspection.get(
                     "multicamera_source_timeline_exported", False
                 ),
