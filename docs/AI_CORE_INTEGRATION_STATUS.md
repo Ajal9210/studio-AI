@@ -6,7 +6,7 @@ The profile-driven local pipeline is exposed through:
 
 - Python API: `wedding_editor.orchestration.run_profile_job`
 - CLI: `studio-ai core-run --index <media_index.json> --profile <profile_id>`
-- Desktop GUI: `AI Core: Sync Multicamera Timeline` button; it runs the same facade in a
+- Desktop GUI: `AI Core: Sinxron multicamera timeline` button; it runs the same facade in a
   background worker and exposes the generated XML through the existing Premiere handoff button.
 
 The CLI creates a new output directory, stores a job checkpoint and AI Core report,
