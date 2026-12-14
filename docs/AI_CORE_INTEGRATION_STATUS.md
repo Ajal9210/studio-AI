@@ -20,9 +20,9 @@ project. It stops at `ready_for_review`.
 | camera_sync | analysis.sync_runner.run_audio_sync | Integrated, optional by profile |
 | quality_scoring | analysis.quality.score_documents | Integrated |
 | creative_director | Creative profile rules and selected-shot report | Deterministic rules only |
-| editing_engine | analysis.edl_builder.build_edl | Integrated |
+| editing_engine | analysis.edl_builder.build_edl + analysis.xml_exporter.build_fcp7_xml | EDL and reviewable Premiere XML handoff generated in OUTPUT |
 | audio_engine | Original-audio inventory and music-candidate planning | Planning only; no mix/master |
-| quality_inspector | Output/EDL/selection/safety checks | Integrated |
+| quality_inspector | EDL/selection/source-policy checks + FCP7 XML parse validation | Integrated |
 
 ## Explicitly not yet integrated
 
@@ -33,15 +33,15 @@ complete:
 - Automatic audio mixing, music beat analysis and final audio mastering.
 - Speech transcription, subtitle generation and animated Text Engine.
 - Motion Engine and motion-graphics generation.
-- Premiere Bridge import/application from the AI Core job result.
+- Automatic queuing of the AI Core XML artifact into the Premiere Bridge. The existing bridge still requires an explicit user-confirmed import action.
 - Recovery/resume from a persisted checkpoint (checkpoint writing exists; resume
   execution and idempotent replay still require implementation and tests).
 - End-to-end Windows/Premiere validation on the target editing PC.
 
-The existing `studio-ai auto` workflow remains available separately and currently
-generates its established Premiere XML package. The new AI Core command currently
-produces a validated EDL and review artifacts; it does not claim to replace that
-full XML workflow yet.
+The existing `studio-ai auto` workflow remains available separately. The AI Core
+command now also creates `premiere/StudioAI_Timeline.xml` from its validated EDL.
+The XML is checked for an FCP7 `xmeml` root and sequence before the job can reach
+`ready_for_review`. This prepares the import artifact but does not queue or apply it.
 
 ## Safety boundary
 
