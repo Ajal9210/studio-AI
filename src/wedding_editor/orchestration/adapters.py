@@ -7,6 +7,7 @@ and a fresh SafeWriter workspace. They never launch Premiere or render output.
 from __future__ import annotations
 
 import json
+import math
 from pathlib import Path
 from typing import Any
 
@@ -331,7 +332,14 @@ def create_default_registry(
                 "streams": audio_streams,
             }
             if extension in audio_extensions:
-                music_candidates.append(item)
+                duration = record.get("duration_seconds")
+                if (
+                    isinstance(duration, (int, float))
+                    and not isinstance(duration, bool)
+                    and math.isfinite(float(duration))
+                    and float(duration) > 0
+                ):
+                    music_candidates.append(item)
             elif extension in {".mp4", ".mov", ".m4v", ".avi", ".mkv", ".mts", ".m2ts"}:
                 original_audio.append(item)
         music_candidates.sort(
