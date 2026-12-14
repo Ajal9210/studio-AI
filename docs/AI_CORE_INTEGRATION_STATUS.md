@@ -72,7 +72,11 @@ explicit import confirmation for each sequence. Human review remains mandatory.
   synthetic two-camera media, a verified sync graph, Timeline V3 conversion, XML
   track assertions, and source-byte preservation.
 - Added `tests/unit/test_multicam_editor.py` for sync-offset-to-source-frame mapping,
-  quality ranking, pacing continuity, and compact sequential cut construction.
+  quality ranking, pacing continuity, compact sequential cut construction, and rejection
+  of negative/out-of-range source bounds or source/record duration mismatches in sync placements.
+- The multicamera planner now validates every placed camera range against the indexed
+  source duration and the sequence frame-rate conversion before selecting angles; normalized
+  visual quality scores outside `[0, 1]` are rejected instead of silently ranked.
 - Added GUI tests for AI Core approval, background worker result handling, and XML
   handoff reporting in `tests/unit/test_gui_window.py`.
 - Existing `tests/unit/test_automation_multicam.py` already covers the underlying
