@@ -15,6 +15,7 @@ from xml.etree import ElementTree as ET
 from wedding_editor.analysis import params_from_config
 from wedding_editor.analysis.edl_builder import build_edl
 from wedding_editor.analysis.media_model import build_media_file
+from wedding_editor.analysis.multicam_editor import build_ai_multicam_edit_timeline
 from wedding_editor.analysis.quality import score_documents
 from wedding_editor.analysis.runner import run_scene_detection
 from wedding_editor.analysis.shots_io import SHOTS_SCHEMA, ShotsDocument
@@ -308,10 +309,8 @@ def create_default_registry(
         xml_text: str
 
         if sync_status == "synchronized":
-            # Reuse the established, already-tested multicamera placement builder.
-            # Convert its editable project into the strict Timeline V3 contract
-            # before serializing. A synchronized graph that cannot be converted
-            # must fail closed, never silently degrade to a single-track XML.
+            # Build both a synchronized source-camera sequence and a compact
+            # best-angle cut. The cut uses deterministic quality scores only.
             from wedding_editor.automation import _multicam_project_from_sync_report
 
             sync_export = config.export.model_copy(
@@ -330,7 +329,7 @@ def create_default_registry(
                 profile_id=profile.profile_id,
                 project_name=f"Studio AI {profile.profile_id}",
             )
-            timeline = project_to_edl_v3(project)
+            source_timeline = project_to_edl_v3(project)
             media_paths: dict[str, Path] = {}
             media_manifest = {
                 "schema": "ai-editor-media-manifest/1",
@@ -370,19 +369,47 @@ def create_default_registry(
                     )
                 media_paths[asset.media_id] = source_path
 
-            xml_text = build_fcp7_xml_v3(
-                timeline,
+            source_xml = build_fcp7_xml_v3(
+                source_timeline,
                 media_paths,
                 media_manifest=media_manifest,
-                sequence_name=project.name,
+                sequence_name=f"Studio AI {profile.profile_id} - Multicam Source",
             )
-            context.writer.write_json("edl_v3.json", timeline.model_dump(mode="json"))
+            ai_edit_timeline, camera_cut_report = build_ai_multicam_edit_timeline(
+                context.artifacts["shots_documents"],
+                context.artifacts["quality_report"],
+                sync_report,
+                context.artifacts["video_records"],
+                profile=profile,
+                audio_sample_rate=config.export.audio_rate,
+            )
+            ai_edit_xml = build_fcp7_xml_v3(
+                ai_edit_timeline,
+                media_paths,
+                media_manifest=media_manifest,
+                sequence_name=f"Studio AI {profile.profile_id} - AI Camera Cut",
+            )
+            context.writer.write_json(
+                "source_timeline_v3.json",
+                source_timeline.model_dump(mode="json"),
+            )
+            context.writer.write_json(
+                "edl_v3.json",
+                ai_edit_timeline.model_dump(mode="json"),
+            )
             context.writer.write_json("media_manifest.json", media_manifest)
-            xml_reference = "premiere/StudioAI_Multicam_Timeline.xml"
-            timeline_mode = "synchronized_multicamera_source"
-            context.artifacts["timeline_v3"] = timeline
+            context.writer.write_json("camera_cut_decisions.json", camera_cut_report)
+            source_xml_reference = "premiere/StudioAI_Multicam_Source_Timeline.xml"
+            xml_reference = "premiere/StudioAI_AI_Edit_Timeline.xml"
+            context.writer.write_text(source_xml_reference, source_xml)
+            xml_text = ai_edit_xml
+            timeline_mode = "ai_multicam_cut_with_source_sequence"
+            context.artifacts["timeline_v3"] = ai_edit_timeline
+            context.artifacts["source_timeline_v3"] = source_timeline
+            context.artifacts["source_timeline_xml"] = source_xml_reference
             context.artifacts["multicamera_source_timeline_exported"] = True
-            context.artifacts["ai_edit_cut_applied"] = False
+            context.artifacts["ai_edit_cut_applied"] = True
+            context.artifacts["camera_cut_report"] = camera_cut_report
         else:
             # No verified sync graph: keep the conservative sequential edit.
             from wedding_editor.analysis.xml_exporter import build_fcp7_xml
@@ -422,8 +449,10 @@ def create_default_registry(
                 media_durations=media_durations,
                 sequence_name=f"Studio AI {profile.profile_id}",
             )
+            source_xml_reference = None
             context.artifacts["multicamera_source_timeline_exported"] = False
             context.artifacts["ai_edit_cut_applied"] = False
+            context.artifacts["camera_cut_report"] = None
 
         context.writer.write_text(xml_reference, xml_text)
         context.artifacts["premiere_xml"] = xml_reference
@@ -439,16 +468,25 @@ def create_default_registry(
                 "sync_report.json",
             ),
             output_refs=(
-                ("edl.json", "edl_v3.json", "media_manifest.json", xml_reference)
-                if timeline_mode == "synchronized_multicamera_source"
+                (
+                    "edl.json",
+                    "edl_v3.json",
+                    "source_timeline_v3.json",
+                    "media_manifest.json",
+                    "camera_cut_decisions.json",
+                    xml_reference,
+                    source_xml_reference,
+                )
+                if timeline_mode == "ai_multicam_cut_with_source_sequence"
                 else ("edl.json", xml_reference)
             ),
             warnings=(
                 (
-                    "Synchronized source-camera tracks exported; AI-selected final camera "
-                    "cuts are not applied. Premiere import requires explicit confirmation.",
+                    "AI camera cut uses deterministic visual-quality scores, not semantic "
+                    "story understanding. The synchronized source sequence retains camera "
+                    "audio; the AI cut is video-only. Premiere import requires confirmation.",
                 )
-                if timeline_mode == "synchronized_multicamera_source"
+                if timeline_mode == "ai_multicam_cut_with_source_sequence"
                 else (
                     "No verified synchronized multicamera graph was available; "
                     "a sequential single-track edit was exported for review.",
