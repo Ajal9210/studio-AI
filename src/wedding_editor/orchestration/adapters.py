@@ -427,7 +427,7 @@ def create_default_registry(
             warnings=(
                 (
                     "Synchronized multicamera placements exported as editable video tracks. "
-                    "Premiere import still requires explicit user confirmation."
+                    "Premiere import still requires explicit user confirmation.",
                 )
                 if timeline_mode == "multicamera_v3"
                 else (
