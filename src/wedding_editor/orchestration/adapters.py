@@ -371,9 +371,10 @@ def create_default_registry(
             context.writer.write_json("edl_v3.json", timeline.model_dump(mode="json"))
             context.writer.write_json("media_manifest.json", media_manifest)
             xml_reference = "premiere/StudioAI_Multicam_Timeline.xml"
-            timeline_mode = "multicamera_v3"
+            timeline_mode = "synchronized_multicamera_source"
             context.artifacts["timeline_v3"] = timeline
-            context.artifacts["multicamera_timeline_applied"] = True
+            context.artifacts["multicamera_source_timeline_exported"] = True
+            context.artifacts["ai_edit_cut_applied"] = False
         else:
             # No verified sync graph: keep the conservative sequential edit.
             from wedding_editor.analysis.xml_exporter import build_fcp7_xml
@@ -413,7 +414,8 @@ def create_default_registry(
                 media_durations=media_durations,
                 sequence_name=f"Studio AI {profile.profile_id}",
             )
-            context.artifacts["multicamera_timeline_applied"] = False
+            context.artifacts["multicamera_source_timeline_exported"] = False
+            context.artifacts["ai_edit_cut_applied"] = False
 
         context.writer.write_text(xml_reference, xml_text)
         context.artifacts["premiere_xml"] = xml_reference
@@ -431,8 +433,8 @@ def create_default_registry(
             output_refs=("edl.json", xml_reference),
             warnings=(
                 (
-                    "Synchronized multicamera placements exported as editable video tracks. "
-                    "Premiere import still requires explicit user confirmation.",
+                    "Synchronized source-camera tracks exported; AI-selected final camera "
+                    "cuts are not applied. Premiere import requires explicit confirmation.",
                 )
                 if timeline_mode == "multicamera_v3"
                 else (
@@ -536,12 +538,12 @@ def create_default_registry(
                 xml_valid = False
         sync_report = context.artifacts.get("sync_report", {})
         sync_status = sync_report.get("status", "not_run")
-        multicamera_applied = bool(
-            context.artifacts.get("multicamera_timeline_applied", False)
+        multicamera_exported = bool(
+            context.artifacts.get("multicamera_source_timeline_exported", False)
         )
         multicamera_valid = (
             sync_status != "synchronized"
-            or (multicamera_applied and video_track_count >= 2)
+            or (multicamera_exported and video_track_count >= 2)
         )
         checks = {
             "edl_has_timeline_items": bool(edl.items),
@@ -556,10 +558,15 @@ def create_default_registry(
             failed = [name for name, passed in checks.items() if not passed]
             raise MediaError("AI Core quality inspection failed: " + ", ".join(failed))
         warnings = []
-        if not multicamera_applied:
+        if not multicamera_exported:
             warnings.append(
-                "No verified synchronized multicamera layout was exported; "
+                "No verified synchronized multicamera source layout was exported; "
                 "the current timeline is sequential single-track."
+            )
+        else:
+            warnings.append(
+                "Synchronized source timeline is exported, but AI-selected final camera "
+                "cuts and angle switching are not implemented yet."
             )
         if sync_status not in {"synchronized", "not_applicable", "skipped_by_profile"}:
             warnings.append("Camera synchronization requires human review.")
@@ -575,7 +582,8 @@ def create_default_registry(
             "timeline_mode": context.artifacts.get(
                 "timeline_mode", "single_track_sequential"
             ),
-            "multicamera_timeline_applied": multicamera_applied,
+            "multicamera_source_timeline_exported": multicamera_exported,
+            "ai_edit_cut_applied": bool(context.artifacts.get("ai_edit_cut_applied", False)),
             "premiere_import_applied": False,
             "premiere_project_modified": False,
             "source_media_modified": False,
