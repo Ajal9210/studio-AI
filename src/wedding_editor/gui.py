@@ -1095,7 +1095,7 @@ class WeddingEditorWindow:
                 f"AI final camera cut: {camera_cut_label}\n"
                 f"Angle selection: {payload['camera_angle_selection_method']} | "
                 f"switches: {payload['camera_angle_switch_count']}\n"
-                f"Original audio: {'bor' if payload['ai_edit_audio_included'] else 'yo\'q'} | "
+                f"Original audio: {audio_label} | "
                 f"coverage: {payload['ai_edit_audio_coverage_ratio']:.0%}\n"
                 f"Premiere XML: {self.auto_xml_path}\n"
                 f"Source XML: {self.source_xml_path or 'mavjud emas'}\n"
