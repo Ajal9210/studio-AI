@@ -647,6 +647,12 @@ def core_run(
         premiere_xml_path = (
             writer.path(premiere_xml_ref) if premiere_xml_ref is not None else None
         )
+        inspection_path = writer.path("quality_inspection.json")
+        inspection = (
+            json.loads(inspection_path.read_text(encoding="utf-8"))
+            if inspection_path.is_file()
+            else {}
+        )
         writer.write_json(
             "ai_core_report.json",
             {
@@ -661,6 +667,15 @@ def core_run(
                     str(premiere_xml_path)
                     if premiere_xml_path is not None and premiere_xml_path.is_file()
                     else None
+                ),
+                "timeline_mode": inspection.get("timeline_mode", "unknown"),
+                "source_timeline_xml": inspection.get("source_timeline_xml"),
+                "multicamera_source_timeline_exported": inspection.get(
+                    "multicamera_source_timeline_exported", False
+                ),
+                "ai_edit_cut_applied": inspection.get("ai_edit_cut_applied", False),
+                "camera_angle_selection_method": inspection.get(
+                    "camera_angle_selection_method", "sequential_edl"
                 ),
                 "human_review_required": True,
                 "premiere_import_applied": False,
