@@ -266,7 +266,9 @@ def create_default_registry(
             status=StageStatus.COMPLETED,
             input_refs=("quality_report.json",),
             output_refs=("creative_plan.json",),
-            warnings=("Creative plan uses profile rules; generative AI direction is not connected yet.",),
+            warnings=(
+                "Creative plan uses profile rules; generative AI direction is not connected yet.",
+            ),
             confidence=1.0,
             implementation_version=implementation_version,
         )
