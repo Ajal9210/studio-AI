@@ -668,6 +668,10 @@ def test_poll_ai_core_result_enables_premiere_handoff(
                 "multicamera_source_timeline_exported": True,
                 "ai_edit_cut_applied": True,
                 "camera_angle_selection_method": "synchronized_visual_quality_heuristic",
+                "camera_angle_switch_count": 1,
+                "ai_edit_audio_included": True,
+                "ai_edit_audio_clip_count": 2,
+                "ai_edit_audio_coverage_ratio": 0.75,
                 "sync_status": "synchronized",
                 "output_root": str(config.output_root),
             },
@@ -685,6 +689,8 @@ def test_poll_ai_core_result_enables_premiere_handoff(
     assert "synchronized_visual_quality_heuristic" in str(
         window.preview_status.cget("text")
     )
+    assert "Original audio: bor" in str(window.preview_status.cget("text"))
+    assert "coverage: 75%" in str(window.preview_status.cget("text"))
 
 
 def test_poll_auto_result_reports_failure(window: WeddingEditorWindow) -> None:
