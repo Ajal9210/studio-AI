@@ -221,7 +221,9 @@ def subtitles_build(
     policy = _build_policy_or_exit(cfg)
     source_path = transcript.resolve(strict=True)
     if policy.role_of(source_path) not in {PathRole.SOURCE, PathRole.OUTPUT}:
-        err_console.print("[red]Transkript tasdiqlangan SOURCE yoki OUTPUT ichida bo'lishi kerak.[/red]")
+        err_console.print(
+            "[red]Transkript tasdiqlangan SOURCE yoki OUTPUT ichida bo'lishi kerak.[/red]"
+        )
         raise typer.Exit(code=2)
     try:
         document = TranscriptDocument.model_validate_json(source_path.read_text(encoding="utf-8"))
