@@ -74,3 +74,22 @@ def test_rejects_duplicate_pairwise_edges() -> None:
             [SyncEdge("a", "b", 10, 20.0), SyncEdge("b", "a", -10, 19.0)],
             reference_media_id="a",
         )
+
+
+def test_resolves_sub_frame_offsets_in_seconds_before_rounding_frames() -> None:
+    anchors = resolve_sync_anchors(
+        ["a", "b", "c"],
+        [
+            SyncEdge("a", "b", 18, 20.0, offset_seconds=0.725),
+            SyncEdge("b", "c", 8, 19.0, offset_seconds=0.305),
+        ],
+        reference_media_id="a",
+        sequence_fps_num=25,
+        sequence_fps_den=1,
+    )
+    by_id = {item.media_id: item for item in anchors}
+    assert by_id["a"].offset_seconds == pytest.approx(0.0)
+    assert by_id["b"].offset_seconds == pytest.approx(0.725)
+    assert by_id["c"].offset_seconds == pytest.approx(1.03)
+    assert by_id["b"].offset_frames == 18
+    assert by_id["c"].offset_frames == 26
