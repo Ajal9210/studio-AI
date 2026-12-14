@@ -185,10 +185,14 @@ function Invoke-Stage {
         New-Item -ItemType Directory -Path $stageParent -Force | Out-Null
     }
     New-Item -ItemType Directory -Path $stage -Force:$false | Out-Null
+    $stagedSourceRoot = Join-Path $stage 'source'
+    $stagedOutputRoot = Join-Path $stage 'output'
+    $evidenceRoot = Join-Path $stage 'evidence'
+    New-Item -ItemType Directory -Path $stagedSourceRoot, $stagedOutputRoot, $evidenceRoot -Force | Out-Null
     $entries = @()
     foreach ($file in $selected) {
         $before = Get-Sha256 $file.FullPath
-        $destination = Join-Path $stage $file.Relative
+        $destination = Join-Path $stagedSourceRoot $file.Relative
         $destinationParent = Split-Path -Parent $destination
         if (-not (Test-Path -LiteralPath $destinationParent)) {
             New-Item -ItemType Directory -Path $destinationParent -Force | Out-Null
@@ -212,7 +216,10 @@ function Invoke-Stage {
     $manifest = [pscustomobject]@{
         schema = 'studio-ai-real-test-media-v1'
         created_utc = [DateTime]::UtcNow.ToString('o')
-        source_root = $source
+        original_source_root = $source
+        staged_source_root = $stagedSourceRoot
+        output_root = $stagedOutputRoot
+        evidence_root = $evidenceRoot
         stage_root = $stage
         original_media_policy = 'read-only; never modify originals'
         protected_project = $protectedProjectRecord
@@ -268,7 +275,8 @@ function Invoke-Verify {
         protected_project = $protectedProjectResult
         result = if ($failures.Count -eq 0) { 'PASS' } else { 'FAIL' }
     }
-    $reportPath = Join-Path $manifest.stage_root 'media-integrity-verification.json'
+    $evidenceRoot = if ($manifest.evidence_root) { [string]$manifest.evidence_root } else { [string]$manifest.stage_root }
+    $reportPath = Join-Path $evidenceRoot 'media-integrity-verification.json'
     $report | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $reportPath -Encoding UTF8
     Write-Host ("Integrity result: {0}; report: {1}" -f $report.result, $reportPath)
     if ($failures.Count -gt 0) { throw 'Media integrity verification failed. Do not continue with the real test.' }
