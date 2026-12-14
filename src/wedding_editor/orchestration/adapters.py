@@ -158,7 +158,15 @@ def create_default_registry(
     def camera_sync(context: Any) -> StageResult:
         profile = profile_for(context)
         if "camera_sync" not in profile.analysis_modules:
-            context.artifacts["sync_report"] = {"status": "skipped_by_profile"}
+            skipped_report = {
+                "schema": "studio-ai-multicam-sync/2",
+                "status": "skipped_by_profile",
+                "reason": "Camera synchronization is disabled by this creative profile.",
+                "source_policy": "read_only",
+                "timeline_alignment_applied": False,
+            }
+            context.artifacts["sync_report"] = skipped_report
+            context.writer.write_json("sync_report.json", skipped_report)
             return StageResult(
                 module_id="camera_sync",
                 status=StageStatus.SKIPPED,
@@ -430,7 +438,11 @@ def create_default_registry(
                 "creative_plan.json",
                 "sync_report.json",
             ),
-            output_refs=("edl.json", xml_reference),
+            output_refs=(
+                ("edl.json", "edl_v3.json", "media_manifest.json", xml_reference)
+                if timeline_mode == "synchronized_multicamera_source"
+                else ("edl.json", xml_reference)
+            ),
             warnings=(
                 (
                     "Synchronized source-camera tracks exported; AI-selected final camera "
