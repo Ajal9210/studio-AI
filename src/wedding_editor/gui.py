@@ -951,6 +951,12 @@ class WeddingEditorWindow:
                 if inspection_path.is_file()
                 else {}
             )
+            source_xml_ref = inspection.get("source_timeline_xml")
+            source_xml_path = (
+                writer.path(source_xml_ref)
+                if isinstance(source_xml_ref, str)
+                else None
+            )
             report = {
                 "schema": "studio-ai-core-gui-run/1",
                 "job_id": str(result.job_id),
@@ -965,7 +971,11 @@ class WeddingEditorWindow:
                     else None
                 ),
                 "timeline_mode": inspection.get("timeline_mode", "unknown"),
-                "source_timeline_xml": inspection.get("source_timeline_xml"),
+                "source_timeline_xml": (
+                    str(source_xml_path)
+                    if source_xml_path is not None and source_xml_path.is_file()
+                    else None
+                ),
                 "multicamera_source_timeline_exported": inspection.get(
                     "multicamera_source_timeline_exported", False
                 ),
@@ -996,9 +1006,8 @@ class WeddingEditorWindow:
                     {
                         "premiere_xml": str(premiere_xml),
                         "source_timeline_xml": (
-                            str(writer.path(inspection["source_timeline_xml"]))
-                            if isinstance(inspection.get("source_timeline_xml"), str)
-                            and writer.path(inspection["source_timeline_xml"]).is_file()
+                            str(source_xml_path)
+                            if source_xml_path is not None and source_xml_path.is_file()
                             else None
                         ),
                         "timeline_mode": inspection.get("timeline_mode", "unknown"),
