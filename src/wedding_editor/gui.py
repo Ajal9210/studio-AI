@@ -1076,7 +1076,8 @@ class WeddingEditorWindow:
                 f"AI final camera cut: {'ha' if payload['ai_edit_cut_applied'] else 'hali yo'q'}\n"
                 f"Angle selection: {payload['camera_angle_selection_method']}\n"
                 f"Premiere XML: {self.auto_xml_path}\n"
-                "Premiere'ga uzatish tugmasi orqali yuboring; import CEP panelida tasdiqlanadi."
+                f"Source XML: {self.source_xml_path or 'mavjud emas'}\n"
+                "Kerakli XML'ni Premiere'ga uzating; import CEP panelida tasdiqlanadi."
             )
         )
 
