@@ -22,6 +22,7 @@ def test_default_registry_exposes_only_real_local_pipeline_modules(tmp_path: Pat
         "quality_scoring",
         "creative_director",
         "editing_engine",
+        "audio_engine",
         "quality_inspector",
     )
 
