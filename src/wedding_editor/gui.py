@@ -845,9 +845,12 @@ class WeddingEditorWindow:
             return
         approved = messagebox.askyesno(
             "Studio AI Core 1.1",
-            f"{video_count} ta videoni AI Core orqali tahlil va sinxronlashga ruxsat berasizmi?\n\n"
-            "Natijalar yangi output papkasiga yoziladi. Original videolar va Premiere "
-            "loyihasi o'zgartirilmaydi. Premiere importi alohida tasdiqlanadi.",
+            f"{video_count} ta videodan AI Core camera-angle tanlovi va sinxron source "
+            "timeline yaratishiga ruxsat berasizmi?\n\n"
+            "AI cut hozircha vizual sifat bahosiga asoslanadi va video-only bo'ladi; "
+            "original kamera audiosi alohida source timeline'da qoladi. Natijalar yangi "
+            "output papkasiga yoziladi. Original videolar va Premiere loyihasi "
+            "o'zgartirilmaydi. Import har bir XML uchun alohida tasdiqlanadi.",
             parent=self.root,
         )
         if not approved:
