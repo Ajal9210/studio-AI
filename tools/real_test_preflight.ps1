@@ -41,6 +41,23 @@ function Test-ChildPath {
     return $candidateFull.StartsWith($parentFull, [System.StringComparison]::OrdinalIgnoreCase)
 }
 
+function Assert-NoReparsePath {
+    param([string]$Root, [string]$Candidate)
+    $rootFull = Get-FullPath $Root
+    $cursor = Get-FullPath $Candidate
+    if ($cursor -ne $rootFull -and -not (Test-ChildPath $rootFull $cursor)) {
+        throw "Path is not contained by its expected root: $Candidate"
+    }
+    while ($true) {
+        $node = Get-Item -LiteralPath $cursor -Force
+        if (($node.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+            throw "Reparse point/junction rejected in protected path: $cursor"
+        }
+        if ($cursor -eq $rootFull) { break }
+        $cursor = Split-Path -Parent $cursor
+    }
+}
+
 function Invoke-Preflight {
     $failed = 0
     Write-Host 'Studio AI real-test preflight (read-only)' -ForegroundColor Cyan
@@ -129,6 +146,7 @@ function Invoke-Stage {
 
     $source = Get-FullPath $SourceRoot
     if (-not (Test-Path -LiteralPath $source -PathType Container)) { throw "Source root not found: $source" }
+    Assert-NoReparsePath -Root $source -Candidate $source
     $stage = Get-FullPath $StageRoot
     $stageDriveRoot = [System.IO.Path]::GetPathRoot($stage).TrimEnd([System.IO.Path]::DirectorySeparatorChar)
     if ($stage -eq $stageDriveRoot) { throw 'StageRoot cannot be a drive root.' }
@@ -163,17 +181,20 @@ function Invoke-Stage {
         $candidate = [System.IO.Path]::GetFullPath((Join-Path $source $relative))
         if (-not (Test-ChildPath $source $candidate)) { throw "Path escapes SourceRoot: $relative" }
         if (-not (Test-Path -LiteralPath $candidate -PathType Leaf)) { throw "Source file not found: $relative" }
+        Assert-NoReparsePath -Root $source -Candidate $candidate
         $item = Get-Item -LiteralPath $candidate -Force
-        if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
-            throw "Reparse points/symlinks are not allowed in staged media: $relative"
-        }
         if ($AllowedExtensions -notcontains $item.Extension.ToLowerInvariant()) {
             throw "Unsupported media extension: $relative"
         }
-        if (@($selected | Where-Object { $_.Relative -eq $relative }).Count -gt 0) {
+        $segments = @($relative -split '[\\/]+')
+        if ($segments -contains '..' -or $segments -contains '.') {
+            throw "Relative media path cannot contain dot-navigation: $relative"
+        }
+        $relativeKey = $relative.Replace('/','\\').ToLowerInvariant()
+        if (@($selected | Where-Object { $_.Key -eq $relativeKey }).Count -gt 0) {
             throw "Duplicate media selection: $relative"
         }
-        $selected += [pscustomobject]@{ Relative=$relative; FullPath=$candidate; Length=[int64]$item.Length }
+        $selected += [pscustomobject]@{ Relative=$relative; Key=$relativeKey; FullPath=$candidate; Length=[int64]$item.Length }
         $totalBytes += [int64]$item.Length
     }
 
