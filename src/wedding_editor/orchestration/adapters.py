@@ -154,6 +154,7 @@ def create_default_registry(
     def camera_sync(context: Any) -> StageResult:
         profile = profile_for(context)
         if "camera_sync" not in profile.analysis_modules:
+            context.artifacts["sync_report"] = {"status": "skipped_by_profile"}
             return StageResult(
                 module_id="camera_sync",
                 status=StageStatus.SKIPPED,
