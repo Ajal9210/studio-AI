@@ -1,8 +1,4 @@
-"""AI Core orchestration contracts and lifecycle primitives.
-
-The package is additive: existing analysis, editing and render modules remain
-independent and are wrapped by adapters in later implementation steps.
-"""
+"""AI Core orchestration contracts, lifecycle primitives and execution engine."""
 
 from __future__ import annotations
 
@@ -14,16 +10,28 @@ from .contracts import (
     StageResult,
     StageStatus,
 )
-from .state_machine import InvalidJobTransitionError, allowed_transitions, can_transition
+from .engine import JobExecutionContext, JobExecutionError, JobExecutionResult, run_job
+from .registry import ModuleRegistry, ModuleRegistryError
+from .state_machine import (
+    InvalidJobTransitionError,
+    allowed_transitions,
+    can_transition,
+)
 
 __all__ = [
     "InvalidJobTransitionError",
     "JobCheckpoint",
+    "JobExecutionContext",
+    "JobExecutionError",
+    "JobExecutionResult",
     "JobRequest",
     "JobState",
+    "ModuleRegistry",
+    "ModuleRegistryError",
     "ModuleSpec",
     "StageResult",
     "StageStatus",
     "allowed_transitions",
     "can_transition",
+    "run_job",
 ]
