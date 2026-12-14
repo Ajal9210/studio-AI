@@ -69,8 +69,8 @@ foreach ($relative in $MediaFiles) {
     $seen[$key] = $true
 
     $beforeHash = Get-Sha256 $target
-    $args = @('-v','error','-show_format','-show_streams','-of','json',$target)
-    $raw = & $ffprobe @args
+    $ffprobeArgs = @('-v','error','-show_format','-show_streams','-of','json',$target)
+    $raw = & $ffprobe @ffprobeArgs
     $exitCode = $LASTEXITCODE
     if ($exitCode -ne 0) { throw "FFprobe failed for $relative (exit $exitCode). No inventory published." }
     $jsonText = ($raw | Out-String).Trim()
