@@ -84,6 +84,10 @@ explicit import confirmation for each sequence. Human review remains mandatory.
   visual quality scores outside `[0, 1]` are rejected instead of silently ranked.
 - Added GUI tests for AI Core approval, background worker result handling, and XML
   handoff reporting in `tests/unit/test_gui_window.py`.
+- Added a split-recording regression test that verifies two independently synced
+  reference-camera files provide continuous linked audio across adjacent AI video cuts.
+- CLI and desktop AI Core reports now expose camera-switch count, original-audio inclusion,
+  audio clip count, and reference-audio coverage ratio.
 - The AI multicamera cut now maps the synchronized reference camera's original audio
   per selected video cut, including across independently synchronized split recordings.
   A source segment is used only when it fully covers the selected interval and has
