@@ -499,7 +499,7 @@ B1.7 — audio gain/pan/fade keyframe mapping va qolgan transition’lar uchun F
 ## 21. B6 — creative profile’dan V3 timeline template’ga mapping (2026-11-14)
 
 ### Profile konfiguratsiyasi
-- creative_profiles.yaml dagi yetti profil uchun timeline_tracks ochiq va deklarativ belgilandi.
+- creative_profiles.yaml dagi sakkiz profil uchun timeline_tracks ochiq va deklarativ belgilandi.
 - Har bir profil MAIN_VIDEO trekini aynan bir marta oladi; duplicate role rad etiladi.
 - VIDEO va AUDIO trek indekslari alohida, har biri 1 dan boshlab uzluksiz yaratiladi.
 - Wedding va Event: MAIN_VIDEO, BROLL, ORIGINAL_AUDIO, VOICEOVER, MUSIC, SFX; Wedding qo‘shimcha OVERLAY oladi.
