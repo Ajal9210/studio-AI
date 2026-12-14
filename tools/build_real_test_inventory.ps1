@@ -12,12 +12,20 @@ $AllowedExtensions = @('.mp4', '.mov', '.m4v', '.avi', '.mkv', '.mts', '.m2ts', 
 
 function Get-FullPath {
     param([string]$Value)
-    return [System.IO.Path]::GetFullPath($Value).TrimEnd([System.IO.Path]::DirectorySeparatorChar, [System.IO.Path]::AltDirectorySeparatorChar)
+    $full = [System.IO.Path]::GetFullPath($Value)
+    $root = [System.IO.Path]::GetPathRoot($full)
+    if ($full.Length -gt $root.Length) {
+        $full = $full.TrimEnd([System.IO.Path]::DirectorySeparatorChar, [System.IO.Path]::AltDirectorySeparatorChar)
+    }
+    return $full
 }
 
 function Test-ChildPath {
     param([string]$Parent, [string]$Candidate)
-    $prefix = (Get-FullPath $Parent) + [System.IO.Path]::DirectorySeparatorChar
+    $prefix = Get-FullPath $Parent
+    if ($prefix -ne [System.IO.Path]::GetPathRoot($prefix)) {
+        $prefix += [System.IO.Path]::DirectorySeparatorChar
+    }
     return (Get-FullPath $Candidate).StartsWith($prefix, [System.StringComparison]::OrdinalIgnoreCase)
 }
 
