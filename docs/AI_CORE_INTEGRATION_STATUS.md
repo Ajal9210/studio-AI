@@ -34,7 +34,7 @@ complete:
 - Speech transcription, subtitle generation and animated Text Engine.
 - Motion Engine and motion-graphics generation.
 - Automatic queuing of the AI Core XML artifact into the Premiere Bridge. The existing bridge still requires an explicit user-confirmed import action.
-- Smarter editorial selection across synchronized camera angles (current mapping preserves synchronized camera lanes and source ranges; AI angle-choice decisions are not model-backed).
+- AI-selected final camera cuts and angle switching on top of the synchronized source-camera sequence.
 - Recovery/resume from a persisted checkpoint (checkpoint writing exists; resume
   execution and idempotent replay still require implementation and tests).
 - End-to-end Windows/Premiere validation on the target editing PC.
@@ -44,10 +44,12 @@ when the camera-sync module returns a verified `synchronized` report, the editin
 adapter reuses the existing multicamera placement builder, converts its editable
 project to Timeline V3, validates the media manifest and SOURCE paths, and writes
 `premiere/StudioAI_Multicam_Timeline.xml`. The quality inspector parses the XML and
-requires at least two video tracks before reporting multicamera export. When sync
-is unavailable or requires review, AI Core retains the sequential single-track
-fallback and marks `multicamera_timeline_applied=false`. Neither path imports into
-or modifies the active Premiere project.
+requires at least two video tracks before reporting a synchronized source timeline.
+This is not yet the final AI-directed cut: `ai_edit_cut_applied=false`, and camera
+angle selection/switching remains unimplemented. When sync is unavailable or
+requires review, AI Core retains the sequential single-track fallback and marks
+`multicamera_source_timeline_exported=false`. Neither path imports into or modifies
+the active Premiere project.
 
 ## Safety boundary
 
