@@ -1,0 +1,321 @@
+"""Deterministic best-angle cut planning from synchronized camera media.
+
+The planner uses measured per-file sync placements and existing visual quality
+scores. It does not claim semantic event understanding or generative editing.
+"""
+from __future__ import annotations
+
+import math
+from fractions import Fraction
+from typing import Any
+
+from wedding_editor.core.creative_profiles import CreativeProfile
+from wedding_editor.core.errors import MediaError
+from wedding_editor.core.timeline_v3 import (
+    TimelineSequence,
+    TimelineTrack,
+    TimelineV3,
+    VideoClip,
+)
+
+from .media_model import build_media_file
+from .shots_io import ShotsDocument
+
+
+def _round_fraction(value: Fraction) -> int:
+    if value < 0:
+        raise MediaError("Multicamera edit timing cannot be negative.")
+    return (2 * value.numerator + value.denominator) // (2 * value.denominator)
+
+
+def build_ai_multicam_edit_timeline(
+    documents: tuple[ShotsDocument, ...],
+    quality_report: dict[str, Any],
+    sync_report: dict[str, Any],
+    media_records: list[dict[str, Any]],
+    *,
+    profile: CreativeProfile,
+) -> tuple[TimelineV3, dict[str, Any]]:
+    """Select the strongest synchronized camera angle for each timeline span.
+
+    Selected shots are mapped from source-frame time into the measured sync
+    sequence clock. Overlapping candidates are compared by their existing
+    quality score, with a small continuity preference to avoid needless angle
+    changes. Gaps are omitted and the chosen spans are compacted into a
+    contiguous MAIN_VIDEO edit. The result is video-only; original audio remains
+    available in the separately exported synchronized source-camera sequence.
+    """
+    if sync_report.get("status") != "synchronized":
+        raise MediaError("AI multicamera edit requires a verified synchronized report.")
+
+    raw_files = sync_report.get("files")
+    if not isinstance(raw_files, list) or not raw_files:
+        raise MediaError("Synchronized report has no file placements.")
+    placements: dict[str, dict[str, Any]] = {}
+    for item in raw_files:
+        if not isinstance(item, dict) or item.get("placement_status") != "placed":
+            continue
+        media_id = item.get("media_id")
+        if not isinstance(media_id, str) or not media_id:
+            raise MediaError("Synchronized placement has an invalid media_id.")
+        if media_id in placements:
+            raise MediaError(f"Duplicate synchronized placement: {media_id}")
+        placements[media_id] = item
+
+    records_by_id = {
+        str(item["id"]): item
+        for item in media_records
+        if isinstance(item, dict) and isinstance(item.get("id"), str)
+    }
+    selected_raw = quality_report.get("selected_shot_ids")
+    score_rows = quality_report.get("shots")
+    if not isinstance(selected_raw, list) or not selected_raw:
+        raise MediaError("Quality report has no selected shots for multicamera editing.")
+    if not isinstance(score_rows, list):
+        raise MediaError("Quality report has no per-shot quality scores.")
+    selected_ids = {str(item) for item in selected_raw}
+    scores: dict[str, float] = {}
+    for row in score_rows:
+        if not isinstance(row, dict):
+            continue
+        shot_id = row.get("shot_id")
+        score = row.get("total")
+        if (
+            isinstance(shot_id, str)
+            and isinstance(score, (int, float))
+            and not isinstance(score, bool)
+            and math.isfinite(float(score))
+        ):
+            scores[shot_id] = float(score)
+
+    sequence_fps = Fraction(profile.fps_num, profile.fps_den)
+    candidates: list[dict[str, Any]] = []
+    for document in documents:
+        placement = placements.get(document.media_id)
+        record = records_by_id.get(document.media_id)
+        if placement is None or record is None:
+            continue
+        media = build_media_file(record)
+        values = (
+            placement.get("src_in_frames"),
+            placement.get("src_out_frames"),
+            placement.get("rec_in_frames"),
+            placement.get("rec_out_frames"),
+        )
+        if any(not isinstance(value, int) or isinstance(value, bool) for value in values):
+            raise MediaError(f"Invalid sync placement timing for {document.media_id}.")
+        src_in, src_out, rec_in, rec_out = values
+        if src_out <= src_in or rec_out <= rec_in:
+            raise MediaError(f"Empty sync placement for {document.media_id}.")
+        source_fps = Fraction(document.fps_num, document.fps_den)
+        placement_source_end = min(src_out, document.duration_frames)
+        for shot in document.shots:
+            if shot.id not in selected_ids:
+                continue
+            score = scores.get(shot.id)
+            if score is None:
+                raise MediaError(f"Selected shot has no quality score: {shot.id}")
+            source_start = max(shot.start_frame, src_in)
+            source_end = min(shot.end_frame, placement_source_end)
+            if source_end <= source_start:
+                continue
+            global_start = rec_in + _round_fraction(
+                Fraction(source_start - src_in) * sequence_fps / source_fps
+            )
+            global_end = rec_in + _round_fraction(
+                Fraction(source_end - src_in) * sequence_fps / source_fps
+            )
+            global_end = min(global_end, rec_out)
+            if global_end <= global_start:
+                continue
+            candidates.append(
+                {
+                    "shot_id": shot.id,
+                    "media_id": document.media_id,
+                    "camera": media.camera,
+                    "score": score,
+                    "source_start": source_start,
+                    "source_end": source_end,
+                    "source_fps_num": document.fps_num,
+                    "source_fps_den": document.fps_den,
+                    "source_duration_frames": document.duration_frames,
+                    "global_start": global_start,
+                    "global_end": global_end,
+                }
+            )
+
+    if not candidates:
+        raise MediaError("No selected shots overlap verified synchronized placements.")
+
+    boundaries = sorted(
+        {
+            value
+            for candidate in candidates
+            for value in (candidate["global_start"], candidate["global_end"])
+        }
+    )
+    minimum_frames = max(1, math.ceil(profile.shot_min_seconds * float(sequence_fps)))
+    maximum_frames = max(minimum_frames, math.floor(profile.shot_max_seconds * float(sequence_fps)))
+    chosen: list[dict[str, Any]] = []
+    current: dict[str, Any] | None = None
+    current_start = 0
+    current_end = 0
+    reference_id = str(sync_report.get("reference_media_id", ""))
+
+    def finish_current() -> None:
+        if current is not None and current_end > current_start:
+            chosen.append(
+                {
+                    **current,
+                    "global_start": current_start,
+                    "global_end": current_end,
+                }
+            )
+
+    for start, end in zip(boundaries, boundaries[1:]):
+        if end <= start:
+            continue
+        covering = [
+            candidate
+            for candidate in candidates
+            if candidate["global_start"] <= start and candidate["global_end"] >= end
+        ]
+        if not covering:
+            finish_current()
+            current = None
+            continue
+        ranked = sorted(
+            covering,
+            key=lambda candidate: (
+                -candidate["score"],
+                candidate["media_id"] != reference_id,
+                candidate["camera"],
+                candidate["shot_id"],
+            ),
+        )
+        best = ranked[0]
+        if current is not None:
+            current_duration = start - current_start
+            current_still_covers = current["global_end"] >= end
+            current_candidate = next(
+                (item for item in covering if item["shot_id"] == current["shot_id"]),
+                None,
+            )
+            if current_candidate is not None:
+                if (
+                    current_candidate["score"] >= best["score"] - 0.03
+                    or current_duration < minimum_frames
+                    or (
+                        current_duration < maximum_frames
+                        and best["shot_id"] == current["shot_id"]
+                    )
+                ):
+                    best = current_candidate
+            elif current_still_covers and current_duration < minimum_frames:
+                best = current
+        if current is not None and best["shot_id"] == current["shot_id"]:
+            current_end = end
+            continue
+        finish_current()
+        current = best
+        current_start = start
+        current_end = end
+
+    finish_current()
+    if not chosen:
+        raise MediaError("Multicamera angle selection produced an empty edit.")
+
+    track = TimelineTrack(
+        track_id="ai-edit-main",
+        media_type="VIDEO",
+        role="MAIN_VIDEO",
+        index=1,
+        name="AI Selected Camera Cut",
+    )
+    clips: list[VideoClip] = []
+    decisions: list[dict[str, Any]] = []
+    record_cursor = 0
+    for index, segment in enumerate(chosen, start=1):
+        source_fps = Fraction(
+            segment["source_fps_num"],
+            segment["source_fps_den"],
+        )
+        global_start = segment["global_start"]
+        global_end = segment["global_end"]
+        record_duration = global_end - global_start
+        source_start = segment["source_start"] + _round_fraction(
+            Fraction(global_start - segment["global_start"]) * source_fps / sequence_fps
+        )
+        source_end = source_start + _round_fraction(
+            Fraction(record_duration) * source_fps / sequence_fps
+        )
+        source_end = min(source_end, segment["source_end"])
+        if source_end <= source_start:
+            continue
+        record_end = record_cursor + record_duration
+        clip_id = f"ai-camera-cut-{index:04d}"
+        clips.append(
+            VideoClip(
+                clip_id=clip_id,
+                track_id=track.track_id,
+                media_id=segment["media_id"],
+                source_in_frames=source_start,
+                source_out_frames=source_end,
+                source_duration_frames=segment["source_duration_frames"],
+                source_fps_num=segment["source_fps_num"],
+                source_fps_den=segment["source_fps_den"],
+                record_in_frames=record_cursor,
+                record_out_frames=record_end,
+            )
+        )
+        decisions.append(
+            {
+                "clip_id": clip_id,
+                "shot_id": segment["shot_id"],
+                "media_id": segment["media_id"],
+                "camera": segment["camera"],
+                "quality_score": segment["score"],
+                "sync_start_frame": global_start,
+                "sync_end_frame": global_end,
+                "source_in_frames": source_start,
+                "source_out_frames": source_end,
+                "record_in_frames": record_cursor,
+                "record_out_frames": record_end,
+            }
+        )
+        record_cursor = record_end
+
+    if not clips:
+        raise MediaError("Multicamera edit could not produce valid video clips.")
+    timeline = TimelineV3(
+        sequence=TimelineSequence(
+            fps_num=profile.fps_num,
+            fps_den=profile.fps_den,
+            width=profile.width,
+            height=profile.height,
+            audio_sample_rate=48000,
+        ),
+        tracks=(track,),
+        clips=tuple(clips),
+    )
+    report = {
+        "schema": "studio-ai-camera-cut/1",
+        "status": "planned",
+        "method": "synchronized_visual_quality_heuristic",
+        "semantic_ai_used": False,
+        "audio_included": False,
+        "source_timeline_reference": "premiere/StudioAI_Multicam_Source_Timeline.xml",
+        "selected_candidate_count": len(candidates),
+        "cut_count": len(clips),
+        "camera_switch_count": sum(
+            left["media_id"] != right["media_id"]
+            for left, right in zip(decisions, decisions[1:])
+        ),
+        "duration_frames": timeline.total_frames,
+        "decisions": decisions,
+        "human_review_required": True,
+    }
+    return timeline, report
+
+
+__all__ = ["build_ai_multicam_edit_timeline"]
