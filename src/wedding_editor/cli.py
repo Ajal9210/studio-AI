@@ -34,6 +34,7 @@ from .core.models import EDLSchema
 from .core.policy import PathRole, ProtectionPolicy, build_policy
 from .core.runtime_guard import install_runtime_audit_hook
 from .core.safe_io import SafeWriter
+from .core.subtitles import TranscriptDocument, transcript_to_srt
 from .doctor import Check, has_failures, run_doctor
 from .orchestration import JobRequest, JobState, run_profile_job
 from .premiere_bridge import PremiereBridge
@@ -184,6 +185,67 @@ def _claim_run_dir(output_root: Path) -> SafeWriter:
         return writer
     err_console.print("[red]Run papkasini yaratib bo'lmadi:[/red] nom to'qnashuvi.")
     raise typer.Exit(code=2)
+
+
+subtitles_app = typer.Typer(
+    name="subtitles",
+    help="Tekshirilgan transkriptdan SRT subtitr faylini yaratish.",
+    no_args_is_help=True,
+)
+app.add_typer(subtitles_app, name="subtitles")
+
+
+@subtitles_app.command("build")
+def subtitles_build(
+    transcript: Annotated[
+        Path,
+        typer.Option(
+            "--transcript",
+            "-t",
+            exists=True,
+            dir_okay=False,
+            readable=True,
+            help="studio-ai-transcript/1 formatidagi UTF-8 JSON fayli.",
+        ),
+    ],
+    config: _ConfigOption = None,
+) -> None:
+    """Tayyor transkriptni SRT formatiga aylantiradi; ASR bajarmaydi."""
+    cfg = _load_config_or_exit(config)
+    policy = _build_policy_or_exit(cfg)
+    source_path = transcript.resolve(strict=True)
+    if policy.role_of(source_path) not in {PathRole.SOURCE, PathRole.OUTPUT}:
+        err_console.print("[red]Transkript tasdiqlangan SOURCE yoki OUTPUT ichida bo'lishi kerak.[/red]")
+        raise typer.Exit(code=2)
+    try:
+        document = TranscriptDocument.model_validate_json(source_path.read_text(encoding="utf-8"))
+        srt_text = transcript_to_srt(document)
+    except (OSError, UnicodeError, ValidationError, ValueError) as exc:
+        err_console.print(f"[red]Transkript validatsiyasi xatosi:[/red] {exc}")
+        raise typer.Exit(code=1) from exc
+
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    for suffix in range(1, 6):
+        tail = "" if suffix == 1 else f"-{suffix}"
+        writer = SafeWriter(policy.output_root / f"subtitles-{stamp}{tail}")
+        try:
+            writer.ensure_root(fresh=True)
+        except FileExistsError:
+            continue
+        break
+    else:
+        err_console.print("[red]Subtitr output papkasini yaratib bo'lmadi.[/red]")
+        raise typer.Exit(code=2)
+
+    try:
+        output_path = writer.write_text("subtitles.srt", srt_text, encoding="utf-8")
+    except WeddingEditorError as exc:
+        err_console.print(f"[red]SRT yozish xatosi:[/red] {exc}")
+        raise typer.Exit(code=1) from exc
+    console.print(f"SRT: [bold]{output_path}[/bold]", soft_wrap=True)
+    console.print(f"Subtitrlar: {len(document.segments)} ta")
+    console.print("ASR bajarilmadi: matn va timecode tayyor transkriptdan olindi.")
+    console.print("Asl transkript va media fayllari o'zgartirilmadi.")
 
 
 _ConfigOption = Annotated[
