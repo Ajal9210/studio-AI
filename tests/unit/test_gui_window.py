@@ -143,6 +143,7 @@ def test_window_builds_core_widgets(window: WeddingEditorWindow) -> None:
     assert isinstance(window.diag, tk.Text)
     assert str(window.render_button.cget("state")) != "disabled"
     assert str(window.send_premiere_button.cget("state")) == "disabled"
+    assert str(window.send_source_premiere_button.cget("state")) == "disabled"
     assert str(window.diag.cget("state")) == "disabled"
 
 
@@ -511,6 +512,7 @@ def test_ai_core_worker_returns_reviewable_xml(
     policy = build_policy(sources=(source,), output_root=output)
     writer = SafeWriter(output)
     xml_ref = "premiere/StudioAI_AI_Edit_Timeline.xml"
+    source_xml_ref = "premiere/StudioAI_Multicam_Source_Timeline.xml"
     stage = StageResult(
         module_id="editing_engine",
         status=StageStatus.COMPLETED,
@@ -532,10 +534,15 @@ def test_ai_core_worker_returns_reviewable_xml(
             xml_ref,
             '<?xml version="1.0"?><xmeml version="5"><sequence/></xmeml>',
         )
+        writer.write_text(
+            source_xml_ref,
+            '<?xml version="1.0"?><xmeml version="5"><sequence/></xmeml>',
+        )
         writer.write_json(
             "quality_inspection.json",
             {
                 "timeline_mode": "ai_multicam_cut_with_source_sequence",
+                "source_timeline_xml": source_xml_ref,
                 "multicamera_source_timeline_exported": True,
                 "ai_edit_cut_applied": True,
                 "sync_status": "synchronized",
@@ -641,7 +648,12 @@ def test_poll_ai_core_result_enables_premiere_handoff(
 ) -> None:
     assert config.output_root is not None
     xml = config.output_root / "ai-core-multicam.xml"
+    source_xml = config.output_root / "ai-core-source.xml"
     xml.write_text(
+        '<?xml version="1.0"?><xmeml version="5"><sequence/></xmeml>',
+        encoding="utf-8",
+    )
+    source_xml.write_text(
         '<?xml version="1.0"?><xmeml version="5"><sequence/></xmeml>',
         encoding="utf-8",
     )
@@ -651,6 +663,7 @@ def test_poll_ai_core_result_enables_premiere_handoff(
             "complete",
             {
                 "premiere_xml": str(xml),
+                "source_timeline_xml": str(source_xml),
                 "timeline_mode": "ai_multicam_cut_with_source_sequence",
                 "multicamera_source_timeline_exported": True,
                 "ai_edit_cut_applied": True,
@@ -665,6 +678,8 @@ def test_poll_ai_core_result_enables_premiere_handoff(
     assert window.auto_running is False
     assert window.auto_xml_path == xml
     assert str(window.send_premiere_button.cget("state")) == "normal"
+    assert window.source_xml_path == source_xml
+    assert str(window.send_source_premiere_button.cget("state")) == "normal"
     assert "AI final camera cut: ha" in str(window.preview_status.cget("text"))
 
 
@@ -741,6 +756,36 @@ def test_start_premiere_bridge_reports_os_error(
 
     assert window.premiere_bridge is None
     assert "Bridge ishga tushmadi: port band" in str(window.preview_status.cget("text"))
+
+
+def test_send_source_to_premiere_requires_bridge(
+    window: WeddingEditorWindow, config: AppConfig
+) -> None:
+    assert config.output_root is not None
+    source_xml = config.output_root / "source.xml"
+    source_xml.write_text("<xmeml/>", encoding="utf-8")
+    window.source_xml_path = source_xml
+
+    window.send_source_to_premiere()
+
+    assert "Avval Premiere Bridge'ni yoqing" in str(window.preview_status.cget("text"))
+
+
+def test_send_source_to_premiere_queues_command(
+    window: WeddingEditorWindow, config: AppConfig
+) -> None:
+    assert config.output_root is not None
+    source_xml = config.output_root / "source.xml"
+    source_xml.write_text("<xmeml/>", encoding="utf-8")
+    bridge = FakeBridge()
+    window.premiere_bridge = bridge  # type: ignore[assignment]
+    window.source_xml_path = source_xml
+
+    window.send_source_to_premiere()
+
+    assert "Multicam source XML Premiere paneliga yuborildi" in str(
+        window.preview_status.cget("text")
+    )
 
 
 def test_send_to_premiere_requires_bridge(window: WeddingEditorWindow) -> None:
