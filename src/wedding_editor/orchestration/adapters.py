@@ -693,10 +693,22 @@ def create_default_registry(
         }
         context.writer.write_json("quality_inspection.json", report)
         context.artifacts["quality_inspection"] = report
+        inspection_inputs = [
+            "edl.json",
+            "quality_report.json",
+            "audio_plan.json",
+            "sync_report.json",
+        ]
+        if isinstance(xml_reference, str):
+            inspection_inputs.append(xml_reference)
+        if isinstance(source_xml_reference, str):
+            inspection_inputs.append(source_xml_reference)
+        if camera_cut_report:
+            inspection_inputs.append("camera_cut_decisions.json")
         return StageResult(
             module_id="quality_inspector",
             status=StageStatus.COMPLETED,
-            input_refs=("edl.json", "quality_report.json", "audio_plan.json"),
+            input_refs=tuple(inspection_inputs),
             output_refs=("quality_inspection.json",),
             warnings=tuple(warnings),
             confidence=1.0,
