@@ -639,11 +639,13 @@ def create_default_registry(
         )
         camera_cut_report = context.artifacts.get("camera_cut_report") or {}
         audio_expected = bool(camera_cut_report.get("audio_included", False))
+        expected_audio_clip_count = int(camera_cut_report.get("audio_clip_count", 0))
         ai_edit_audio_valid = (
             not audio_expected
             or (
                 ai_edit_audio_track_count == 1
-                and ai_edit_audio_clip_count == ai_edit_clip_count
+                and expected_audio_clip_count > 0
+                and ai_edit_audio_clip_count == expected_audio_clip_count
             )
         )
         checks = {
