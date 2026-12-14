@@ -144,3 +144,30 @@ def test_non_overlapping_split_files_reuse_camera_track() -> None:
     anchors = [SyncAnchor("part1", 0, 20.0), SyncAnchor("part2", 100, 20.0)]
     plan = build_multicam_timeline_plan(media, anchors, sequence_fps_num=25)
     assert len({p.track for p in plan.placements}) == 1
+
+
+def test_sub_frame_offset_is_retained_until_timeline_frame_conversion() -> None:
+    media = [_media("precise", "CAM_A")]
+    plan = build_multicam_timeline_plan(
+        media,
+        [SyncAnchor("precise", 18, 20.0, offset_seconds=0.725)],
+        sequence_fps_num=25,
+    )
+    placement = plan.placements[0]
+    assert placement.sync_offset_frames == 18
+    assert placement.sync_offset_seconds == pytest.approx(0.725)
+    assert placement.rec_in_frames == 18
+
+
+def test_negative_sub_frame_offset_trims_source_using_precise_seconds() -> None:
+    media = [_media("early-precise", "CAM_A")]
+    plan = build_multicam_timeline_plan(
+        media,
+        [SyncAnchor("early-precise", -18, 20.0, offset_seconds=-0.725)],
+        sequence_fps_num=25,
+    )
+    placement = plan.placements[0]
+    assert placement.sync_offset_seconds == pytest.approx(-0.725)
+    assert placement.sync_offset_frames == -18
+    assert placement.src_in_frames == 19
+    assert placement.rec_in_frames == 0
