@@ -22,6 +22,7 @@ def test_default_registry_exposes_only_real_local_pipeline_modules(tmp_path: Pat
         "quality_scoring",
         "creative_director",
         "editing_engine",
+        "quality_inspector",
     )
 
 
@@ -48,6 +49,7 @@ def test_default_registry_resolves_dependencies_in_execution_order(tmp_path: Pat
         "camera_sync",
         "creative_director",
         "editing_engine",
+        "quality_inspector",
     )
     assert registry.get("camera_sync").spec.required is False
 
