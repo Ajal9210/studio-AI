@@ -7,7 +7,8 @@ The profile-driven local pipeline is exposed through:
 - Python API: `wedding_editor.orchestration.run_profile_job`
 - CLI: `studio-ai core-run --index <media_index.json> --profile <profile_id>`
 - Desktop GUI: `AI Core: Sinxron multicamera timeline` button; it runs the same facade in a
-  background worker and exposes the generated XML through the existing Premiere handoff button.
+  background worker and exposes the AI cut and synchronized source XML through separate
+  Premiere handoff buttons.
 
 The CLI creates a new output directory, stores a job checkpoint and AI Core report,
 and reports stage progress. It never edits SOURCE media or an existing Premiere
@@ -61,9 +62,9 @@ modifies the active Premiere project.
 
 The AI Core pipeline reads indexed SOURCE media and writes only beneath its
 assigned OUTPUT directory. Premiere import, project mutation, and rendering are
-not invoked by the AI Core worker. The GUI can queue the XML through the existing
+not invoked by the AI Core worker. The GUI can queue either generated XML through the
 loopback Bridge after a separate user action; the CEP panel still requires its own
-explicit import confirmation. Human review remains mandatory.
+explicit import confirmation for each sequence. Human review remains mandatory.
 
 ## Verification status
 
