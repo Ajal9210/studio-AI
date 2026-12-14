@@ -487,7 +487,11 @@ def build_ai_multicam_edit_timeline(
 
     if not clips:
         raise MediaError("Multicamera edit could not produce valid video clips.")
-    timeline_tracks = (track, audio_track) if audio_track is not None else (track,)
+    timeline_tracks = (
+        (track, audio_track)
+        if audio_track is not None and audio_clip_count > 0
+        else (track,)
+    )
     timeline = TimelineV3(
         sequence=TimelineSequence(
             fps_num=profile.fps_num,
