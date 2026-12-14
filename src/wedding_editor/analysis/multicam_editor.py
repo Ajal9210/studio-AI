@@ -314,11 +314,39 @@ def build_ai_multicam_edit_timeline(
         name="AI Selected Camera Cut",
     )
     reference_record = records_by_id.get(reference_id)
-    reference_placement = placements.get(reference_id)
-    reference_audio = (
-        _reference_audio_metadata(reference_record)
-        if reference_record is not None and reference_placement is not None
+    reference_camera = (
+        build_media_file(reference_record).camera
+        if reference_record is not None
         else None
+    )
+    reference_audio_sources: list[dict[str, Any]] = []
+    audio_metadata_warnings: list[str] = []
+    if reference_camera is not None:
+        for media_id, placement in placements.items():
+            record = records_by_id.get(media_id)
+            if record is None or build_media_file(record).camera != reference_camera:
+                continue
+            try:
+                audio_metadata = _reference_audio_metadata(record)
+            except MediaError as exc:
+                audio_metadata_warnings.append(f"{media_id}: {exc}")
+                continue
+            if audio_metadata is None:
+                continue
+            media = build_media_file(record)
+            reference_audio_sources.append(
+                {
+                    **audio_metadata,
+                    "media_id": media_id,
+                    "source_fps_num": media.fps_num,
+                    "source_fps_den": media.fps_den,
+                    "src_in_frames": int(placement["src_in_frames"]),
+                    "rec_in_frames": int(placement["rec_in_frames"]),
+                    "rec_out_frames": int(placement["rec_out_frames"]),
+                }
+            )
+    reference_audio_sources.sort(
+        key=lambda item: (item["media_id"] != reference_id, item["media_id"])
     )
     audio_track = (
         TimelineTrack(
@@ -328,9 +356,11 @@ def build_ai_multicam_edit_timeline(
             index=1,
             name="Reference Camera Original Audio",
         )
-        if reference_audio is not None
+        if reference_audio_sources
         else None
     )
+    audio_clip_count = 0
+    audio_coverage_frames = 0
     clips: list[VideoClip | AudioClip] = []
     decisions: list[dict[str, Any]] = []
     record_cursor = 0
@@ -374,43 +404,27 @@ def build_ai_multicam_edit_timeline(
             record_out_frames=record_end,
         )
         clips.append(video_clip)
-        if (
-            audio_track is not None
-            and reference_audio is not None
-            and reference_placement is not None
-            and reference_record is not None
-        ):
-            reference_video_stream = next(
-                (
-                    item for item in reference_record.get("streams", [])
-                    if isinstance(item, dict) and item.get("codec_type") == "video"
-                ),
-                None,
+        audio_source = next(
+            (
+                item for item in reference_audio_sources
+                if item["rec_in_frames"] <= global_start
+                and item["rec_out_frames"] >= global_end
+            ),
+            None,
+        )
+        if audio_track is not None and audio_source is not None:
+            audio_sample_rate = int(audio_source["sample_rate"])
+            source_fps = Fraction(
+                audio_source["source_fps_num"],
+                audio_source["source_fps_den"],
             )
-            if reference_video_stream is None:
-                raise MediaError("Reference camera video metadata is missing.")
-            reference_fps_value = (
-                reference_video_stream.get("avg_frame_rate")
-                or reference_video_stream.get("r_frame_rate")
-            )
-            try:
-                reference_fps_num, reference_fps_den = (
-                    int(part) for part in str(reference_fps_value).split("/", 1)
-                )
-            except (TypeError, ValueError) as exc:
-                raise MediaError("Reference camera frame rate is invalid for audio mapping.") from exc
-            if reference_fps_num <= 0 or reference_fps_den <= 0:
-                raise MediaError("Reference camera frame rate is invalid for audio mapping.")
-            reference_source_in = int(reference_placement["src_in_frames"])
-            reference_record_in = int(reference_placement["rec_in_frames"])
-            audio_sample_rate = int(reference_audio["sample_rate"])
             audio_source_in = _round_fraction(
                 Fraction(
-                    reference_source_in * audio_sample_rate * reference_fps_den,
-                    reference_fps_num,
-                )
+                    audio_source["src_in_frames"] * audio_sample_rate,
+                    1,
+                ) / source_fps
                 + Fraction(
-                    (global_start - reference_record_in)
+                    (global_start - audio_source["rec_in_frames"])
                     * audio_sample_rate
                     * profile.fps_den,
                     profile.fps_num,
@@ -418,36 +432,42 @@ def build_ai_multicam_edit_timeline(
             )
             audio_source_out = _round_fraction(
                 Fraction(
-                    reference_source_in * audio_sample_rate * reference_fps_den,
-                    reference_fps_num,
-                )
+                    audio_source["src_in_frames"] * audio_sample_rate,
+                    1,
+                ) / source_fps
                 + Fraction(
-                    (global_end - reference_record_in)
+                    (global_end - audio_source["rec_in_frames"])
                     * audio_sample_rate
                     * profile.fps_den,
                     profile.fps_num,
                 )
             )
-            if audio_source_in < 0 or audio_source_out > reference_audio["duration_samples"]:
+            if (
+                audio_source_in < 0
+                or audio_source_out > audio_source["duration_samples"]
+                or audio_source_out <= audio_source_in
+            ):
                 raise MediaError(
-                    "Selected video edit extends beyond the reference camera audio stream."
+                    f"Reference audio sample range is invalid for {audio_source['media_id']}."
                 )
             clips.append(
                 AudioClip(
                     clip_id=f"{clip_id}-original-audio",
                     track_id=audio_track.track_id,
-                    media_id=reference_id,
-                    source_stream_id=reference_audio["stream_id"],
+                    media_id=audio_source["media_id"],
+                    source_stream_id=audio_source["stream_id"],
                     audio_role="ORIGINAL_AUDIO",
                     source_in_samples=audio_source_in,
                     source_out_samples=audio_source_out,
-                    source_duration_samples=reference_audio["duration_samples"],
+                    source_duration_samples=audio_source["duration_samples"],
                     source_sample_rate=audio_sample_rate,
                     record_in_frames=record_cursor,
                     record_out_frames=record_end,
                     linked_clip_id=clip_id,
                 )
             )
+            audio_clip_count += 1
+            audio_coverage_frames += record_duration
         decisions.append(
             {
                 "clip_id": clip_id,
@@ -484,9 +504,13 @@ def build_ai_multicam_edit_timeline(
         "status": "planned",
         "method": "synchronized_visual_quality_heuristic",
         "semantic_ai_used": False,
-        "audio_included": audio_track is not None,
-        "audio_policy": "reference_camera_original_audio_linked_per_cut" if audio_track is not None else "unavailable_no_reference_audio_stream",
-        "audio_source_media_id": reference_id if audio_track is not None else None,
+        "audio_included": audio_clip_count > 0,
+        "audio_policy": "reference_camera_original_audio_linked_per_cut" if audio_clip_count == len(decisions) else ("partial_reference_camera_audio_coverage" if audio_clip_count else "unavailable_no_reference_audio_stream"),
+        "audio_source_media_ids": sorted({clip.media_id for clip in clips if isinstance(clip, AudioClip)}),
+        "audio_clip_count": audio_clip_count,
+        "audio_coverage_frames": audio_coverage_frames,
+        "audio_coverage_ratio": audio_coverage_frames / record_cursor if record_cursor else 0.0,
+        "audio_metadata_warnings": audio_metadata_warnings,
         "source_timeline_reference": "premiere/StudioAI_Multicam_Source_Timeline.xml",
         "selected_candidate_count": len(candidates),
         "cut_count": len(decisions),
