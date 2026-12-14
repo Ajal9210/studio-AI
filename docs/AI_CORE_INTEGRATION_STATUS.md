@@ -6,6 +6,8 @@ The profile-driven local pipeline is exposed through:
 
 - Python API: `wedding_editor.orchestration.run_profile_job`
 - CLI: `studio-ai core-run --index <media_index.json> --profile <profile_id>`
+- Desktop GUI: `AI Core: Sync Multicamera Timeline` button; it runs the same facade in a
+  background worker and exposes the generated XML through the existing Premiere handoff button.
 
 The CLI creates a new output directory, stores a job checkpoint and AI Core report,
 and reports stage progress. It never edits SOURCE media or an existing Premiere
@@ -55,13 +57,17 @@ the active Premiere project.
 
 The AI Core pipeline reads indexed SOURCE media and writes only beneath its
 assigned OUTPUT directory. Premiere import, project mutation, and rendering are
-not invoked by this pipeline. Human review remains mandatory.
+not invoked by the AI Core worker. The GUI can queue the XML through the existing
+loopback Bridge after a separate user action; the CEP panel still requires its own
+explicit import confirmation. Human review remains mandatory.
 
 ## Verification status
 
 - Added `tests/unit/test_ai_core_multicam.py` to exercise the AI Core job path with
   synthetic two-camera media, a verified sync graph, Timeline V3 conversion, XML
   track assertions, and source-byte preservation.
+- Added GUI tests for AI Core approval, background worker result handling, and XML
+  handoff reporting in `tests/unit/test_gui_window.py`.
 - Existing `tests/unit/test_automation_multicam.py` already covers the underlying
   multicamera placement builder and V3 Premiere XML exporter.
 - GitHub Actions has repeatedly terminated jobs before any workflow step started;
