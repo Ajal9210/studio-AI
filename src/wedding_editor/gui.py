@@ -847,8 +847,9 @@ class WeddingEditorWindow:
             "Studio AI Core 1.1",
             f"{video_count} ta videodan AI Core camera-angle tanlovi va sinxron source "
             "timeline yaratishiga ruxsat berasizmi?\n\n"
-            "AI cut hozircha vizual sifat bahosiga asoslanadi va video-only bo'ladi; "
-            "original kamera audiosi alohida source timeline'da qoladi. Natijalar yangi "
+            "AI cut vizual sifat bahosi bilan kamera tanlaydi; mos sinxron original "
+            "kamera audiosi cut'ga bog'lanadi. Musiqa tanlash va audio miks hali qo'lda. "
+            "Natijalar yangi "
             "output papkasiga yoziladi. Original videolar va Premiere loyihasi "
             "o'zgartirilmaydi. Import har bir XML uchun alohida tasdiqlanadi.",
             parent=self.root,
@@ -986,6 +987,10 @@ class WeddingEditorWindow:
                 "camera_angle_selection_method": inspection.get(
                     "camera_angle_selection_method", "sequential_edl"
                 ),
+                "camera_angle_switch_count": inspection.get("camera_angle_switch_count", 0),
+                "ai_edit_audio_included": inspection.get("ai_edit_audio_included", False),
+                "ai_edit_audio_clip_count": inspection.get("ai_edit_audio_clip_count", 0),
+                "ai_edit_audio_coverage_ratio": inspection.get("ai_edit_audio_coverage_ratio", 0.0),
                 "human_review_required": True,
                 "premiere_import_applied": False,
                 "source_media_modified": False,
@@ -1021,6 +1026,10 @@ class WeddingEditorWindow:
                         "camera_angle_selection_method": inspection.get(
                             "camera_angle_selection_method", "sequential_edl"
                         ),
+                        "camera_angle_switch_count": inspection.get("camera_angle_switch_count", 0),
+                        "ai_edit_audio_included": inspection.get("ai_edit_audio_included", False),
+                        "ai_edit_audio_clip_count": inspection.get("ai_edit_audio_clip_count", 0),
+                        "ai_edit_audio_coverage_ratio": inspection.get("ai_edit_audio_coverage_ratio", 0.0),
                         "sync_status": inspection.get("sync_status", "unknown"),
                         "output_root": str(writer.root),
                     },
@@ -1074,7 +1083,10 @@ class WeddingEditorWindow:
                 f"Sync: {payload['sync_status']} | "
                 f"Mode: {payload['timeline_mode']}\n"
                 f"AI final camera cut: {'ha' if payload['ai_edit_cut_applied'] else 'hali yo'q'}\n"
-                f"Angle selection: {payload['camera_angle_selection_method']}\n"
+                f"Angle selection: {payload['camera_angle_selection_method']} | "
+                f"switches: {payload['camera_angle_switch_count']}\n"
+                f"Original audio: {'bor' if payload['ai_edit_audio_included'] else 'yo\'q'} | "
+                f"coverage: {payload['ai_edit_audio_coverage_ratio']:.0%}\n"
                 f"Premiere XML: {self.auto_xml_path}\n"
                 f"Source XML: {self.source_xml_path or 'mavjud emas'}\n"
                 "Kerakli XML'ni Premiere'ga uzating; import CEP panelida tasdiqlanadi."
