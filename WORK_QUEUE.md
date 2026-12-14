@@ -1,5 +1,7 @@
 # KARIMOV PRODUCTION AI EDITOR | Work Queue
 
+> Historical snapshot: this queue was written on 2026-11-15 and is not the live source of truth. The active repository is Ajal9210/studio-AI, with integration work tracked in PR #30 on work/required-architecture-updates. Do not use the old “remote not created” or old workspace paths below as current connection status. Current release gates are documented in docs/STUDIO_AI_REQUIRED_ARCHITECTURE_UPDATES.md.
+
 Last updated: 2026-11-15
 
 ## Canonical project and computers
