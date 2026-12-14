@@ -23,9 +23,9 @@ project. It stops at `ready_for_review`.
 | camera_sync | analysis.sync_runner.run_audio_sync | Integrated, optional by profile |
 | quality_scoring | analysis.quality.score_documents | Integrated |
 | creative_director | Creative profile rules and selected-shot report | Deterministic rules only |
-| editing_engine | EDL builder + synchronized source timeline + quality-ranked camera cut + Timeline V3/FCP7 V3 serializer | Exports a video-only AI cut and a separate synchronized source sequence when sync succeeds; otherwise emits sequential review XML |
-| audio_engine | Original-audio inventory, music-candidate planning, and linked reference-camera audio in the AI cut | Original audio is retained per cut when stream timing is fully known; no music mix/master |
-| quality_inspector | EDL/selection/source-policy checks + both FCP7 XML parse checks + camera-track/cut validation | Integrated |
+| editing_engine | EDL builder + synchronized source timeline + quality-ranked camera cut + Timeline V3/FCP7 V3 serializer | Exports a quality-ranked AI cut with linked reference audio when supported, plus a synchronized source sequence; otherwise emits sequential review XML |
+| audio_engine | Original-audio inventory, music-candidate planning, and linked reference-camera audio in the AI cut | Original audio is retained per cut when supported; no music mix/master |
+| quality_inspector | EDL/selection/source-policy checks, both FCP7 XML parse checks, camera-track/cut validation, and audio coverage checks | Integrated |
 
 ## Explicitly not yet integrated
 
@@ -37,7 +37,8 @@ complete:
 - Speech transcription, subtitle generation and animated Text Engine.
 - Motion Engine and motion-graphics generation.
 - Automatic queuing of the AI Core XML artifact into the Premiere Bridge. The existing bridge still requires an explicit user-confirmed import action.
-- Semantic, story-aware camera-angle selection and generative editing. Current AI cut chooses among overlapping shots using deterministic visual-quality scores; it is not semantic AI.
+- Semantic, story-aware camera-angle selection and generative editing. Current AI cut chooses
+  among overlapping shots using deterministic visual-quality scores; it is not semantic AI.
 - Recovery/resume from a persisted checkpoint (checkpoint writing exists; resume
   execution and idempotent replay still require implementation and tests).
 - End-to-end Windows/Premiere validation on the target editing PC.
@@ -87,8 +88,8 @@ explicit import confirmation for each sequence. Human review remains mandatory.
   per selected video cut, including across independently synchronized split recordings.
   A source segment is used only when it fully covers the selected interval and has
   supported sample-rate, duration, and zero-start timing metadata. Unsupported audio
-  is omitted and coverage is reported rather than guessed. The AI Core integration test asserts the audio track
-  and clip in the generated Premiere XML.
+  is omitted and coverage is reported rather than guessed. The AI Core integration test
+  asserts the audio track and clip in the generated Premiere XML.
 - Existing `tests/unit/test_automation_multicam.py` already covers the underlying
   multicamera placement builder and V3 Premiere XML exporter.
 - GitHub Actions has repeatedly terminated jobs before any workflow step started;
