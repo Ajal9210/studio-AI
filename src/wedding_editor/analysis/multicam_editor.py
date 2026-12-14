@@ -403,7 +403,6 @@ def build_ai_multicam_edit_timeline(
                 raise MediaError("Reference camera frame rate is invalid for audio mapping.")
             reference_source_in = int(reference_placement["src_in_frames"])
             reference_record_in = int(reference_placement["rec_in_frames"])
-            audio_source_fps = Fraction(reference_fps_num, reference_fps_den)
             audio_sample_rate = int(reference_audio["sample_rate"])
             audio_source_in = _round_fraction(
                 Fraction(
