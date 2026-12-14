@@ -3,7 +3,7 @@ default_profile: wedding_cinematic
 profiles:
   wedding_cinematic:
     profile_id: wedding_cinematic
-    name: Wedding Cinematic
+    name: AI Wedding & Family
     project_type: wedding
     analysis_modules: [scene_detection, quality_scoring, camera_sync]
     description: Emotional wedding film with a cinematic rhythm and restrained transitions.
@@ -32,7 +32,7 @@ profiles:
     color_look: warm_cinematic
   event_documentary:
     profile_id: event_documentary
-    name: Event Documentary
+    name: AI Events
     project_type: event
     analysis_modules: [scene_detection, quality_scoring, camera_sync]
     description: Clear event coverage that preserves speech, reactions and real moments.
@@ -61,7 +61,7 @@ profiles:
     color_look: natural
   commercial_brand:
     profile_id: commercial_brand
-    name: Commercial Brand
+    name: AI Commercial
     project_type: commercial
     analysis_modules: [scene_detection, quality_scoring]
     description: Polished brand storytelling with deliberate pacing and a strong visual hook.
@@ -90,7 +90,7 @@ profiles:
     color_look: brand_clean
   product_showcase:
     profile_id: product_showcase
-    name: Product Showcase
+    name: AI Product
     project_type: product
     analysis_modules: [scene_detection, quality_scoring]
     description: Detail-led product presentation with clean framing and controlled motion.
@@ -119,7 +119,7 @@ profiles:
     color_look: studio_clean
   social_reels:
     profile_id: social_reels
-    name: Social Reels
+    name: AI Social Media
     project_type: social
     analysis_modules: [scene_detection, quality_scoring]
     description: Fast vertical-first edits designed for short-form social platforms.
@@ -148,7 +148,7 @@ profiles:
     color_look: vivid_social
   automotive_dynamic:
     profile_id: automotive_dynamic
-    name: Automotive Dynamic
+    name: AI Automotive
     project_type: automotive
     analysis_modules: [scene_detection, quality_scoring]
     description: Dynamic vehicle footage with motion-aware pacing and crisp visual contrast.
@@ -177,7 +177,7 @@ profiles:
     color_look: contrast_automotive
   motion_design:
     profile_id: motion_design
-    name: Motion Design
+    name: AI Motion Design
     project_type: motion_design
     analysis_modules: [scene_detection, quality_scoring]
     description: Motion-led visual storytelling with layered graphics, titles and deliberate animation pacing.
@@ -206,7 +206,7 @@ profiles:
     color_look: brand_clean
   custom_flexible:
     profile_id: custom_flexible
-    name: Custom Flexible
+    name: AI Custom
     project_type: custom
     analysis_modules: [scene_detection, quality_scoring]
     description: Flexible starting point for a user-defined edit and delivery format.
