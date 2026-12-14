@@ -446,9 +446,12 @@ def create_default_registry(
             raise MediaError("AI Core quality inspection failed: " + ", ".join(failed))
         sync_report = context.artifacts.get("sync_report", {})
         sync_status = sync_report.get("status", "not_run")
-        warnings = ()
+        warnings = [
+            "Current AI Core XML is a sequential single-track edit; synchronized multicamera "
+            "track layout is not yet applied.",
+        ]
         if sync_status not in {"synchronized", "not_applicable", "skipped_by_profile"}:
-            warnings = ("Camera synchronization requires human review.",)
+            warnings.append("Camera synchronization requires human review.")
         report = {
             "schema": "studio-ai-quality-inspection/1",
             "status": "ready_for_review" if not warnings else "review_required",
@@ -457,6 +460,8 @@ def create_default_registry(
             "selected_shot_count": len(quality.get("selected_shot_ids", [])),
             "premiere_xml": xml_reference if xml_valid else None,
             "sync_status": sync_status,
+            "timeline_mode": "single_track_sequential",
+            "multicamera_timeline_applied": False,
             "premiere_import_applied": False,
             "premiere_project_modified": False,
             "source_media_modified": False,
@@ -469,7 +474,7 @@ def create_default_registry(
             status=StageStatus.COMPLETED,
             input_refs=("edl.json", "quality_report.json", "audio_plan.json"),
             output_refs=("quality_inspection.json",),
-            warnings=warnings,
+            warnings=tuple(warnings),
             confidence=1.0,
             implementation_version=implementation_version,
         )
