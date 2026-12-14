@@ -1,7 +1,7 @@
 # AI Editor licensing contract
 
 ## Plans
-- Trial: exactly five days, one claim per authenticated account.
+- Trial: exactly three days, one claim per authenticated account.
 - Monthly and yearly paid subscriptions: expiry supplied by the verified billing adapter.
 
 ## Activation keys
@@ -53,7 +53,7 @@ A valid signed entitlement permits project work and exports on its bound device
 while the current time is before the signed expiry. Monthly and yearly paid
 entitlements receive a three-day offline-only grace period after expiry. This
 grace is not available when the client is online and the server confirms expiry.
-The five-day trial remains exactly five days and receives no grace extension.
+The three-day trial remains exactly three days and receives no grace extension.
 Revocation or payment changes made while offline are learned at the next
 successful server sync.
 
