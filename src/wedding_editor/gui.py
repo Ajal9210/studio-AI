@@ -451,7 +451,7 @@ class WeddingEditorWindow:
         self.bridge_button.pack(fill="x", padx=14, pady=(0, 5))
         self.send_premiere_button = ttk.Button(
             inspector,
-            text="XML'ni Premiere'ga uzatish",
+            text="AI cut XML'ni Premiere'ga uzatish",
             command=self.send_to_premiere,
             state="disabled",
         )
