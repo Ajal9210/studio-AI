@@ -31,7 +31,7 @@ def authority_and_verifier() -> tuple[LicenseAuthority, LicenseVerifier]:
     return authority, verifier
 
 
-def test_server_issues_exactly_five_day_trial_and_client_verifies_it(
+def test_server_issues_exactly_three_day_trial_and_client_verifies_it(
     authority_and_verifier: tuple[LicenseAuthority, LicenseVerifier],
 ) -> None:
     authority, verifier = authority_and_verifier
