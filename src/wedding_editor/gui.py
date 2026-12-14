@@ -738,7 +738,9 @@ class WeddingEditorWindow:
         self.render_job_manifest_path = None
         self.render_job_button.configure(state="disabled")
         self.auto_xml_path = None
+        self.source_xml_path = None
         self.send_premiere_button.configure(state="disabled")
+        self.send_source_premiere_button.configure(state="disabled")
         self.auto_running = True
         self.auto_button.configure(state="disabled")
         self.ai_core_button.configure(state="disabled")
@@ -870,7 +872,9 @@ class WeddingEditorWindow:
         self.render_job_manifest_path = None
         self.render_job_button.configure(state="disabled")
         self.auto_xml_path = None
+        self.source_xml_path = None
         self.send_premiere_button.configure(state="disabled")
+        self.send_source_premiere_button.configure(state="disabled")
         self.auto_running = True
         self.auto_button.configure(state="disabled")
         self.ai_core_button.configure(state="disabled")
