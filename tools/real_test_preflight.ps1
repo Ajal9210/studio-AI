@@ -7,6 +7,7 @@ param(
     [string]$StageRoot,
     [string[]]$MediaFiles,
     [string]$ManifestPath,
+    [string]$ProtectedProject,
 
     [string]$PremiereExe = (Join-Path $env:ProgramFiles 'Adobe\Adobe Premiere Pro 2023\Adobe Premiere Pro.exe'),
     [double]$MinimumFreeGB = 40
@@ -134,6 +135,22 @@ function Invoke-Stage {
     }
     if (Test-Path -LiteralPath $stage) { throw "StageRoot already exists. Choose a new empty job-specific folder: $stage" }
 
+    $protectedProjectRecord = $null
+    if (-not [string]::IsNullOrWhiteSpace($ProtectedProject)) {
+        $protectedPath = Get-FullPath $ProtectedProject
+        if (-not (Test-Path -LiteralPath $protectedPath -PathType Leaf)) {
+            throw "Protected Premiere project not found: $protectedPath"
+        }
+        if ([System.IO.Path]::GetExtension($protectedPath).ToLowerInvariant() -ne '.prproj') {
+            throw 'ProtectedProject must be a .prproj file.'
+        }
+        $protectedProjectRecord = [pscustomobject]@{
+            path = $protectedPath
+            sha256_before = Get-Sha256 $protectedPath
+        }
+        Write-Host ("Protected project baseline recorded (read-only): {0}" -f $protectedPath) -ForegroundColor Cyan
+    }
+
     $selected = @()
     $totalBytes = [int64]0
     foreach ($relative in $MediaFiles) {
@@ -198,6 +215,7 @@ function Invoke-Stage {
         source_root = $source
         stage_root = $stage
         original_media_policy = 'read-only; never modify originals'
+        protected_project = $protectedProjectRecord
         files = $entries
     }
     $manifestFile = Join-Path $stage 'media-manifest.json'
@@ -214,6 +232,22 @@ function Invoke-Verify {
     if ($manifest.schema -ne 'studio-ai-real-test-media-v1') { throw 'Unknown media manifest schema.' }
 
     $failures = @()
+    $protectedProjectResult = $null
+    if ($null -ne $manifest.protected_project) {
+        $protectedPath = [string]$manifest.protected_project.path
+        $exists = Test-Path -LiteralPath $protectedPath -PathType Leaf
+        $currentHash = if ($exists) { Get-Sha256 $protectedPath } else { 'MISSING' }
+        $projectOk = $currentHash -eq [string]$manifest.protected_project.sha256_before
+        Write-Check 'Protected original Premiere project' $projectOk ("current={0}; baseline={1}" -f $currentHash, $manifest.protected_project.sha256_before)
+        $protectedProjectResult = [pscustomobject]@{
+            path = $protectedPath
+            sha256_before = [string]$manifest.protected_project.sha256_before
+            sha256_after = $currentHash
+            unchanged = $projectOk
+        }
+        if (-not $projectOk) { $failures += 'PROTECTED_PREMIERE_PROJECT' }
+    }
+
     foreach ($entry in $manifest.files) {
         $originalExists = Test-Path -LiteralPath $entry.original_path -PathType Leaf
         $stagedExists = Test-Path -LiteralPath $entry.staged_path -PathType Leaf
@@ -229,8 +263,9 @@ function Invoke-Verify {
         verified_utc = [DateTime]::UtcNow.ToString('o')
         manifest_path = (Get-FullPath $ManifestPath)
         file_count = @($manifest.files).Count
-        passed = @($manifest.files).Count - $failures.Count
+        passed = @($manifest.files).Count - ($failures | Where-Object { $_ -ne 'PROTECTED_PREMIERE_PROJECT' }).Count
         failed = $failures
+        protected_project = $protectedProjectResult
         result = if ($failures.Count -eq 0) { 'PASS' } else { 'FAIL' }
     }
     $reportPath = Join-Path $manifest.stage_root 'media-integrity-verification.json'
