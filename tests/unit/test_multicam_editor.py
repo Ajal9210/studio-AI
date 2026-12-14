@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import pytest
+
 from wedding_editor.analysis.multicam_editor import build_ai_multicam_edit_timeline
+from wedding_editor.core.errors import MediaError
 from wedding_editor.analysis.shots_io import ShotsDocument
 from wedding_editor.core.creative_profiles import load_profile_catalog
 
@@ -103,3 +106,62 @@ def test_quality_ranked_cut_maps_later_camera_offset_to_source_frames() -> None:
     assert report["method"] == "synchronized_visual_quality_heuristic"
     assert report["camera_switch_count"] == 1
     assert report["audio_included"] is False
+
+
+
+@pytest.mark.parametrize(
+    ("placement_update", "message"),
+    [
+        ({"src_in_frames": -1}, "bounds"),
+        ({"rec_out_frames": 249}, "duration"),
+        ({"src_out_frames": 251}, "bounds"),
+    ],
+)
+def test_rejects_invalid_synchronized_placement_geometry(
+    placement_update: dict[str, int],
+    message: str,
+) -> None:
+    records = [_record("a-main", "CAM_A"), _record("b-main", "CAM_B")]
+    documents = (
+        _document("a-main", "CAM_A"),
+        _document("b-main", "CAM_B"),
+    )
+    sync_report = {
+        "status": "synchronized",
+        "reference_media_id": "a-main",
+        "files": [
+            {
+                "media_id": "a-main",
+                "src_in_frames": 0,
+                "src_out_frames": 250,
+                "rec_in_frames": 0,
+                "rec_out_frames": 250,
+                "placement_status": "placed",
+                **placement_update,
+            },
+            {
+                "media_id": "b-main",
+                "src_in_frames": 0,
+                "src_out_frames": 250,
+                "rec_in_frames": 0,
+                "rec_out_frames": 250,
+                "placement_status": "placed",
+            },
+        ],
+    }
+    quality_report = {
+        "selected_shot_ids": ["shot-a-main", "shot-b-main"],
+        "shots": [
+            {"shot_id": "shot-a-main", "total": 0.72},
+            {"shot_id": "shot-b-main", "total": 0.91},
+        ],
+    }
+
+    with pytest.raises(MediaError, match=message):
+        build_ai_multicam_edit_timeline(
+            documents,
+            quality_report,
+            sync_report,
+            records,
+            profile=load_profile_catalog().get("wedding_cinematic"),
+        )
