@@ -130,8 +130,13 @@ function Invoke-Stage {
     $source = Get-FullPath $SourceRoot
     if (-not (Test-Path -LiteralPath $source -PathType Container)) { throw "Source root not found: $source" }
     $stage = Get-FullPath $StageRoot
+    $stageDriveRoot = [System.IO.Path]::GetPathRoot($stage).TrimEnd([System.IO.Path]::DirectorySeparatorChar)
+    if ($stage -eq $stageDriveRoot) { throw 'StageRoot cannot be a drive root.' }
     if ($stage -eq $source -or (Test-ChildPath $source $stage)) {
         throw 'StageRoot must be outside SourceRoot. Original media must never be overwritten.'
+    }
+    if ($stage -eq $RepoRoot -or (Test-ChildPath $RepoRoot $stage) -or (Test-ChildPath $stage $RepoRoot)) {
+        throw 'StageRoot must be outside the Git repository.'
     }
     if (Test-Path -LiteralPath $stage) { throw "StageRoot already exists. Choose a new empty job-specific folder: $stage" }
 
