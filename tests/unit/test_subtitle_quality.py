@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import pytest
+
 from wedding_editor.core.subtitle_quality import analyze_subtitle_quality
 from wedding_editor.core.subtitles import TranscriptDocument
 
@@ -65,9 +67,5 @@ def test_subtitle_quality_accepts_explicit_multiline_cue_within_limits() -> None
 def test_subtitle_quality_rejects_invalid_thresholds() -> None:
     document = _document([{"start_ms": 0, "end_ms": 1000, "text": "Salom"}])
 
-    try:
+    with pytest.raises(ValueError, match="greater than zero"):
         analyze_subtitle_quality(document, max_characters_per_second=0)
-    except ValueError as exc:
-        assert "greater than zero" in str(exc)
-    else:
-        raise AssertionError("Invalid threshold must be rejected")
