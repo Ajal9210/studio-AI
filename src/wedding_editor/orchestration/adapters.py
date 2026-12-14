@@ -9,8 +9,8 @@ from __future__ import annotations
 import json
 import math
 from pathlib import Path
-from xml.etree import ElementTree as ET
 from typing import Any
+from xml.etree import ElementTree as ET
 
 from wedding_editor.analysis import params_from_config
 from wedding_editor.analysis.edl_builder import build_edl
@@ -422,7 +422,12 @@ def create_default_registry(
         return StageResult(
             module_id="editing_engine",
             status=StageStatus.COMPLETED,
-            input_refs=("shots.json", "quality_report.json", "creative_plan.json", "sync_report.json"),
+            input_refs=(
+                "shots.json",
+                "quality_report.json",
+                "creative_plan.json",
+                "sync_report.json",
+            ),
             output_refs=("edl.json", xml_reference),
             warnings=(
                 (
