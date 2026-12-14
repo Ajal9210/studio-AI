@@ -170,7 +170,10 @@ def run_job(
                 result = result.model_copy(
                     update={
                         "status": StageStatus.WARNING,
-                        "warnings": (*result.warnings, "Optional module failed; pipeline continued."),
+                        "warnings": (
+                            *result.warnings,
+                            "Optional module failed; pipeline continued.",
+                        ),
                     }
                 )
         except Exception as exc:
