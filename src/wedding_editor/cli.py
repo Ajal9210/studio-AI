@@ -685,6 +685,10 @@ def core_run(
                 "camera_angle_selection_method": inspection.get(
                     "camera_angle_selection_method", "sequential_edl"
                 ),
+                "camera_angle_switch_count": inspection.get("camera_angle_switch_count", 0),
+                "ai_edit_audio_included": inspection.get("ai_edit_audio_included", False),
+                "ai_edit_audio_clip_count": inspection.get("ai_edit_audio_clip_count", 0),
+                "ai_edit_audio_coverage_ratio": inspection.get("ai_edit_audio_coverage_ratio", 0.0),
                 "human_review_required": True,
                 "premiere_import_applied": False,
                 "source_media_modified": False,
