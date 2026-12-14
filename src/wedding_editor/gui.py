@@ -121,6 +121,7 @@ class WeddingEditorWindow:
         self.auto_running = False
         self.auto_results: queue.Queue[tuple[bool, dict[str, object] | Exception]] = queue.Queue()
         self.auto_xml_path: Path | None = None
+        self.source_xml_path: Path | None = None
         self.auto_thread: threading.Thread | None = None
         self.ai_core_results: queue.Queue[tuple[str, object]] = queue.Queue()
         self.ai_core_thread: threading.Thread | None = None
@@ -455,6 +456,13 @@ class WeddingEditorWindow:
             state="disabled",
         )
         self.send_premiere_button.pack(fill="x", padx=14, pady=(0, 5))
+        self.send_source_premiere_button = ttk.Button(
+            inspector,
+            text="Multicam source XML'ni uzatish",
+            command=self.send_source_to_premiere,
+            state="disabled",
+        )
+        self.send_source_premiere_button.pack(fill="x", padx=14, pady=(0, 5))
         self.preview_status = tk.Label(
             inspector,
             text="Eksport hali bajarilmagan.",
@@ -672,7 +680,9 @@ class WeddingEditorWindow:
         self.render_job_manifest_path = None
         self.render_job_button.configure(state="disabled")
         self.auto_xml_path = None
+        self.source_xml_path = None
         self.send_premiere_button.configure(state="disabled")
+        self.send_source_premiere_button.configure(state="disabled")
         self.video_choice_by_label = choices
         self.video_combo.configure(values=list(choices))
         if choices:
@@ -981,6 +991,12 @@ class WeddingEditorWindow:
                     "complete",
                     {
                         "premiere_xml": str(premiere_xml),
+                        "source_timeline_xml": (
+                            str(writer.path(inspection["source_timeline_xml"]))
+                            if isinstance(inspection.get("source_timeline_xml"), str)
+                            and writer.path(inspection["source_timeline_xml"]).is_file()
+                            else None
+                        ),
                         "timeline_mode": inspection.get("timeline_mode", "unknown"),
                         "multicamera_source_timeline_exported": inspection.get(
                             "multicamera_source_timeline_exported", False
@@ -1015,6 +1031,10 @@ class WeddingEditorWindow:
             self.preview_status.configure(text="AI Core natijasi noto'g'ri formatda.")
             return
         self.auto_xml_path = Path(str(payload["premiere_xml"]))
+        source_xml_value = payload.get("source_timeline_xml")
+        self.source_xml_path = (
+            Path(str(source_xml_value)) if isinstance(source_xml_value, str) else None
+        )
         if (
             not self.auto_xml_path.is_file()
             or self.policy.role_of(self.auto_xml_path.resolve(strict=True)) is not PathRole.OUTPUT
@@ -1023,6 +1043,12 @@ class WeddingEditorWindow:
             self.preview_status.configure(text="AI Core XML output himoya tekshiruvidan o'tmadi.")
             return
         self.send_premiere_button.configure(state="normal")
+        if (
+            self.source_xml_path is not None
+            and self.source_xml_path.is_file()
+            and self.policy.role_of(self.source_xml_path.resolve(strict=True)) is PathRole.OUTPUT
+        ):
+            self.send_source_premiere_button.configure(state="normal")
         self.preview_status.configure(
             text=(
                 "AI CORE TIMELINE TAYYOR | "
@@ -1178,6 +1204,23 @@ class WeddingEditorWindow:
             return
         self.preview_status.configure(
             text=f"XML Premiere paneliga yuborildi.\nBuyruq: {command['id']}\n"
+            "Import faqat Premiere panelidagi tasdiq tugmasi bosilganda bajariladi."
+        )
+
+    def send_source_to_premiere(self) -> None:
+        if self.premiere_bridge is None:
+            self.preview_status.configure(text="Avval Premiere Bridge'ni yoqing.")
+            return
+        if self.source_xml_path is None or not self.source_xml_path.is_file():
+            self.preview_status.configure(text="Multicam source XML topilmadi.")
+            return
+        try:
+            command = self.premiere_bridge.enqueue_import_xml(str(self.source_xml_path))
+        except (OSError, ValueError) as exc:
+            self.preview_status.configure(text=f"Source XML uzatilmadi: {exc}")
+            return
+        self.preview_status.configure(
+            text=f"Multicam source XML Premiere paneliga yuborildi.\nBuyruq: {command['id']}\n"
             "Import faqat Premiere panelidagi tasdiq tugmasi bosilganda bajariladi."
         )
 
