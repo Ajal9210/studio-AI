@@ -20,9 +20,9 @@ project. It stops at `ready_for_review`.
 | camera_sync | analysis.sync_runner.run_audio_sync | Integrated, optional by profile |
 | quality_scoring | analysis.quality.score_documents | Integrated |
 | creative_director | Creative profile rules and selected-shot report | Deterministic rules only |
-| editing_engine | analysis.edl_builder.build_edl + analysis.xml_exporter.build_fcp7_xml | EDL and reviewable Premiere XML handoff generated in OUTPUT |
+| editing_engine | EDL builder + existing multicamera project builder + Timeline V3 adapter + FCP7 V3 XML serializer | Exports synchronized multi-track XML when sync status is `synchronized`; otherwise emits sequential review XML |
 | audio_engine | Original-audio inventory and music-candidate planning | Planning only; no mix/master |
-| quality_inspector | EDL/selection/source-policy checks + FCP7 XML parse validation | Integrated |
+| quality_inspector | EDL/selection/source-policy checks + FCP7 XML parse and multicamera-track validation | Integrated |
 
 ## Explicitly not yet integrated
 
@@ -34,17 +34,20 @@ complete:
 - Speech transcription, subtitle generation and animated Text Engine.
 - Motion Engine and motion-graphics generation.
 - Automatic queuing of the AI Core XML artifact into the Premiere Bridge. The existing bridge still requires an explicit user-confirmed import action.
-- Mapping the synchronized per-camera placements into the AI Core edit timeline; current XML is explicitly single-track and must not be treated as the final multicamera wedding timeline.
+- Smarter editorial selection across synchronized camera angles (current mapping preserves synchronized camera lanes and source ranges; AI angle-choice decisions are not model-backed).
 - Recovery/resume from a persisted checkpoint (checkpoint writing exists; resume
   execution and idempotent replay still require implementation and tests).
 - End-to-end Windows/Premiere validation on the target editing PC.
 
-The existing `studio-ai auto` workflow remains available separately. The AI Core
-command now also creates `premiere/StudioAI_Timeline.xml` from its validated EDL.
-The XML is checked for an FCP7 `xmeml` root and sequence. Important limitation:
-this is currently a sequential single-track edit, not a synchronized multicamera
-layout. The quality report records `multicamera_timeline_applied=false` and requires
-human review. This prepares an import artifact but does not queue or apply it.
+The existing `studio-ai auto` workflow remains available separately. In AI Core,
+when the camera-sync module returns a verified `synchronized` report, the editing
+adapter reuses the existing multicamera placement builder, converts its editable
+project to Timeline V3, validates the media manifest and SOURCE paths, and writes
+`premiere/StudioAI_Multicam_Timeline.xml`. The quality inspector parses the XML and
+requires at least two video tracks before reporting multicamera export. When sync
+is unavailable or requires review, AI Core retains the sequential single-track
+fallback and marks `multicamera_timeline_applied=false`. Neither path imports into
+or modifies the active Premiere project.
 
 ## Safety boundary
 
@@ -54,8 +57,12 @@ not invoked by this pipeline. Human review remains mandatory.
 
 ## Verification status
 
-- GitHub Actions run #150 (commit `9707d9f`) was retried once.
-- Both jobs terminated before any workflow step started; GitHub reported runner ID 0
-  and empty step lists. Logs were unavailable.
-- Therefore Python tests, Ruff, mypy and PowerShell parsing remain unverified. This
-  is not evidence of a code failure, and it is not evidence of a passing build.
+- Added `tests/unit/test_ai_core_multicam.py` to exercise the AI Core job path with
+  synthetic two-camera media, a verified sync graph, Timeline V3 conversion, XML
+  track assertions, and source-byte preservation.
+- Existing `tests/unit/test_automation_multicam.py` already covers the underlying
+  multicamera placement builder and V3 Premiere XML exporter.
+- GitHub Actions has repeatedly terminated jobs before any workflow step started;
+  GitHub reported runner ID 0 and empty step lists. Logs were unavailable.
+- Therefore Python tests, Ruff, mypy and Windows/Premiere parsing remain unverified.
+  This is not evidence of a code failure, and it is not evidence of a passing build.
