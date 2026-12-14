@@ -177,6 +177,7 @@ def run_audio_sync(
                         offset_frames=estimate.offset_frames,
                         confidence_db=estimate.confidence_db,
                         status="ok",
+                        offset_seconds=estimate.offset_seconds,
                     )
                 )
             pair_reports.append(
@@ -213,6 +214,8 @@ def run_audio_sync(
             accepted_edges,
             reference_media_id=reference_media_id,
             min_confidence_db=config.sync.min_confidence_db,
+            sequence_fps_num=config.export.sequence_fps_num,
+            sequence_fps_den=config.export.sequence_fps_den,
         )
         if excluded_files:
             anchor_by_id = {anchor.media_id: anchor for anchor in anchors}
@@ -281,6 +284,7 @@ def run_audio_sync(
                 "path": media.path,
                 "camera": media.camera,
                 "offset_frames": anchor.offset_frames,
+                "offset_seconds": anchor.offset_seconds,
                 "confidence_db": anchor.confidence_db,
                 "track": placement.track if placement else None,
                 "src_in_frames": placement.src_in_frames if placement else None,
