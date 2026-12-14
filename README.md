@@ -5,8 +5,8 @@ KARIMOV PRODUCTION
 Studio AI is a universal, local-first AI video-production assistant designed to
 prepare and coordinate creative workflows with Adobe Premiere Pro.
 
-It is not limited to weddings. Project profiles include weddings, events,
-commercials, product videos, social media, automotive and custom work.
+It is not limited to weddings. Project profiles include weddings, events, commercials, product videos,
+social media, automotive, motion design and custom work.
 
 ## Safety principles
 
@@ -23,11 +23,11 @@ commercials, product videos, social media, automotive and custom work.
 ## Current implemented foundation
 
 - Protected project creation and project browsing.
-- Seven validated creative profiles with project-specific sequence defaults.
+- Eight validated creative profiles with project-specific sequence defaults.
 - Media indexing, scene detection, audio analysis and quality scoring foundations.
 - EDL and FCP7 XML generation for Premiere import.
 - Authenticated loopback Premiere bridge with bounded command/result queues.
-- Ed25519 entitlement verification and server-side five-day trial registry.
+- Ed25519 entitlement verification and server-side three-day trial registry.
 - Unique account-bound paid activation keys, configurable device seats, device deactivation and subscription revocation.
 - Profile-selected analysis plans; social/product profiles can skip camera-audio synchronization when it is not required.
 - Signed update-manifest verification and hash-checked package staging.
@@ -49,7 +49,7 @@ tracks configurable device seats and supports device deactivation and
 subscription revocation. Account login, public API hosting, admin UI,
 payment-provider webhooks and production HTTPS deployment are still missing.
 Offline work is allowed through signed expiry plus a three-day offline-only
-grace for monthly/yearly paid plans. The five-day trial has no grace extension;
+grace for monthly/yearly paid plans. The three-day trial has no grace extension;
 server-confirmed online expiry blocks new jobs and exports immediately. Offline
 revocation is learned at the next sync. The private signing key stays server-side.
 
