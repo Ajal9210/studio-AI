@@ -509,8 +509,18 @@ def build_ai_multicam_edit_timeline(
         "method": "synchronized_visual_quality_heuristic",
         "semantic_ai_used": False,
         "audio_included": audio_clip_count > 0,
-        "audio_policy": "reference_camera_original_audio_linked_per_cut" if audio_clip_count == len(decisions) else ("partial_reference_camera_audio_coverage" if audio_clip_count else "unavailable_no_reference_audio_stream"),
-        "audio_source_media_ids": sorted({clip.media_id for clip in clips if isinstance(clip, AudioClip)}),
+        "audio_policy": (
+            "reference_camera_original_audio_linked_per_cut"
+            if audio_clip_count == len(decisions)
+            else (
+                "partial_reference_camera_audio_coverage"
+                if audio_clip_count
+                else "unavailable_no_reference_audio_stream"
+            )
+        ),
+        "audio_source_media_ids": sorted(
+            {clip.media_id for clip in clips if isinstance(clip, AudioClip)}
+        ),
         "audio_clip_count": audio_clip_count,
         "audio_coverage_frames": audio_coverage_frames,
         "audio_coverage_ratio": audio_coverage_frames / record_cursor if record_cursor else 0.0,
