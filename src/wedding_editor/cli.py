@@ -644,6 +644,12 @@ def core_run(
                 "stages": [
                     stage.model_dump(mode="json") for stage in result.stage_results
                 ],
+                "premiere_xml": (
+                    str(writer.path("premiere/StudioAI_Timeline.xml"))
+                    if writer.path("premiere/StudioAI_Timeline.xml").is_file()
+                    else None
+                ),
+                "human_review_required": True,
                 "premiere_import_applied": False,
                 "source_media_modified": False,
                 "premiere_project_modified": False,
@@ -657,7 +663,12 @@ def core_run(
     console.print(f"Bosqichlar: {len(result.stage_results)}")
     console.print(f"Natijalar: {writer.root}", soft_wrap=True)
     if result.state is JobState.READY_FOR_REVIEW:
-        console.print("[green]Tayyor: inson tekshiruvi uchun EDL va hisobotlar yaratildi.[/green]")
+        console.print("[green]Tayyor: EDL, Premiere XML va tekshiruv hisoboti yaratildi.[/green]")
+        console.print(
+            f"Premiere XML: {writer.path('premiere/StudioAI_Timeline.xml')}",
+            soft_wrap=True,
+        )
+        console.print("Premiere importi hali bajarilmadi; CEP panelida tasdiqlash talab qilinadi.")
     else:
         console.print("[yellow]Pipeline yakuniy tekshiruvga yetmadi; hisobotni ko'ring.[/yellow]")
 
