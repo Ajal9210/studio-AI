@@ -510,7 +510,7 @@ def test_ai_core_worker_returns_reviewable_xml(
     output.mkdir()
     policy = build_policy(sources=(source,), output_root=output)
     writer = SafeWriter(output)
-    xml_ref = "premiere/StudioAI_Multicam_Timeline.xml"
+    xml_ref = "premiere/StudioAI_AI_Edit_Timeline.xml"
     stage = StageResult(
         module_id="editing_engine",
         status=StageStatus.COMPLETED,
@@ -651,9 +651,9 @@ def test_poll_ai_core_result_enables_premiere_handoff(
             "complete",
             {
                 "premiere_xml": str(xml),
-                "timeline_mode": "synchronized_multicamera_source",
+                "timeline_mode": "ai_multicam_cut_with_source_sequence",
                 "multicamera_source_timeline_exported": True,
-                "ai_edit_cut_applied": False,
+                "ai_edit_cut_applied": True,
                 "sync_status": "synchronized",
                 "output_root": str(config.output_root),
             },
