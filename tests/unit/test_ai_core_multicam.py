@@ -196,8 +196,9 @@ def test_ai_core_exports_verified_sync_as_multicamera_premiere_xml(
     assert result.state is JobState.READY_FOR_REVIEW
     assert result.stage_results[-1].status.value == "completed"
     inspection = json.loads(writer.path("quality_inspection.json").read_text(encoding="utf-8"))
-    assert inspection["multicamera_timeline_applied"] is True
-    assert inspection["timeline_mode"] == "multicamera_v3"
+    assert inspection["multicamera_source_timeline_exported"] is True
+    assert inspection["ai_edit_cut_applied"] is False
+    assert inspection["timeline_mode"] == "synchronized_multicamera_source"
     assert inspection["video_track_count"] == 2
 
     xml_path = writer.path("premiere/StudioAI_Multicam_Timeline.xml")
