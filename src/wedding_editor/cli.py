@@ -25,6 +25,7 @@ from .analysis.shots_io import SHOTS_SCHEMA, ShotsDocument
 from .automation import run_auto_pipeline
 from .core.audit import AUDIT_RELATIVE, AuditLog, verify_chain
 from .core.config import AppConfig, load_config
+from .core.creative_profiles import load_profile_catalog
 from .core.errors import AuditIntegrityError, ConfigError, WeddingEditorError
 from .core.ingest import write_media_index
 from .core.logging import setup_logging
@@ -34,6 +35,7 @@ from .core.policy import PathRole, ProtectionPolicy, build_policy
 from .core.runtime_guard import install_runtime_audit_hook
 from .core.safe_io import SafeWriter
 from .doctor import Check, has_failures, run_doctor
+from .orchestration import JobRequest, JobState, run_profile_job
 from .premiere_bridge import PremiereBridge
 
 app = typer.Typer(
@@ -557,6 +559,107 @@ def auto_edit(
     console.print(f"Premiere XML: [bold]{report['premiere_xml']}[/bold]", soft_wrap=True)
     console.print(f"Hisobot: {Path(report['premiere_xml']).parent / 'auto_report.json'}")
     console.print("Asl media o'zgartirilmadi. Premiere loyihasi ochilmadi yoki tahrirlanmadi.")
+
+
+@app.command("core-run")
+def core_run(
+    index: Annotated[
+        Path,
+        typer.Option(
+            "--index",
+            "-i",
+            exists=True,
+            dir_okay=False,
+            readable=True,
+            help="Tayyor wedding-media-index/1 JSON fayli.",
+        ),
+    ],
+    config: _ConfigOption = None,
+    profile_id: Annotated[
+        str | None,
+        typer.Option("--profile", help="Creative profile ID; default profile ishlatiladi."),
+    ] = None,
+    limit: Annotated[
+        int | None, typer.Option("--limit", min=1, help="Ixtiyoriy sinov cheklovi: video soni.")
+    ] = None,
+) -> None:
+    """AI Core orqali profilga asoslangan himoyalangan montaj pipeline'ini ishga tushiradi."""
+    cfg = _load_config_or_exit(config)
+    policy = _build_policy_or_exit(cfg)
+    try:
+        payload = json.loads(index.resolve(strict=True).read_text(encoding="utf-8"))
+        source_root = Path(str(payload["source_root"])).resolve(strict=True)
+        if payload.get("schema") != "wedding-media-index/1":
+            raise ValueError("Unsupported media index schema.")
+        if policy.role_of(source_root) is not PathRole.SOURCE:
+            raise ValueError("Index source_root tasdiqlangan SOURCE emas.")
+        catalog = load_profile_catalog()
+        selected_profile = profile_id or catalog.default_profile
+        catalog.get(selected_profile)
+    except (OSError, KeyError, TypeError, ValueError, json.JSONDecodeError) as exc:
+        err_console.print(f"[red]AI Core preflight xatosi:[/red] {exc}")
+        raise typer.Exit(code=2) from exc
+
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    for suffix in range(1, 6):
+        tail = "" if suffix == 1 else f"-{suffix}"
+        writer = SafeWriter(policy.output_root / f"ai-core-{stamp}{tail}")
+        try:
+            writer.ensure_root(fresh=True)
+        except FileExistsError:
+            continue
+        break
+    else:
+        err_console.print("[red]AI Core output papkasini yaratib bo'lmadi.[/red]")
+        raise typer.Exit(code=2)
+
+    request = JobRequest(
+        source_root=source_root,
+        output_root=writer.root,
+        profile_id=selected_profile,
+        options={"limit": limit} if limit is not None else {},
+    )
+    checkpoints = []
+    try:
+        result = run_profile_job(
+            request,
+            config=cfg,
+            index_path=index,
+            policy=policy,
+            writer=writer,
+            checkpoint_callback=checkpoints.append,
+            progress_callback=lambda module_id, current, total, state: console.print(
+                f"[cyan]{current}/{total}[/cyan] {module_id}: {state.value}"
+            ),
+        )
+        if checkpoints:
+            writer.write_json("checkpoint.json", checkpoints[-1].model_dump(mode="json"))
+        writer.write_json(
+            "ai_core_report.json",
+            {
+                "schema": "studio-ai-core-run/1",
+                "job_id": str(result.job_id),
+                "state": result.state.value,
+                "profile_id": selected_profile,
+                "stages": [
+                    stage.model_dump(mode="json") for stage in result.stage_results
+                ],
+                "premiere_import_applied": False,
+                "source_media_modified": False,
+                "premiere_project_modified": False,
+            },
+        )
+    except WeddingEditorError as exc:
+        err_console.print(f"[red]AI Core ishga tushmadi:[/red] {exc}")
+        raise typer.Exit(code=1) from exc
+
+    console.print(f"AI Core holati: [bold]{result.state.value}[/bold]")
+    console.print(f"Bosqichlar: {len(result.stage_results)}")
+    console.print(f"Natijalar: {writer.root}", soft_wrap=True)
+    if result.state is JobState.READY_FOR_REVIEW:
+        console.print("[green]Tayyor: inson tekshiruvi uchun EDL va hisobotlar yaratildi.[/green]")
+    else:
+        console.print("[yellow]Pipeline yakuniy tekshiruvga yetmadi; hisobotni ko'ring.[/yellow]")
 
 
 @app.command("bridge")
