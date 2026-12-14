@@ -4,6 +4,7 @@ import pytest
 
 from wedding_editor.analysis.multicam_editor import build_ai_multicam_edit_timeline
 from wedding_editor.core.errors import MediaError
+from wedding_editor.core.timeline_v3 import AudioClip
 from wedding_editor.analysis.shots_io import ShotsDocument
 from wedding_editor.core.creative_profiles import load_profile_catalog
 
@@ -165,3 +166,141 @@ def test_rejects_invalid_synchronized_placement_geometry(
             records,
             profile=load_profile_catalog().get("wedding_cinematic"),
         )
+
+
+
+def test_reference_audio_follows_split_recordings_across_selected_cuts() -> None:
+    def audio_record(media_id: str, camera: str, duration_frames: int) -> dict[str, object]:
+        duration = duration_frames / 25
+        samples = int(duration * 48000)
+        return {
+            "id": media_id,
+            "relative_path": f"{camera}/{media_id}.mp4",
+            "extension": ".mp4",
+            "duration_seconds": duration,
+            "streams": [
+                {
+                    "codec_type": "video",
+                    "avg_frame_rate": "25/1",
+                    "duration": str(duration),
+                    "nb_frames": str(duration_frames),
+                    "width": 1920,
+                    "height": 1080,
+                },
+                {
+                    "codec_type": "audio",
+                    "sample_rate": "48000",
+                    "channels": 2,
+                    "duration": str(duration),
+                    "duration_ts": str(samples),
+                    "time_base": "1/48000",
+                    "start_pts": "0",
+                    "start_time": "0.0",
+                },
+            ],
+        }
+
+    records = [
+        audio_record("a-part1", "CAM_A", 125),
+        audio_record("a-part2", "CAM_A", 125),
+        audio_record("b-main", "CAM_B", 250),
+    ]
+    documents = (
+        ShotsDocument(
+            media_id="a-part1",
+            relative_path="CAM_A/a-part1.mp4",
+            fps_num=25,
+            fps_den=1,
+            duration_frames=125,
+            width=1920,
+            height=1080,
+            detector={"name": "synthetic"},
+            library={"test": "split-audio"},
+            shots=({"id": "shot-a1", "media_id": "a-part1", "start_frame": 0, "end_frame": 125},),
+        ),
+        ShotsDocument(
+            media_id="a-part2",
+            relative_path="CAM_A/a-part2.mp4",
+            fps_num=25,
+            fps_den=1,
+            duration_frames=125,
+            width=1920,
+            height=1080,
+            detector={"name": "synthetic"},
+            library={"test": "split-audio"},
+            shots=({"id": "shot-a2", "media_id": "a-part2", "start_frame": 0, "end_frame": 125},),
+        ),
+        ShotsDocument(
+            media_id="b-main",
+            relative_path="CAM_B/b-main.mp4",
+            fps_num=25,
+            fps_den=1,
+            duration_frames=250,
+            width=1920,
+            height=1080,
+            detector={"name": "synthetic"},
+            library={"test": "split-audio"},
+            shots=(
+                {"id": "shot-b1", "media_id": "b-main", "start_frame": 0, "end_frame": 125},
+                {"id": "shot-b2", "media_id": "b-main", "start_frame": 125, "end_frame": 250},
+            ),
+        ),
+    )
+    sync_report = {
+        "status": "synchronized",
+        "reference_media_id": "a-part1",
+        "files": [
+            {
+                "media_id": "a-part1",
+                "src_in_frames": 0,
+                "src_out_frames": 125,
+                "rec_in_frames": 0,
+                "rec_out_frames": 125,
+                "placement_status": "placed",
+            },
+            {
+                "media_id": "a-part2",
+                "src_in_frames": 0,
+                "src_out_frames": 125,
+                "rec_in_frames": 125,
+                "rec_out_frames": 250,
+                "placement_status": "placed",
+            },
+            {
+                "media_id": "b-main",
+                "src_in_frames": 0,
+                "src_out_frames": 250,
+                "rec_in_frames": 0,
+                "rec_out_frames": 250,
+                "placement_status": "placed",
+            },
+        ],
+    }
+    quality_report = {
+        "selected_shot_ids": ["shot-a1", "shot-a2", "shot-b1", "shot-b2"],
+        "shots": [
+            {"shot_id": "shot-a1", "total": 0.60},
+            {"shot_id": "shot-a2", "total": 0.60},
+            {"shot_id": "shot-b1", "total": 0.90},
+            {"shot_id": "shot-b2", "total": 0.90},
+        ],
+    }
+
+    timeline, report = build_ai_multicam_edit_timeline(
+        documents,
+        quality_report,
+        sync_report,
+        records,
+        profile=load_profile_catalog().get("wedding_cinematic"),
+    )
+
+    video_clips = [clip for clip in timeline.clips if not isinstance(clip, AudioClip)]
+    audio_clips = [clip for clip in timeline.clips if isinstance(clip, AudioClip)]
+    assert len(video_clips) == 2
+    assert len(audio_clips) == 2
+    assert [clip.media_id for clip in audio_clips] == ["a-part1", "a-part2"]
+    assert [clip.record_in_frames for clip in audio_clips] == [0, 125]
+    assert [clip.record_out_frames for clip in audio_clips] == [125, 250]
+    assert report["audio_included"] is True
+    assert report["audio_policy"] == "reference_camera_original_audio_linked_per_cut"
+    assert report["audio_coverage_ratio"] == 1.0
