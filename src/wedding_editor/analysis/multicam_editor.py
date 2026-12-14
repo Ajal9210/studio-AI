@@ -87,6 +87,8 @@ def build_ai_multicam_edit_timeline(
             and not isinstance(score, bool)
             and math.isfinite(float(score))
         ):
+            if not 0.0 <= float(score) <= 1.0:
+                raise MediaError(f"Quality score is outside the normalized range: {shot_id}")
             scores[shot_id] = float(score)
 
     sequence_fps = Fraction(profile.fps_num, profile.fps_den)
@@ -120,10 +122,24 @@ def build_ai_multicam_edit_timeline(
         if any(not isinstance(value, int) or isinstance(value, bool) for value in values):
             raise MediaError(f"Invalid sync placement timing for {document.media_id}.")
         src_in, src_out, rec_in, rec_out = values
-        if src_out <= src_in or rec_out <= rec_in:
-            raise MediaError(f"Empty sync placement for {document.media_id}.")
+        if (
+            src_in < 0
+            or rec_in < 0
+            or src_out <= src_in
+            or rec_out <= rec_in
+            or src_out > document.duration_frames
+        ):
+            raise MediaError(f"Invalid sync placement bounds for {document.media_id}.")
         source_fps = Fraction(document.fps_num, document.fps_den)
-        placement_source_end = min(src_out, document.duration_frames)
+        expected_record_duration = (
+            Fraction(src_out - src_in) * sequence_fps / source_fps
+        )
+        actual_record_duration = Fraction(rec_out - rec_in)
+        if abs(actual_record_duration - expected_record_duration) >= 1:
+            raise MediaError(
+                f"Sync placement duration does not match source media for {document.media_id}."
+            )
+        placement_source_end = src_out
         for shot in document.shots:
             if shot.id not in selected_ids:
                 continue
