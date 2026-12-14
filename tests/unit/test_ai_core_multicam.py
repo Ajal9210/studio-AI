@@ -200,6 +200,11 @@ def test_ai_core_exports_verified_sync_as_multicamera_premiere_xml(
     assert inspection["ai_edit_cut_applied"] is False
     assert inspection["timeline_mode"] == "synchronized_multicamera_source"
     assert inspection["video_track_count"] == 2
+    editing_stage = next(
+        stage for stage in result.stage_results if stage.module_id == "editing_engine"
+    )
+    assert "edl_v3.json" in editing_stage.output_refs
+    assert "media_manifest.json" in editing_stage.output_refs
 
     xml_path = writer.path("premiere/StudioAI_Multicam_Timeline.xml")
     root = ET.parse(xml_path).getroot()
