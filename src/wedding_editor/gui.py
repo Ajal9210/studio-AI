@@ -426,7 +426,7 @@ class WeddingEditorWindow:
         self.auto_button.pack(fill="x", padx=14, pady=(12, 5))
         self.ai_core_button = ttk.Button(
             inspector,
-            text="AI Core: Sync Multicamera Timeline",
+            text="AI Core: Sinxron multicamera timeline",
             command=self.start_ai_core_montage,
         )
         self.ai_core_button.pack(fill="x", padx=14, pady=(0, 7))
