@@ -52,6 +52,7 @@ def test_default_registry_resolves_dependencies_in_execution_order(tmp_path: Pat
         "camera_sync",
         "creative_director",
         "editing_engine",
+        "audio_engine",
         "quality_inspector",
     )
     assert registry.get("camera_sync").spec.required is False
