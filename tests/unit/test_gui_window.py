@@ -667,6 +667,7 @@ def test_poll_ai_core_result_enables_premiere_handoff(
                 "timeline_mode": "ai_multicam_cut_with_source_sequence",
                 "multicamera_source_timeline_exported": True,
                 "ai_edit_cut_applied": True,
+                "camera_angle_selection_method": "synchronized_visual_quality_heuristic",
                 "sync_status": "synchronized",
                 "output_root": str(config.output_root),
             },
@@ -681,6 +682,9 @@ def test_poll_ai_core_result_enables_premiere_handoff(
     assert window.source_xml_path == source_xml
     assert str(window.send_source_premiere_button.cget("state")) == "normal"
     assert "AI final camera cut: ha" in str(window.preview_status.cget("text"))
+    assert "synchronized_visual_quality_heuristic" in str(
+        window.preview_status.cget("text")
+    )
 
 
 def test_poll_auto_result_reports_failure(window: WeddingEditorWindow) -> None:
