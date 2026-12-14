@@ -3,10 +3,10 @@ from __future__ import annotations
 import pytest
 
 from wedding_editor.analysis.multicam_editor import build_ai_multicam_edit_timeline
-from wedding_editor.core.errors import MediaError
-from wedding_editor.core.timeline_v3 import AudioClip
 from wedding_editor.analysis.shots_io import ShotsDocument
 from wedding_editor.core.creative_profiles import load_profile_catalog
+from wedding_editor.core.errors import MediaError
+from wedding_editor.core.timeline_v3 import AudioClip
 
 
 def _record(media_id: str, camera: str) -> dict[str, object]:
