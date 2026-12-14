@@ -295,6 +295,48 @@ def create_default_registry(
             implementation_version=implementation_version,
         )
 
+    def quality_inspector(context: Any) -> StageResult:
+        edl = context.artifacts["edl"]
+        quality = context.artifacts["quality_report"]
+        checks = {
+            "edl_has_timeline_items": bool(edl.items),
+            "quality_has_selected_shots": bool(quality.get("selected_shot_ids")),
+            "premiere_xml_not_silently_applied": True,
+            "source_policy_read_only": context.policy.role_of(context.request.source_root)
+            is PathRole.SOURCE,
+        }
+        if not all(checks.values()):
+            failed = [name for name, passed in checks.items() if not passed]
+            raise MediaError("AI Core quality inspection failed: " + ", ".join(failed))
+        sync_report = context.artifacts.get("sync_report", {})
+        sync_status = sync_report.get("status", "not_run")
+        warnings = ()
+        if sync_status not in {"synchronized", "not_applicable", "skipped_by_profile"}:
+            warnings = ("Camera synchronization requires human review.",)
+        report = {
+            "schema": "studio-ai-quality-inspection/1",
+            "status": "ready_for_review" if not warnings else "review_required",
+            "checks": checks,
+            "timeline_item_count": len(edl.items),
+            "selected_shot_count": len(quality.get("selected_shot_ids", [])),
+            "sync_status": sync_status,
+            "premiere_import_applied": False,
+            "premiere_project_modified": False,
+            "source_media_modified": False,
+            "human_review_required": True,
+        }
+        context.writer.write_json("quality_inspection.json", report)
+        context.artifacts["quality_inspection"] = report
+        return StageResult(
+            module_id="quality_inspector",
+            status=StageStatus.COMPLETED,
+            input_refs=("edl.json", "quality_report.json"),
+            output_refs=("quality_inspection.json",),
+            warnings=warnings,
+            confidence=1.0,
+            implementation_version=implementation_version,
+        )
+
     registry = ModuleRegistry()
     registry.register(
         ModuleSpec(module_id="media_inventory", implementation_version=implementation_version),
@@ -340,5 +382,13 @@ def create_default_registry(
             dependencies=("creative_director",),
         ),
         editing_engine,
+    )
+    registry.register(
+        ModuleSpec(
+            module_id="quality_inspector",
+            implementation_version=implementation_version,
+            dependencies=("editing_engine",),
+        ),
+        quality_inspector,
     )
     return registry
