@@ -34,14 +34,17 @@ complete:
 - Speech transcription, subtitle generation and animated Text Engine.
 - Motion Engine and motion-graphics generation.
 - Automatic queuing of the AI Core XML artifact into the Premiere Bridge. The existing bridge still requires an explicit user-confirmed import action.
+- Mapping the synchronized per-camera placements into the AI Core edit timeline; current XML is explicitly single-track and must not be treated as the final multicamera wedding timeline.
 - Recovery/resume from a persisted checkpoint (checkpoint writing exists; resume
   execution and idempotent replay still require implementation and tests).
 - End-to-end Windows/Premiere validation on the target editing PC.
 
 The existing `studio-ai auto` workflow remains available separately. The AI Core
 command now also creates `premiere/StudioAI_Timeline.xml` from its validated EDL.
-The XML is checked for an FCP7 `xmeml` root and sequence before the job can reach
-`ready_for_review`. This prepares the import artifact but does not queue or apply it.
+The XML is checked for an FCP7 `xmeml` root and sequence. Important limitation:
+this is currently a sequential single-track edit, not a synchronized multicamera
+layout. The quality report records `multicamera_timeline_applied=false` and requires
+human review. This prepares an import artifact but does not queue or apply it.
 
 ## Safety boundary
 
