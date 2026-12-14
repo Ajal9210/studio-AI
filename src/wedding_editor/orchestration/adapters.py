@@ -19,6 +19,8 @@ from wedding_editor.analysis.quality import score_documents
 from wedding_editor.analysis.runner import run_scene_detection
 from wedding_editor.analysis.shots_io import SHOTS_SCHEMA, ShotsDocument
 from wedding_editor.analysis.sync_runner import run_audio_sync
+from wedding_editor.analysis.timeline_adapter import project_to_edl_v3
+from wedding_editor.analysis.timeline_v3_xml_exporter import build_fcp7_xml_v3
 from wedding_editor.core.config import AppConfig
 from wedding_editor.core.creative_profiles import CreativeProfile, load_profile_catalog
 from wedding_editor.core.errors import MediaError
@@ -291,56 +293,147 @@ def create_default_registry(
         )
         context.writer.write_json("edl.json", edl.model_dump(mode="json"))
 
-        # Produce a reviewable FCP7 XML handoff artifact. This serializes only
-        # validated timeline metadata; it does not import or modify Premiere.
-        from wedding_editor.analysis.xml_exporter import build_fcp7_xml
+        sync_report = context.artifacts.get("sync_report", {})
+        sync_status = sync_report.get("status")
+        timeline_mode = "single_track_sequential"
+        xml_reference = "premiere/StudioAI_Timeline.xml"
+        xml_text: str
 
-        records_by_id = {
-            str(record["id"]): record for record in context.artifacts["video_records"]
-        }
-        media_paths: dict[str, Path] = {}
-        media_durations: dict[str, int] = {}
-        media_by_id = {
-            candidate.id: candidate for candidate in context.artifacts["media_files"]
-        }
-        for item in edl.items:
-            media = media_by_id.get(item.media_id)
-            record = records_by_id.get(item.media_id)
-            if media is None or record is None or media.duration_frames is None:
-                raise MediaError(
-                    f"Cannot export timeline without complete media metadata: {item.media_id}"
-                )
-            source_path = (
-                context.artifacts["source_root"] / media.path
-            ).resolve(strict=True)
-            if (
-                context.policy.role_of(source_path) is not PathRole.SOURCE
-                or not source_path.is_file()
-                or not source_path.is_relative_to(context.artifacts["source_root"])
-            ):
-                raise MediaError(
-                    f"Premiere XML export refused unsafe source path: {media.path}"
-                )
-            media_paths[item.media_id] = source_path
-            media_durations[item.media_id] = media.duration_frames
+        if sync_status == "synchronized":
+            # Reuse the established, already-tested multicamera placement builder.
+            # Convert its editable project into the strict Timeline V3 contract
+            # before serializing. A synchronized graph that cannot be converted
+            # must fail closed, never silently degrade to a single-track XML.
+            from wedding_editor.automation import _multicam_project_from_sync_report
 
-        xml_text = build_fcp7_xml(
-            edl,
-            media_paths,
-            media_durations=media_durations,
-            sequence_name=f"Studio AI {profile.profile_id}",
-        )
-        context.writer.write_text("premiere/StudioAI_Timeline.xml", xml_text)
-        context.artifacts["premiere_xml"] = "premiere/StudioAI_Timeline.xml"
+            sync_export = config.export.model_copy(
+                update={
+                    "sequence_fps_num": profile.fps_num,
+                    "sequence_fps_den": profile.fps_den,
+                    "width": profile.width,
+                    "height": profile.height,
+                }
+            )
+            sync_config = config.model_copy(update={"export": sync_export})
+            project = _multicam_project_from_sync_report(
+                context.artifacts["video_records"],
+                sync_report,
+                config=sync_config,
+                profile_id=profile.profile_id,
+                project_name=f"Studio AI {profile.profile_id}",
+            )
+            timeline = project_to_edl_v3(project)
+            media_paths: dict[str, Path] = {}
+            media_manifest = {
+                "schema": "ai-editor-media-manifest/1",
+                "path_policy": "relative_to_approved_source_root",
+                "content_hashes_generated": False,
+                "media": [
+                    {
+                        "media_id": asset.media_id,
+                        "media_ref": asset.media_ref,
+                        "media_type": asset.media_type,
+                        "duration_frames": asset.duration_frames,
+                        "fps_num": asset.fps_num,
+                        "fps_den": asset.fps_den,
+                        "audio_streams": [
+                            stream.model_dump(mode="json")
+                            for stream in asset.audio_streams
+                        ],
+                    }
+                    for asset in project.media
+                ],
+            }
+            source_root = context.artifacts["source_root"].resolve(strict=True)
+            for asset in project.media:
+                relative = Path(asset.media_ref)
+                if relative.is_absolute() or relative.drive or ".." in relative.parts:
+                    raise MediaError(
+                        f"Unsafe multicamera media reference: {asset.media_ref}"
+                    )
+                source_path = (source_root / relative).resolve(strict=True)
+                if (
+                    not source_path.is_file()
+                    or not source_path.is_relative_to(source_root)
+                    or context.policy.role_of(source_path) is not PathRole.SOURCE
+                ):
+                    raise MediaError(
+                        f"Multicamera source is outside approved SOURCE: {asset.media_ref}"
+                    )
+                media_paths[asset.media_id] = source_path
+
+            xml_text = build_fcp7_xml_v3(
+                timeline,
+                media_paths,
+                media_manifest=media_manifest,
+                sequence_name=project.name,
+            )
+            context.writer.write_json("edl_v3.json", timeline.model_dump(mode="json"))
+            context.writer.write_json("media_manifest.json", media_manifest)
+            xml_reference = "premiere/StudioAI_Multicam_Timeline.xml"
+            timeline_mode = "multicamera_v3"
+            context.artifacts["timeline_v3"] = timeline
+            context.artifacts["multicamera_timeline_applied"] = True
+        else:
+            # No verified sync graph: keep the conservative sequential edit.
+            from wedding_editor.analysis.xml_exporter import build_fcp7_xml
+
+            records_by_id = {
+                str(record["id"]): record for record in context.artifacts["video_records"]
+            }
+            media_paths = {}
+            media_durations = {}
+            media_by_id = {
+                candidate.id: candidate for candidate in context.artifacts["media_files"]
+            }
+            for item in edl.items:
+                media = media_by_id.get(item.media_id)
+                record = records_by_id.get(item.media_id)
+                if media is None or record is None or media.duration_frames is None:
+                    raise MediaError(
+                        f"Cannot export timeline without complete media metadata: {item.media_id}"
+                    )
+                source_path = (
+                    context.artifacts["source_root"] / media.path
+                ).resolve(strict=True)
+                if (
+                    context.policy.role_of(source_path) is not PathRole.SOURCE
+                    or not source_path.is_file()
+                    or not source_path.is_relative_to(context.artifacts["source_root"])
+                ):
+                    raise MediaError(
+                        f"Premiere XML export refused unsafe source path: {media.path}"
+                    )
+                media_paths[item.media_id] = source_path
+                media_durations[item.media_id] = media.duration_frames
+
+            xml_text = build_fcp7_xml(
+                edl,
+                media_paths,
+                media_durations=media_durations,
+                sequence_name=f"Studio AI {profile.profile_id}",
+            )
+            context.artifacts["multicamera_timeline_applied"] = False
+
+        context.writer.write_text(xml_reference, xml_text)
+        context.artifacts["premiere_xml"] = xml_reference
+        context.artifacts["timeline_mode"] = timeline_mode
         context.artifacts["edl"] = edl
         return StageResult(
             module_id="editing_engine",
             status=StageStatus.COMPLETED,
-            input_refs=("shots.json", "quality_report.json", "creative_plan.json"),
-            output_refs=("edl.json", "premiere/StudioAI_Timeline.xml"),
+            input_refs=("shots.json", "quality_report.json", "creative_plan.json", "sync_report.json"),
+            output_refs=("edl.json", xml_reference),
             warnings=(
-                "Premiere XML is prepared for explicit user-confirmed import; "
-                "the active project has not been changed.",
+                (
+                    "Synchronized multicamera placements exported as editable video tracks. "
+                    "Premiere import still requires explicit user confirmation."
+                )
+                if timeline_mode == "multicamera_v3"
+                else (
+                    "No verified synchronized multicamera graph was available; "
+                    "a sequential single-track edit was exported for review.",
+                )
             ),
             confidence=1.0,
             implementation_version=implementation_version,
