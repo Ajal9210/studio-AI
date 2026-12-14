@@ -535,9 +535,9 @@ def test_ai_core_worker_returns_reviewable_xml(
         writer.write_json(
             "quality_inspection.json",
             {
-                "timeline_mode": "synchronized_multicamera_source",
+                "timeline_mode": "ai_multicam_cut_with_source_sequence",
                 "multicamera_source_timeline_exported": True,
-                "ai_edit_cut_applied": False,
+                "ai_edit_cut_applied": True,
                 "sync_status": "synchronized",
             },
         )
@@ -563,8 +563,8 @@ def test_ai_core_worker_returns_reviewable_xml(
     event, payload = results.get_nowait()
     assert event == "complete"
     assert isinstance(payload, dict)
-    assert payload["timeline_mode"] == "synchronized_multicamera_source"
-    assert payload["ai_edit_cut_applied"] is False
+    assert payload["timeline_mode"] == "ai_multicam_cut_with_source_sequence"
+    assert payload["ai_edit_cut_applied"] is True
     report = json.loads(writer.path("ai_core_report.json").read_text(encoding="utf-8"))
     assert report["premiere_import_applied"] is False
     assert report["source_media_modified"] is False
@@ -665,7 +665,7 @@ def test_poll_ai_core_result_enables_premiere_handoff(
     assert window.auto_running is False
     assert window.auto_xml_path == xml
     assert str(window.send_premiere_button.cget("state")) == "normal"
-    assert "AI final camera cut: hali yo'q" in str(window.preview_status.cget("text"))
+    assert "AI final camera cut: ha" in str(window.preview_status.cget("text"))
 
 
 def test_poll_auto_result_reports_failure(window: WeddingEditorWindow) -> None:
