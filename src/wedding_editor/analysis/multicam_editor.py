@@ -12,6 +12,7 @@ from typing import Any
 from wedding_editor.core.creative_profiles import CreativeProfile
 from wedding_editor.core.errors import MediaError
 from wedding_editor.core.timeline_v3 import (
+    AudioClip,
     TimelineSequence,
     TimelineTrack,
     TimelineV3,
@@ -26,6 +27,56 @@ def _round_fraction(value: Fraction) -> int:
     if value < 0:
         raise MediaError("Multicamera edit timing cannot be negative.")
     return (2 * value.numerator + value.denominator) // (2 * value.denominator)
+
+
+def _reference_audio_metadata(record: dict[str, Any]) -> dict[str, Any] | None:
+    raw_streams = record.get("streams", [])
+    if not isinstance(raw_streams, list):
+        raise MediaError("Reference camera audio streams must be a list.")
+    audio_streams = [
+        item for item in raw_streams
+        if isinstance(item, dict) and item.get("codec_type") == "audio"
+    ]
+    if not audio_streams:
+        return None
+    stream = audio_streams[0]
+    try:
+        sample_rate = int(stream["sample_rate"])
+        if stream.get("duration_ts") not in (None, "", "N/A") and stream.get("time_base"):
+            duration_seconds = Fraction(int(stream["duration_ts"])) * Fraction(
+                str(stream["time_base"])
+            )
+        elif stream.get("duration") not in (None, "", "N/A"):
+            duration_seconds = Fraction(str(stream["duration"]))
+        elif record.get("duration_seconds") not in (None, "", "N/A"):
+            duration_seconds = Fraction(str(record["duration_seconds"]))
+        else:
+            raise ValueError("audio stream duration is missing")
+        if stream.get("start_pts") not in (None, "", "N/A") and stream.get("time_base"):
+            start_seconds = Fraction(int(stream["start_pts"])) * Fraction(
+                str(stream["time_base"])
+            )
+        elif stream.get("start_time") not in (None, "", "N/A"):
+            start_seconds = Fraction(str(stream["start_time"]))
+        else:
+            start_seconds = Fraction(0)
+        if sample_rate <= 0 or duration_seconds <= 0:
+            raise ValueError("audio sample rate and duration must be positive")
+        if start_seconds != 0:
+            raise ValueError("non-zero audio stream start offsets are not yet supported")
+        duration_samples = _round_fraction(duration_seconds * sample_rate)
+        if duration_samples <= 0:
+            raise ValueError("audio stream has no usable samples")
+    except (KeyError, TypeError, ValueError, ZeroDivisionError) as exc:
+        raise MediaError(
+            f"Reference camera audio metadata is incomplete: {record.get('relative_path')}",
+            hint=str(exc),
+        ) from exc
+    return {
+        "stream_id": "a:0",
+        "sample_rate": sample_rate,
+        "duration_samples": duration_samples,
+    }
 
 
 def build_ai_multicam_edit_timeline(
@@ -262,7 +313,25 @@ def build_ai_multicam_edit_timeline(
         index=1,
         name="AI Selected Camera Cut",
     )
-    clips: list[VideoClip] = []
+    reference_record = records_by_id.get(reference_id)
+    reference_placement = placements.get(reference_id)
+    reference_audio = (
+        _reference_audio_metadata(reference_record)
+        if reference_record is not None and reference_placement is not None
+        else None
+    )
+    audio_track = (
+        TimelineTrack(
+            track_id="ai-edit-original-audio",
+            media_type="AUDIO",
+            role="ORIGINAL_AUDIO",
+            index=1,
+            name="Reference Camera Original Audio",
+        )
+        if reference_audio is not None
+        else None
+    )
+    clips: list[VideoClip | AudioClip] = []
     decisions: list[dict[str, Any]] = []
     record_cursor = 0
     for index, segment in enumerate(chosen, start=1):
@@ -292,20 +361,94 @@ def build_ai_multicam_edit_timeline(
             continue
         record_end = record_cursor + record_duration
         clip_id = f"ai-camera-cut-{index:04d}"
-        clips.append(
-            VideoClip(
-                clip_id=clip_id,
-                track_id=track.track_id,
-                media_id=segment["media_id"],
-                source_in_frames=source_start,
-                source_out_frames=source_end,
-                source_duration_frames=segment["source_duration_frames"],
-                source_fps_num=segment["source_fps_num"],
-                source_fps_den=segment["source_fps_den"],
-                record_in_frames=record_cursor,
-                record_out_frames=record_end,
-            )
+        video_clip = VideoClip(
+            clip_id=clip_id,
+            track_id=track.track_id,
+            media_id=segment["media_id"],
+            source_in_frames=source_start,
+            source_out_frames=source_end,
+            source_duration_frames=segment["source_duration_frames"],
+            source_fps_num=segment["source_fps_num"],
+            source_fps_den=segment["source_fps_den"],
+            record_in_frames=record_cursor,
+            record_out_frames=record_end,
         )
+        clips.append(video_clip)
+        if (
+            audio_track is not None
+            and reference_audio is not None
+            and reference_placement is not None
+            and reference_record is not None
+        ):
+            reference_video_stream = next(
+                (
+                    item for item in reference_record.get("streams", [])
+                    if isinstance(item, dict) and item.get("codec_type") == "video"
+                ),
+                None,
+            )
+            if reference_video_stream is None:
+                raise MediaError("Reference camera video metadata is missing.")
+            reference_fps_value = (
+                reference_video_stream.get("avg_frame_rate")
+                or reference_video_stream.get("r_frame_rate")
+            )
+            try:
+                reference_fps_num, reference_fps_den = (
+                    int(part) for part in str(reference_fps_value).split("/", 1)
+                )
+            except (TypeError, ValueError) as exc:
+                raise MediaError("Reference camera frame rate is invalid for audio mapping.") from exc
+            if reference_fps_num <= 0 or reference_fps_den <= 0:
+                raise MediaError("Reference camera frame rate is invalid for audio mapping.")
+            reference_source_in = int(reference_placement["src_in_frames"])
+            reference_record_in = int(reference_placement["rec_in_frames"])
+            audio_source_fps = Fraction(reference_fps_num, reference_fps_den)
+            audio_sample_rate = int(reference_audio["sample_rate"])
+            audio_source_in = _round_fraction(
+                Fraction(
+                    reference_source_in * audio_sample_rate * reference_fps_den,
+                    reference_fps_num,
+                )
+                + Fraction(
+                    (global_start - reference_record_in)
+                    * audio_sample_rate
+                    * profile.fps_den,
+                    profile.fps_num,
+                )
+            )
+            audio_source_out = _round_fraction(
+                Fraction(
+                    reference_source_in * audio_sample_rate * reference_fps_den,
+                    reference_fps_num,
+                )
+                + Fraction(
+                    (global_end - reference_record_in)
+                    * audio_sample_rate
+                    * profile.fps_den,
+                    profile.fps_num,
+                )
+            )
+            if audio_source_in < 0 or audio_source_out > reference_audio["duration_samples"]:
+                raise MediaError(
+                    "Selected video edit extends beyond the reference camera audio stream."
+                )
+            clips.append(
+                AudioClip(
+                    clip_id=f"{clip_id}-original-audio",
+                    track_id=audio_track.track_id,
+                    media_id=reference_id,
+                    source_stream_id=reference_audio["stream_id"],
+                    audio_role="ORIGINAL_AUDIO",
+                    source_in_samples=audio_source_in,
+                    source_out_samples=audio_source_out,
+                    source_duration_samples=reference_audio["duration_samples"],
+                    source_sample_rate=audio_sample_rate,
+                    record_in_frames=record_cursor,
+                    record_out_frames=record_end,
+                    linked_clip_id=clip_id,
+                )
+            )
         decisions.append(
             {
                 "clip_id": clip_id,
@@ -325,6 +468,7 @@ def build_ai_multicam_edit_timeline(
 
     if not clips:
         raise MediaError("Multicamera edit could not produce valid video clips.")
+    timeline_tracks = (track, audio_track) if audio_track is not None else (track,)
     timeline = TimelineV3(
         sequence=TimelineSequence(
             fps_num=profile.fps_num,
@@ -333,7 +477,7 @@ def build_ai_multicam_edit_timeline(
             height=profile.height,
             audio_sample_rate=audio_sample_rate,
         ),
-        tracks=(track,),
+        tracks=timeline_tracks,
         clips=tuple(clips),
     )
     report = {
@@ -341,7 +485,9 @@ def build_ai_multicam_edit_timeline(
         "status": "planned",
         "method": "synchronized_visual_quality_heuristic",
         "semantic_ai_used": False,
-        "audio_included": False,
+        "audio_included": audio_track is not None,
+        "audio_policy": "reference_camera_original_audio_linked_per_cut" if audio_track is not None else "unavailable_no_reference_audio_stream",
+        "audio_source_media_id": reference_id if audio_track is not None else None,
         "source_timeline_reference": "premiere/StudioAI_Multicam_Source_Timeline.xml",
         "selected_candidate_count": len(candidates),
         "cut_count": len(clips),
