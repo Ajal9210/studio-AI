@@ -43,10 +43,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\real_test_preflight.
   "CAM_A\sample_A_002.mp4",
   "CAM_B\sample_B_001.mp4",
   "CAM_B\sample_B_002.mp4"
-)
+) -ProtectedProject "D:\Projects\wedding-ai-editor\path\to\working-project.prproj"
 ```
 
-Replace the sample relative paths with real, existing filenames. The script refuses a missing file, unsupported extension, duplicate selection, symlink/reparse point, destination inside the source, or an already existing destination folder. It does not overwrite an existing staged folder.
+Replace the sample relative paths and protected project path with real, existing paths. Omit `-ProtectedProject` only if there is no saved original project to baseline. The script refuses a missing file, unsupported extension, duplicate selection, symlink/reparse point, destination inside the source, or an already existing destination folder. It does not overwrite an existing staged folder.
 
 The generated `media-manifest.json` contains original and staged paths, byte sizes and SHA-256 values. It is local test evidence and must not be committed to GitHub because it contains machine-specific paths.
 
@@ -54,11 +54,11 @@ The generated `media-manifest.json` contains original and staged paths, byte siz
 ### 2.3 Build a read-only FFprobe inventory from the staged copies
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\\tools\\build_real_test_inventory.ps1 -SourceRoot "E:\\StudioAI_RealTest\\Job01\\source" -OutputRoot "E:\\StudioAI_RealTest\\Job01\\output" -InventoryPath "E:\\StudioAI_RealTest\\Job01\\output\\ffprobe-inventory.json" -MediaFiles @(
-  "CAM_A\\sample_A_001.mp4",
-  "CAM_A\\sample_A_002.mp4",
-  "CAM_B\\sample_B_001.mp4",
-  "CAM_B\\sample_B_002.mp4"
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\build_real_test_inventory.ps1 -SourceRoot "E:\StudioAI_RealTest\Job01\source" -OutputRoot "E:\StudioAI_RealTest\Job01\output" -InventoryPath "E:\StudioAI_RealTest\Job01\output\ffprobe-inventory.json" -MediaFiles @(
+  "CAM_A\sample_A_001.mp4",
+  "CAM_A\sample_A_002.mp4",
+  "CAM_B\sample_B_001.mp4",
+  "CAM_B\sample_B_002.mp4"
 )
 ```
 
@@ -71,17 +71,17 @@ Create a job-local config file outside the repository (do not edit `configs/loca
 source_roots:
   - "E:/StudioAI_RealTest/Job01/source"
 output_root: "E:/StudioAI_RealTest/Job01/output"
-"@ | Set-Content -LiteralPath "E:\\StudioAI_RealTest\\Job01\\local.test.yaml" -Encoding UTF8
+"@ | Set-Content -LiteralPath "E:\StudioAI_RealTest\Job01\local.test.yaml" -Encoding UTF8
 ```
 
 Then run the existing doctor, ingest and auto pipeline only against this job-local config and staged source:
 
 ```powershell
-.\\.venv\\Scripts\\python.exe -m wedding_editor.cli doctor --config "E:\\StudioAI_RealTest\\Job01\\local.test.yaml"
-.\\.venv\\Scripts\\python.exe -m wedding_editor.cli ingest build --inventory "E:\\StudioAI_RealTest\\Job01\\output\\ffprobe-inventory.json" --config "E:\\StudioAI_RealTest\\Job01\\local.test.yaml"
-$index = Get-ChildItem "E:\\StudioAI_RealTest\\Job01\\output\\ingest-*\\media_index.json" | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+.\.venv\Scripts\python.exe -m wedding_editor.cli doctor --config "E:\StudioAI_RealTest\Job01\local.test.yaml"
+.\.venv\Scripts\python.exe -m wedding_editor.cli ingest build --inventory "E:\StudioAI_RealTest\Job01\output\ffprobe-inventory.json" --config "E:\StudioAI_RealTest\Job01\local.test.yaml"
+$index = Get-ChildItem "E:\StudioAI_RealTest\Job01\output\ingest-*\media_index.json" | Sort-Object LastWriteTime -Descending | Select-Object -First 1
 if (-not $index) { throw "No media index was generated." }
-.\\.venv\\Scripts\\python.exe -m wedding_editor.cli auto --index $index.FullName --config "E:\\StudioAI_RealTest\\Job01\\local.test.yaml" --sequence-name "Studio AI Real Test"
+.\.venv\Scripts\python.exe -m wedding_editor.cli auto --index $index.FullName --config "E:\StudioAI_RealTest\Job01\local.test.yaml" --sequence-name "Studio AI Real Test"
 ```
 
 The auto command writes its job output under the isolated `output` root. Do not point the config at the original media directory or the user's normal output directory.
