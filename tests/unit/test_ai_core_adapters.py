@@ -39,6 +39,7 @@ def test_default_registry_resolves_dependencies_in_execution_order(tmp_path: Pat
             "camera_sync",
             "creative_director",
             "editing_engine",
+            "quality_inspector",
         )
     )
 
