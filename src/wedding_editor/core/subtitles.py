@@ -39,7 +39,7 @@ class TranscriptDocument(BaseModel):
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    schema: str = "studio-ai-transcript/1"
+    schema_version: str = Field(default="studio-ai-transcript/1", alias="schema")
     language: Annotated[str | None, Field(default=None, min_length=2, max_length=24)]
     segments: Annotated[tuple[TranscriptSegment, ...], Field(min_length=1)]
 
@@ -52,7 +52,7 @@ class TranscriptDocument(BaseModel):
             previous_start = segment.start_ms
         return self
 
-    @field_validator("schema")
+    @field_validator("schema_version")
     @classmethod
     def validate_schema(cls, value: str) -> str:
         if value != "studio-ai-transcript/1":
