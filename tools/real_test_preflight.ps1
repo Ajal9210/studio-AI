@@ -68,6 +68,11 @@ function Invoke-Preflight {
     Write-Check 'uv' (Test-Path -LiteralPath $uv -PathType Leaf) $uv
     if (-not (Test-Path -LiteralPath $uv -PathType Leaf)) { $failed++ }
 
+    $ffmpegLock = Join-Path $RepoRoot 'tools\ffmpeg\VERSION.lock'
+    $lockOk = Test-Path -LiteralPath $ffmpegLock -PathType Leaf
+    Write-Check 'FFmpeg pin manifest' $lockOk $ffmpegLock
+    if (-not $lockOk) { $failed++ }
+
     $ffmpeg = Join-Path $RepoRoot 'tools\ffmpeg\bin\ffmpeg.exe'
     $ffprobe = Join-Path $RepoRoot 'tools\ffmpeg\bin\ffprobe.exe'
     foreach ($binary in @(@{Name='FFmpeg';Path=$ffmpeg}, @{Name='FFprobe';Path=$ffprobe})) {
@@ -158,6 +163,10 @@ function Invoke-Stage {
         throw ("Not enough free space on {0}. Need about {1:N1} GB; free {2:N1} GB." -f $stageDrive, ($requiredBytes/1GB), ($disk.FreeSpace/1GB))
     }
 
+    $stageParent = Split-Path -Parent $stage
+    if (-not (Test-Path -LiteralPath $stageParent -PathType Container)) {
+        New-Item -ItemType Directory -Path $stageParent -Force | Out-Null
+    }
     New-Item -ItemType Directory -Path $stage -Force:$false | Out-Null
     $entries = @()
     foreach ($file in $selected) {
