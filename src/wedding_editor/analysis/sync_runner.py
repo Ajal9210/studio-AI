@@ -186,6 +186,8 @@ def run_audio_sync(
                         config.export.sequence_fps_num / config.export.sequence_fps_den
                     ),
                     min_confidence_db=config.sync.min_confidence_db,
+                    window_seconds=config.sync.drift_window_s,
+                    step_seconds=config.sync.drift_step_s,
                 )
                 drift_report = drift.to_dict()
                 if drift.status in ("drift_detected", "review_required", "insufficient_data"):
@@ -244,7 +246,7 @@ def run_audio_sync(
             "schema": "studio-ai-multicam-sync/2",
             "status": "review_required",
             "reason": (
-                "Variable audio-clock drift or an unreliable local drift window was detected; "
+                "Variable audio-clock drift was detected, or there was insufficient reliable evidence; "
                 "constant-offset timeline placement is unsafe."
             ),
             "reference_media_id": reference_media_id,
