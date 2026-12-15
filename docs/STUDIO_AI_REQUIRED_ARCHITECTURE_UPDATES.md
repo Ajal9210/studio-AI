@@ -173,3 +173,12 @@ Preparation artifacts added; no real media has been staged or processed:
 - GitHub Actions now has a Windows PowerShell parser job for both preparation scripts. The workflow has not yet produced a visible run for the latest commit, so script syntax and runtime behavior remain unverified on Windows.
 
 No software was installed, no registry setting was changed, Premiere was not launched, and no real media or Premiere project was accessed. This is a prepared runbook and tooling package, not evidence that the real test has passed.
+
+
+## Implementation update — 2026-12-16
+
+- Added windowed audio-clock drift diagnostics for pairwise multicamera recordings.
+- Drift is measured at multiple points across the shared recording interval and summarized as ppm plus per-window offset/confidence.
+- Variable drift or unreliable local measurements block constant-offset timeline-plan generation and require manual review.
+- Short overlaps are reported as `insufficient_data`, not as a stable clock.
+- Automatic drift correction/time-warp and variable-speed Premiere serialization remain unimplemented release gates.
