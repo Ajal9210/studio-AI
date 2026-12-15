@@ -25,16 +25,190 @@ from wedding_editor.analysis.timeline_v3_xml_exporter import build_fcp7_xml_v3
 from wedding_editor.core.config import AppConfig
 from wedding_editor.core.creative_profiles import CreativeProfile, load_profile_catalog
 from wedding_editor.core.errors import MediaError
-from wedding_editor.core.models import EDLSchema
+from wedding_editor.core.models import EDL, EDLSchema
 from wedding_editor.core.policy import PathRole
 from wedding_editor.core.source_reader import SourceReader
 
-from .contracts import ModuleSpec, StageResult, StageStatus
+from .contracts import JobCheckpoint, JobRequest, ModuleSpec, StageResult, StageStatus
 from .registry import ModuleRegistry
 
 
 class AdapterSetupError(ValueError):
     """Raised when the AI Core adapters cannot be safely configured."""
+
+
+def restore_default_artifacts(
+    *,
+    request: JobRequest,
+    checkpoint: JobCheckpoint,
+    index_path: Path,
+    policy: Any,
+    writer: Any,
+) -> dict[str, Any]:
+    """Rebuild deterministic in-memory artifacts from validated job outputs.
+
+    Checkpoints store references and hashes, not Python objects. Recovery
+    therefore reloads the original index and only those stage outputs that the
+    checkpoint says were completed. Every required artifact must still exist.
+    """
+    index_file = index_path.resolve(strict=True)
+    if policy.role_of(index_file) not in {PathRole.SOURCE, PathRole.OUTPUT}:
+        raise AdapterSetupError("Recovery media index is outside approved paths.")
+    try:
+        payload = json.loads(index_file.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise AdapterSetupError("Recovery media index could not be read.") from exc
+    if not isinstance(payload, dict) or payload.get("schema") != "wedding-media-index/1":
+        raise AdapterSetupError("Recovery media index schema is unsupported.")
+    source_root = Path(str(payload.get("source_root", ""))).resolve(strict=True)
+    if source_root != request.source_root.resolve(strict=True):
+        raise AdapterSetupError("Recovery media index source root changed.")
+    if policy.role_of(source_root) is not PathRole.SOURCE:
+        raise AdapterSetupError("Recovery media index source is not approved.")
+    records = payload.get("files")
+    if not isinstance(records, list) or not records:
+        raise AdapterSetupError("Recovery media index has no file records.")
+
+    completed = set(checkpoint.completed_stage_ids)
+    artifacts: dict[str, Any] = {
+        "media_index": payload,
+        "source_root": source_root,
+    }
+    if "media_inventory" in completed:
+        videos = [
+            record
+            for record in records
+            if isinstance(record, dict)
+            and str(record.get("extension", "")).casefold()
+            in {".mp4", ".mov", ".m4v", ".avi", ".mkv", ".mts", ".m2ts"}
+        ]
+        if not videos:
+            raise AdapterSetupError("Recovery media inventory contains no supported videos.")
+        media_files = [build_media_file(record) for record in videos]
+        artifacts["video_records"] = videos
+        artifacts["media_files"] = media_files
+
+    if "scene_detection" in completed or "quality_scoring" in completed:
+        shots_path = writer.path("shots.json")
+        try:
+            shots_payload = json.loads(shots_path.read_text(encoding="utf-8"))
+            if (
+                not isinstance(shots_payload, dict)
+                or shots_payload.get("schema") != SHOTS_SCHEMA
+                or not isinstance(shots_payload.get("media"), list)
+            ):
+                raise AdapterSetupError("Recovery shots artifact has an unsupported schema.")
+            documents = tuple(
+                ShotsDocument.model_validate(item) for item in shots_payload["media"]
+            )
+            for document in documents:
+                document.validate_invariants()
+        except (OSError, json.JSONDecodeError, ValueError) as exc:
+            raise AdapterSetupError("Recovery shots artifact is missing or invalid.") from exc
+        artifacts["scene_detection"] = shots_payload
+        artifacts["shots_documents"] = documents
+
+    if "quality_scoring" in completed:
+        quality_path = writer.path("quality_report.json")
+        try:
+            quality = json.loads(quality_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise AdapterSetupError("Recovery quality report is missing or invalid.") from exc
+        if not isinstance(quality, dict) or not isinstance(
+            quality.get("selected_shot_ids"), list
+        ):
+            raise AdapterSetupError("Recovery quality report has an unsupported schema.")
+        artifacts["quality_report"] = quality
+
+    if "camera_sync" in completed:
+        try:
+            sync_report = json.loads(
+                writer.path("sync_report.json").read_text(encoding="utf-8")
+            )
+        except (OSError, json.JSONDecodeError) as exc:
+            raise AdapterSetupError("Recovery sync report is missing or invalid.") from exc
+        if not isinstance(sync_report, dict):
+            raise AdapterSetupError("Recovery sync report must be a JSON object.")
+        artifacts["sync_report"] = sync_report
+
+    if "creative_director" in completed:
+        try:
+            plan = json.loads(writer.path("creative_plan.json").read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise AdapterSetupError("Recovery creative plan is missing or invalid.") from exc
+        if not isinstance(plan, dict):
+            raise AdapterSetupError("Recovery creative plan must be a JSON object.")
+        artifacts["creative_plan"] = plan
+
+    if "editing_engine" in completed:
+        try:
+            edl = EDL.model_validate_json(
+                writer.path("edl.json").read_text(encoding="utf-8")
+            )
+        except (OSError, ValueError) as exc:
+            raise AdapterSetupError("Recovery EDL is missing or invalid.") from exc
+        editing_result = next(
+            (result for result in checkpoint.stage_results if result.module_id == "editing_engine"),
+            None,
+        )
+        if editing_result is None:
+            raise AdapterSetupError("Recovery checkpoint has no editing-engine stage result.")
+        xml_refs = [
+            reference
+            for reference in editing_result.output_refs
+            if reference.startswith("premiere/") and reference.endswith(".xml")
+        ]
+        if not xml_refs:
+            raise AdapterSetupError("Recovery editing stage has no Premiere XML reference.")
+        for reference in xml_refs:
+            if not writer.path(reference).is_file():
+                raise AdapterSetupError(f"Recovery Premiere XML is missing: {reference}")
+        source_xml = next(
+            (reference for reference in xml_refs if "Multicam_Source" in reference),
+            None,
+        )
+        premiere_xml = next(
+            (reference for reference in xml_refs if reference != source_xml),
+            None,
+        )
+        artifacts["edl"] = edl
+        artifacts["premiere_xml"] = premiere_xml
+        artifacts["source_timeline_xml"] = source_xml
+        artifacts["multicamera_source_timeline_exported"] = source_xml is not None
+        artifacts["ai_edit_cut_applied"] = source_xml is not None
+        artifacts["timeline_mode"] = (
+            "ai_multicam_cut_with_source_sequence"
+            if source_xml is not None
+            else "single_track_sequential"
+        )
+        camera_cut_path = writer.path("camera_cut_decisions.json")
+        if camera_cut_path.is_file():
+            try:
+                artifacts["camera_cut_report"] = json.loads(
+                    camera_cut_path.read_text(encoding="utf-8")
+                )
+            except (OSError, json.JSONDecodeError) as exc:
+                raise AdapterSetupError("Recovery camera-cut report is invalid.") from exc
+        else:
+            artifacts["camera_cut_report"] = None
+
+    if "audio_engine" in completed:
+        try:
+            audio_plan = json.loads(writer.path("audio_plan.json").read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise AdapterSetupError("Recovery audio plan is missing or invalid.") from exc
+        artifacts["audio_plan"] = audio_plan
+
+    if "quality_inspector" in completed:
+        try:
+            inspection = json.loads(
+                writer.path("quality_inspection.json").read_text(encoding="utf-8")
+            )
+        except (OSError, json.JSONDecodeError) as exc:
+            raise AdapterSetupError("Recovery quality inspection is missing or invalid.") from exc
+        artifacts["quality_inspection"] = inspection
+
+    return artifacts
 
 
 def create_default_registry(
