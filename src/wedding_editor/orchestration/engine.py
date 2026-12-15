@@ -83,6 +83,7 @@ def _checkpoint(
         job_state=state,
         completed_stage_ids=completed,
         stage_results=tuple(results),
+        options=request.options,
         source_manifest_digest=source_manifest_digest,
         protection_policy_id=policy_id,
         created_at=created_at,
