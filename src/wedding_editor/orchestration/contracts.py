@@ -105,6 +105,7 @@ class JobCheckpoint(FrozenModel):
     job_state: JobState
     completed_stage_ids: tuple[str, ...] = ()
     stage_results: tuple[StageResult, ...] = ()
+    options: dict[str, Any] = Field(default_factory=dict)
     source_manifest_digest: str = Field(pattern=r"^[0-9a-f]{64}$")
     protection_policy_id: str = Field(min_length=4, max_length=64)
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
