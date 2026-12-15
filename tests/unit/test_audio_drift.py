@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import numpy as np
+import pytest
 
 from wedding_editor.analysis.audio_drift import estimate_audio_drift
 
@@ -70,3 +71,34 @@ def test_audio_drift_does_not_claim_stability_for_short_overlap() -> None:
     )
     assert result.status == "insufficient_data"
     assert result.drift_ppm is None
+
+
+
+def test_audio_drift_rejects_non_finite_configuration() -> None:
+    audio = _audio(99)
+    with pytest.raises(ValueError, match="invalid timing parameters"):
+        estimate_audio_drift(
+            "CAM_A",
+            "CAM_B",
+            audio,
+            audio.copy(),
+            sample_rate=16000,
+            initial_offset_seconds=0.0,
+            sequence_fps=25.0,
+            window_seconds=float("nan"),
+        )
+
+
+def test_audio_drift_rejects_non_integer_window_count() -> None:
+    audio = _audio(100)
+    with pytest.raises(ValueError, match="invalid timing parameters"):
+        estimate_audio_drift(
+            "CAM_A",
+            "CAM_B",
+            audio,
+            audio.copy(),
+            sample_rate=16000,
+            initial_offset_seconds=0.0,
+            sequence_fps=25.0,
+            max_windows=3.5,
+        )
