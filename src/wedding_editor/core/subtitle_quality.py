@@ -4,6 +4,7 @@ The analyzer reports potential presentation problems without rewriting transcrip
 """
 from __future__ import annotations
 
+import math
 from dataclasses import asdict, dataclass
 from typing import Literal
 
@@ -53,10 +54,28 @@ def analyze_subtitle_quality(
     Thresholds are configurable. Findings are warnings only: source wording and
     timing are never changed, and overlapping dialogue is not silently removed.
     """
-    if max_characters_per_second <= 0:
-        raise ValueError("max_characters_per_second must be greater than zero")
+    if (
+        isinstance(max_characters_per_second, bool)
+        or not isinstance(max_characters_per_second, (int, float))
+        or not math.isfinite(max_characters_per_second)
+        or max_characters_per_second <= 0
+    ):
+        raise ValueError("max_characters_per_second must be a finite number greater than zero")
+
+    integer_thresholds = {
+        "min_duration_ms": min_duration_ms,
+        "max_duration_ms": max_duration_ms,
+        "max_line_characters": max_line_characters,
+        "max_lines": max_lines,
+    }
+    for name, value in integer_thresholds.items():
+        if isinstance(value, bool) or not isinstance(value, int):
+            raise ValueError(f"{name} must be an integer")
+
     if min_duration_ms < 0 or max_duration_ms <= 0:
         raise ValueError("Subtitle duration thresholds must be non-negative/positive")
+    if max_duration_ms < min_duration_ms:
+        raise ValueError("max_duration_ms must be greater than or equal to min_duration_ms")
     if max_line_characters <= 0 or max_lines <= 0:
         raise ValueError("Subtitle line limits must be greater than zero")
 
