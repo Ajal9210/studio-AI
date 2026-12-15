@@ -149,7 +149,7 @@ Phase 1 is complete only when the new orchestrator runs a synthetic job end-to-e
 ## Repository cautions
 
 - The project root currently has no `.git` directory, so normal Git diff/rollback is unavailable. Before any code modification, create and verify a separate timestamped backup of each file to be changed, or use a new additive file only.
-- The current profile config and tests explicitly expect seven profiles. Eight-profile migration is Phase 7 and must preserve legacy IDs and existing project compatibility.
+- Historical baseline (2026-11-15): the profile config and tests then expected seven profiles. The eight-profile catalogue migration is now implemented on the Studio AI integration branch; stable legacy profile IDs are preserved. See configs/creative_profiles.yaml and docs/STUDIO_AI_REQUIRED_ARCHITECTURE_UPDATES.md for current status.
 - The main workstation is also the user's editing computer. Avoid long-running tests, render jobs, application restarts and heavy media analysis during active editing.
 
 

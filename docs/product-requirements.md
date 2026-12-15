@@ -86,7 +86,7 @@ The user selects exactly one active profile per project:
 
 The catalogue may contain every profile, but only the selected profile's
 analysis modules and settings are active. Profiles are configuration modules,
-not seven simultaneous analysis jobs.
+not eight simultaneous analysis jobs.
 
 Implemented profile selection currently applies sequence format and can now
 skip camera-audio sync for profiles that do not request it. Scene detection
@@ -125,7 +125,7 @@ full timeline and render control are not yet implemented.
 ## 4. License Manager
 
 Plans:
-- Free trial: exactly five days, once per authenticated account.
+- Free trial: exactly three days, once per authenticated account.
 - Monthly subscription.
 - Annual subscription.
 
@@ -141,7 +141,7 @@ Requirements:
 - New jobs and exports require an active entitlement.
 - Offline work is permitted with a valid signed entitlement. Monthly and
   yearly paid plans receive a three-day offline-only grace period after expiry;
-  the five-day trial receives no grace extension. Online server-confirmed expiry
+  the three-day trial receives no grace extension. Online server-confirmed expiry
   blocks new jobs and exports immediately.
 - Revocation and payment changes take effect on the next successful server
   sync when the client has been offline.
@@ -153,7 +153,7 @@ the device seat on the server. Offline expiry also depends on a trustworthy
 local clock unless a protected last-server-time mechanism is added.
 
 Current implementation:
-- Five-day trial issuance primitive and one-trial-per-account SQLite registry.
+- Three-day trial issuance primitive and one-trial-per-account SQLite registry.
 - Ed25519 signed entitlement verification.
 - Paid subscription registry with unique activation codes, account binding,
   configurable device seats, device deactivation, key rotation and revocation.
@@ -217,7 +217,7 @@ Continue adding tests around every new workflow.
 ## Release gates
 
 Do not call the application complete until all of the following are true:
-1. All seven profiles have their own tested analysis plans and editing behavior.
+1. All eight profiles have their own tested analysis plans and editing behavior.
 2. Premiere import, timeline, multi-track and render workflows pass integration tests.
 3. License API, authentication, activation, device management and payments are deployed.
 4. Admin panel has role-based access and audit logs.

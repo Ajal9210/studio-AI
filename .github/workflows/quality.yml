@@ -1,0 +1,87 @@
+name: Studio AI quality gates
+
+on:
+  push:
+    branches:
+      - main
+      - work/required-architecture-updates
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: studio-ai-quality-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  powershell-preflight:
+    name: Windows PowerShell test-prep syntax
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Parse real-test preparation script
+        shell: pwsh
+        run: |
+          $tokens = $null
+          $errors = $null
+          $scripts = @(
+            'tools/real_test_preflight.ps1',
+            'tools/build_real_test_inventory.ps1'
+          )
+          foreach ($script in $scripts) {
+            $tokens = $null
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile(
+              (Resolve-Path $script),
+              [ref]$tokens,
+              [ref]$errors
+            ) | Out-Null
+            if ($errors.Count -gt 0) {
+              $errors | ForEach-Object { Write-Error $_ }
+              exit 1
+            }
+            Write-Host ("PowerShell syntax OK: {0}" -f $script)
+          }
+
+  python-quality:
+    name: Python 3.12 / tests / lint / types
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: |
+            pyproject.toml
+            uv.lock
+
+      - name: Verify lockfile matches project metadata
+        run: uv lock --check
+
+      - name: Install locked dependencies
+        run: uv sync --frozen --all-groups
+
+      - name: Ruff
+        run: uv run ruff check src tests backend
+
+      - name: Mypy
+        run: uv run mypy --strict src/wedding_editor/licensing backend/licensing src/wedding_editor/updater backend/updates
+
+      - name: Unit and regression tests
+        run: uv run pytest --cov --cov-report=term-missing

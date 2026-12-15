@@ -106,6 +106,7 @@ class SyncResult(_Frozen):
     camera_a: str
     camera_b: str
     offset_frames: int
+    offset_seconds: float
     confidence_db: float
     method: Literal["fft_envelope", "gcc_phat", "manual"] = "fft_envelope"
     status: Literal["ok", "low_confidence", "failed"] = "ok"

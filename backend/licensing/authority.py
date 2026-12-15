@@ -76,7 +76,7 @@ class LicenseAuthority:
         device_id: str,
         now: int,
     ) -> str:
-        """Issue exactly one five-day entitlement after account authentication."""
+        """Issue exactly one three-day entitlement after account authentication."""
         from wedding_editor.licensing.models import TRIAL_DURATION_SECONDS
 
         claims = LicenseClaims(

@@ -12,7 +12,7 @@ from wedding_editor.core.creative_profiles import (
 )
 
 
-def test_catalog_contains_all_seven_product_directions() -> None:
+def test_catalog_contains_all_eight_product_directions() -> None:
     catalog = load_profile_catalog()
     assert {profile.project_type for profile in catalog.profiles.values()} == {
         "wedding",
@@ -21,6 +21,7 @@ def test_catalog_contains_all_seven_product_directions() -> None:
         "product",
         "social",
         "automotive",
+        "motion_design",
         "custom",
     }
     assert catalog.get(catalog.default_profile).project_type == "wedding"
@@ -35,6 +36,7 @@ def test_profile_defaults_are_valid_for_each_project_type() -> None:
         "product",
         "social",
         "automotive",
+        "motion_design",
         "custom",
     ):
         profile = catalog.default_for(project_type)
@@ -101,7 +103,7 @@ profiles:
         load_profile_catalog(path)
 
 
-def test_all_seven_profiles_resolve_to_concrete_v3_track_templates() -> None:
+def test_all_eight_profiles_resolve_to_concrete_v3_track_templates() -> None:
     catalog = load_profile_catalog()
     for profile in catalog.profiles.values():
         template = build_timeline_template(profile)
@@ -185,3 +187,17 @@ def test_quality_thresholds_are_profile_specific_and_normalized() -> None:
         weights = profile.quality_thresholds.weights
         assert weights.sharpness + weights.exposure + weights.contrast == pytest.approx(1.0)
 
+
+
+def test_catalog_uses_canonical_eight_profile_display_names() -> None:
+    catalog = load_profile_catalog()
+    assert {key: profile.name for key, profile in catalog.profiles.items()} == {
+        "wedding_cinematic": "AI Wedding & Family",
+        "event_documentary": "AI Events",
+        "commercial_brand": "AI Commercial",
+        "product_showcase": "AI Product",
+        "social_reels": "AI Social Media",
+        "automotive_dynamic": "AI Automotive",
+        "motion_design": "AI Motion Design",
+        "custom_flexible": "AI Custom",
+    }

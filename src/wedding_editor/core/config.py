@@ -57,8 +57,8 @@ class SyncConfig(_Strict):
     coarse_window_s: float = Field(default=600.0, gt=0)
     fine_window_s: float = Field(default=2.0, gt=0)
     min_confidence_db: float = Field(default=8.0, gt=0)
-    drift_window_s: float = Field(default=60.0, gt=0)
-    drift_step_s: float = Field(default=30.0, gt=0)
+    drift_window_s: float = Field(default=8.0, ge=2.0)
+    drift_step_s: float = Field(default=6.0, gt=0)
 
 
 class ExportConfig(_Strict):

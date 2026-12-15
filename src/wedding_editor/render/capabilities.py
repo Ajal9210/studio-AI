@@ -118,14 +118,15 @@ def recommend_execution(
     else:
         resource_tier = "entry"
 
-    if capabilities.premiere_pro_found and capabilities.media_encoder_found:
+    if capabilities.premiere_pro_found or capabilities.media_encoder_found:
         render_path: Literal["premiere_media_encoder", "ffmpeg_local", "unavailable"] = (
             "premiere_media_encoder"
         )
-    elif capabilities.ffmpeg_available:
-        render_path = "ffmpeg_local"
     else:
+        # FFmpeg is available for analysis/proxy work, not final delivery export.
         render_path = "unavailable"
+        if capabilities.ffmpeg_available:
+            warnings.append("ffmpeg_analysis_only_final_export_requires_premiere_or_media_encoder")
 
     available_encoders = set(capabilities.ffmpeg_encoders)
     hardware_candidates = tuple(
@@ -149,7 +150,7 @@ def recommend_execution(
     if capabilities.output_disk_free_bytes < 10 * _GIB:
         warnings.append("low_output_disk_space")
     if render_path == "unavailable":
-        warnings.append("no_supported_local_render_path_detected")
+        warnings.append("premiere_or_media_encoder_required_for_final_export")
 
     proxy_recommended = capabilities.ram_total_bytes < 8 * _GIB or (
         workload is WorkloadClass.HEAVY and resource_tier == "entry"

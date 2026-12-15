@@ -61,7 +61,7 @@ class TrialRegistry:
             ).fetchone()
             if existing is not None:
                 raise TrialAlreadyUsedError(
-                    "This account has already claimed its five-day free trial."
+                    "This account has already claimed its three-day free trial."
                 )
             connection.execute(
                 """

@@ -17,6 +17,7 @@
 10. Noma’lum transition yoki color effekt jim tashlab yuborilmaydi. Exporter aniq unsupported xatosi beradi.
 11. EDL schema v2 birdaniga yaroqsiz qilinmaydi. V2 dan V3 ga adapter/migratsiya bo‘ladi.
 12. XML yaratilishi Premiere importi muvaffaqiyatli bo‘lganini anglatmaydi. Real tekshiruv C1/C2 bosqichida, alohida ruxsat bilan.
+13. Multicamera audio tahlili sub-frame offsetni sekundlarda saqlaydi; sequence frame’ga yaxlitlash faqat timeline placement chegarasida bajariladi. Bu per-file constant offset hisobidir, variable drift correction emas.
 
 ## 2. Track modeli
 
@@ -499,7 +500,7 @@ B1.7 — audio gain/pan/fade keyframe mapping va qolgan transition’lar uchun F
 ## 21. B6 — creative profile’dan V3 timeline template’ga mapping (2026-11-14)
 
 ### Profile konfiguratsiyasi
-- creative_profiles.yaml dagi yetti profil uchun timeline_tracks ochiq va deklarativ belgilandi.
+- creative_profiles.yaml dagi sakkiz profil uchun timeline_tracks ochiq va deklarativ belgilandi.
 - Har bir profil MAIN_VIDEO trekini aynan bir marta oladi; duplicate role rad etiladi.
 - VIDEO va AUDIO trek indekslari alohida, har biri 1 dan boshlab uzluksiz yaratiladi.
 - Wedding va Event: MAIN_VIDEO, BROLL, ORIGINAL_AUDIO, VOICEOVER, MUSIC, SFX; Wedding qo‘shimcha OVERLAY oladi.

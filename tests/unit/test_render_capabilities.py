@@ -35,7 +35,7 @@ def _machine(**overrides: object) -> MachineCapabilities:
     return MachineCapabilities.model_validate(values)
 
 
-def test_premiere_and_media_encoder_are_preferred_when_both_exist() -> None:
+def test_adobe_export_path_is_preferred_when_available() -> None:
     recommendation = recommend_execution("wedding_cinematic", _machine())
 
     assert recommendation.preferred_render_path == "premiere_media_encoder"
@@ -45,14 +45,23 @@ def test_premiere_and_media_encoder_are_preferred_when_both_exist() -> None:
     assert "hardware_encoder_candidate_not_runtime_verified" in recommendation.warnings
 
 
-def test_ffmpeg_is_local_fallback_when_adobe_export_path_is_missing() -> None:
+def test_ffmpeg_is_not_used_for_final_delivery_without_adobe_export_path() -> None:
     recommendation = recommend_execution(
         "social_reels",
-        _machine(media_encoder_found=False),
+        _machine(premiere_pro_found=False, media_encoder_found=False),
     )
 
-    assert recommendation.preferred_render_path == "ffmpeg_local"
+    assert recommendation.preferred_render_path == "unavailable"
     assert recommendation.workload is WorkloadClass.LIGHT
+    assert "ffmpeg_analysis_only_final_export_requires_premiere_or_media_encoder" in recommendation.warnings
+
+
+def test_premiere_pro_alone_is_an_acceptable_final_export_owner() -> None:
+    recommendation = recommend_execution(
+        "wedding_cinematic",
+        _machine(media_encoder_found=False),
+    )
+    assert recommendation.preferred_render_path == "premiere_media_encoder"
 
 
 def test_missing_local_render_tools_are_reported_without_cloud_requirement() -> None:
@@ -69,7 +78,7 @@ def test_missing_local_render_tools_are_reported_without_cloud_requirement() -> 
     assert recommendation.preferred_render_path == "unavailable"
     assert recommendation.cloud_required is False
     assert recommendation.final_quality_reduced is False
-    assert "no_supported_local_render_path_detected" in recommendation.warnings
+    assert "premiere_or_media_encoder_required_for_final_export" in recommendation.warnings
 
 
 def test_low_resource_heavy_profile_suggests_preview_proxy_only() -> None:

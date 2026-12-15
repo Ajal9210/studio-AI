@@ -19,7 +19,7 @@ Non-goals for this phase:
 
 The repository already contains:
 - `backend/licensing/authority.py`: server-side Ed25519 entitlement signing.
-- `backend/licensing/trial_registry.py`: one five-day trial claim per account, SQLite.
+- `backend/licensing/trial_registry.py`: one three-day trial claim per account, SQLite.
 - `backend/licensing/subscription_registry.py`: paid activation keys, account binding, configurable device seats, deactivation, rotation and revocation, SQLite.
 - `backend/updates/authority.py`: Ed25519 update-manifest signing.
 - `src/wedding_editor/licensing/`: desktop-side public-key verification and access decisions.
@@ -140,7 +140,7 @@ Every route must have an explicit authentication and authorization rule. Admin r
 - subscriptions: existing plan/status/expiry/payment reference/device-seat concepts.
 - activation_keys: subscription ID, key hash, issued/rotated timestamps. Plaintext key is shown once only.
 - devices: account/subscription binding, device ID, activation and last-seen status.
-- trial_claims: one claim per authenticated account, exactly five days.
+- trial_claims: one claim per authenticated account, exactly three days.
 - capability_catalogue: stable capability ID, catalogue version, eligibility and display metadata.
 - entitlement_selections: account/subscription, selected capability IDs, catalogue version and audit timestamps.
 - add_on_licenses: add-on ID, base subscription ID, account ID, slot count, status and expiry.

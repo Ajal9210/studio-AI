@@ -1,5 +1,7 @@
 # AI EDITOR — TO‘LIQ TEXNIK AUDIT HISOBOTI
 
+> **Tarixiy audit:** ushbu hisobot 2026-11-14 dagi kod holatini qayd etadi. Undagi test soni, profil soni, modul holati va xatolar keyingi commitlardan so‘ng eskirgan bo‘lishi mumkin. Uni joriy release dalili sifatida ishlatmang. 2026-12-14 dagi amaldagi multicamera/release holati docs/STUDIO_AI_REQUIRED_ARCHITECTURE_UPDATES.md va PR #30 da yuritiladi.
+
 **Obyekt:** `D:\Projects\wedding-ai-editor`
 **Sana:** 2026-11-14
 **Rejim:** faqat o‘qish (read-only audit). Kod o‘zgartirilmadi, fayl o‘chirilmadi/ko‘chirilmadi, media tahlil qilinmadi, `F:\Transfer_Abdulloh` ochilmadi, Premiere Pro va boshqa jarayonlarga tegilmadi, internetga hech qanday fayl yuborilmadi.

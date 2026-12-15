@@ -12,6 +12,7 @@ import sys
 from datetime import datetime
 from pathlib import Path
 from typing import Annotated
+from uuid import uuid4
 
 import typer
 from pydantic import ValidationError
@@ -25,6 +26,7 @@ from .analysis.shots_io import SHOTS_SCHEMA, ShotsDocument
 from .automation import run_auto_pipeline
 from .core.audit import AUDIT_RELATIVE, AuditLog, verify_chain
 from .core.config import AppConfig, load_config
+from .core.creative_profiles import load_profile_catalog
 from .core.errors import AuditIntegrityError, ConfigError, WeddingEditorError
 from .core.ingest import write_media_index
 from .core.logging import setup_logging
@@ -33,7 +35,10 @@ from .core.models import EDLSchema
 from .core.policy import PathRole, ProtectionPolicy, build_policy
 from .core.runtime_guard import install_runtime_audit_hook
 from .core.safe_io import SafeWriter
+from .core.subtitle_quality import analyze_subtitle_quality
+from .core.subtitles import TranscriptDocument, transcript_to_srt
 from .doctor import Check, has_failures, run_doctor
+from .orchestration import JobCheckpoint, JobExecutionError, JobRequest, JobState, run_profile_job
 from .premiere_bridge import PremiereBridge
 
 app = typer.Typer(
@@ -188,6 +193,84 @@ _ConfigOption = Annotated[
     Path | None,
     typer.Option("--config", "-c", help="YAML konfiguratsiya fayli."),
 ]
+
+
+subtitles_app = typer.Typer(
+    name="subtitles",
+    help="Tekshirilgan transkriptdan SRT subtitr faylini yaratish.",
+    no_args_is_help=True,
+)
+app.add_typer(subtitles_app, name="subtitles")
+
+
+@subtitles_app.command("build")
+def subtitles_build(
+    transcript: Annotated[
+        Path,
+        typer.Option(
+            "--transcript",
+            "-t",
+            exists=True,
+            dir_okay=False,
+            readable=True,
+            help="studio-ai-transcript/1 formatidagi UTF-8 JSON fayli.",
+        ),
+    ],
+    config: _ConfigOption = None,
+) -> None:
+    """Tayyor transkriptni SRT formatiga aylantiradi; ASR bajarmaydi."""
+    cfg = _load_config_or_exit(config)
+    policy = _build_policy_or_exit(cfg)
+    source_path = transcript.resolve(strict=True)
+    if policy.role_of(source_path) not in {PathRole.SOURCE, PathRole.OUTPUT}:
+        err_console.print(
+            "[red]Transkript tasdiqlangan SOURCE yoki OUTPUT ichida bo'lishi kerak.[/red]"
+        )
+        raise typer.Exit(code=2)
+    try:
+        document = TranscriptDocument.model_validate_json(source_path.read_text(encoding="utf-8"))
+        srt_text = transcript_to_srt(document)
+        quality_report = analyze_subtitle_quality(document)
+    except (OSError, UnicodeError, ValidationError, ValueError) as exc:
+        err_console.print(f"[red]Transkript validatsiyasi xatosi:[/red] {exc}")
+        raise typer.Exit(code=1) from exc
+
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    for suffix in range(1, 6):
+        tail = "" if suffix == 1 else f"-{suffix}"
+        writer = SafeWriter(policy.output_root / f"subtitles-{stamp}{tail}")
+        try:
+            writer.ensure_root(fresh=True)
+        except FileExistsError:
+            continue
+        break
+    else:
+        err_console.print("[red]Subtitr output papkasini yaratib bo'lmadi.[/red]")
+        raise typer.Exit(code=2)
+
+    try:
+        output_path = writer.write_text("subtitles.srt", srt_text, encoding="utf-8")
+        report_path = writer.write_json(
+            "subtitle_quality.json", quality_report.to_dict()
+        )
+    except WeddingEditorError as exc:
+        err_console.print(f"[red]Subtitr natijasini yozish xatosi:[/red] {exc}")
+        raise typer.Exit(code=1) from exc
+    console.print(f"SRT: [bold]{output_path}[/bold]", soft_wrap=True)
+    console.print(f"Sifat hisoboti: [bold]{report_path}[/bold]", soft_wrap=True)
+    console.print(f"Subtitrlar: {len(document.segments)} ta")
+    if quality_report.issue_count:
+        console.print(
+            f"[yellow]Sifat ogohlantirishlari: {quality_report.issue_count} ta[/yellow]"
+        )
+        for issue in quality_report.issues:
+            console.print(
+                f"  Cue {issue.segment_index} [{issue.code}]: {issue.message}"
+            )
+    else:
+        console.print("[green]Sifat tekshiruvi: ogohlantirish topilmadi.[/green]")
+    console.print("ASR bajarilmadi: matn va timecode tayyor transkriptdan olindi.")
+    console.print("Asl transkript va media fayllari o'zgartirilmadi.")
 
 
 ingest_app = typer.Typer(
@@ -557,6 +640,211 @@ def auto_edit(
     console.print(f"Premiere XML: [bold]{report['premiere_xml']}[/bold]", soft_wrap=True)
     console.print(f"Hisobot: {Path(report['premiere_xml']).parent / 'auto_report.json'}")
     console.print("Asl media o'zgartirilmadi. Premiere loyihasi ochilmadi yoki tahrirlanmadi.")
+
+
+@app.command("core-run")
+def core_run(
+    index: Annotated[
+        Path,
+        typer.Option(
+            "--index",
+            "-i",
+            exists=True,
+            dir_okay=False,
+            readable=True,
+            help="Tayyor wedding-media-index/1 JSON fayli.",
+        ),
+    ],
+    config: _ConfigOption = None,
+    profile_id: Annotated[
+        str | None,
+        typer.Option("--profile", help="Creative profile ID; default profile ishlatiladi."),
+    ] = None,
+    limit: Annotated[
+        int | None, typer.Option("--limit", min=1, help="Ixtiyoriy sinov cheklovi: video soni.")
+    ] = None,
+    resume_checkpoint: Annotated[
+        Path | None,
+        typer.Option(
+            "--resume-checkpoint",
+            exists=True,
+            dir_okay=False,
+            readable=True,
+            help="Avvalgi AI Core checkpoint faylidan xavfsiz davom etish.",
+        ),
+    ] = None,
+) -> None:
+    """AI Core pipeline'ini ishga tushiradi yoki tekshirilgan checkpointdan davom ettiradi."""
+    cfg = _load_config_or_exit(config)
+    policy = _build_policy_or_exit(cfg)
+    try:
+        payload = json.loads(index.resolve(strict=True).read_text(encoding="utf-8"))
+        source_root = Path(str(payload["source_root"])).resolve(strict=True)
+        if payload.get("schema") != "wedding-media-index/1":
+            raise ValueError("Unsupported media index schema.")
+        if policy.role_of(source_root) is not PathRole.SOURCE:
+            raise ValueError("Index source_root tasdiqlangan SOURCE emas.")
+        catalog = load_profile_catalog()
+        resume_from = None
+        if resume_checkpoint is not None:
+            checkpoint_path = resume_checkpoint.resolve(strict=True)
+            output_root = checkpoint_path.parent
+            configured_output = policy.output_root.resolve(strict=True)
+            if (
+                not checkpoint_path.is_file()
+                or not checkpoint_path.is_relative_to(configured_output)
+                or policy.role_of(output_root) is not PathRole.OUTPUT
+            ):
+                raise ValueError("Checkpoint tasdiqlangan OUTPUT papkasi ichida bo'lishi shart.")
+            resume_from = JobCheckpoint.model_validate_json(
+                checkpoint_path.read_text(encoding="utf-8")
+            )
+            if profile_id is not None and profile_id != resume_from.profile_id:
+                raise ValueError("--profile checkpoint profiliga mos emas.")
+            if limit is not None and limit != resume_from.options.get("limit"):
+                raise ValueError("--limit checkpointdagi avvalgi limit bilan mos emas.")
+            selected_profile = resume_from.profile_id
+            options = resume_from.options
+            writer = SafeWriter(output_root)
+        else:
+            selected_profile = profile_id or catalog.default_profile
+            options = {"limit": limit} if limit is not None else {}
+            stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+            for suffix in range(1, 6):
+                tail = "" if suffix == 1 else f"-{suffix}"
+                writer = SafeWriter(policy.output_root / f"ai-core-{stamp}{tail}")
+                try:
+                    writer.ensure_root(fresh=True)
+                except FileExistsError:
+                    continue
+                break
+            else:
+                raise ValueError("AI Core output papkasini yaratib bo'lmadi.")
+        catalog.get(selected_profile)
+    except (OSError, KeyError, TypeError, ValueError, json.JSONDecodeError, ValidationError) as exc:
+        err_console.print(f"[red]AI Core preflight xatosi:[/red] {exc}")
+        raise typer.Exit(code=2) from exc
+
+    request = JobRequest(
+        job_id=resume_from.job_id if resume_from is not None else uuid4(),
+        source_root=source_root,
+        output_root=writer.root,
+        profile_id=selected_profile,
+        options=options,
+    )
+    checkpoints = []
+    checkpoint_paths: list[Path] = []
+    checkpoint_counter = 0
+
+    def persist_checkpoint(checkpoint: JobCheckpoint) -> None:
+        nonlocal checkpoint_counter
+        checkpoint_counter += 1
+        checkpoints.append(checkpoint)
+        checkpoint_stamp = checkpoint.updated_at.strftime("%Y%m%dT%H%M%S%fZ")
+        checkpoint_name = (
+            f"checkpoint-{checkpoint_counter:04d}-{checkpoint_stamp}-"
+            f"{checkpoint.job_state.value}.json"
+        )
+        writer.write_json(checkpoint_name, checkpoint.model_dump(mode="json"))
+        checkpoint_paths.append(writer.path(checkpoint_name))
+
+    try:
+        result = run_profile_job(
+            request,
+            config=cfg,
+            index_path=index,
+            policy=policy,
+            writer=writer,
+            checkpoint_callback=persist_checkpoint,
+            progress_callback=lambda module_id, current, total, state: console.print(
+                f"[cyan]{current}/{total}[/cyan] {module_id}: {state.value}"
+            ),
+            resume_from=resume_from,
+        )
+        premiere_xml_ref = next(
+            (
+                reference
+                for stage in result.stage_results
+                if stage.module_id == "editing_engine"
+                for reference in stage.output_refs
+                if reference.startswith("premiere/") and reference.endswith(".xml")
+            ),
+            None,
+        )
+        premiere_xml_path = (
+            writer.path(premiere_xml_ref) if premiere_xml_ref is not None else None
+        )
+        inspection_path = writer.path("quality_inspection.json")
+        inspection = (
+            json.loads(inspection_path.read_text(encoding="utf-8"))
+            if inspection_path.is_file()
+            else {}
+        )
+        source_xml_ref = inspection.get("source_timeline_xml")
+        source_xml_path = (
+            writer.path(source_xml_ref) if isinstance(source_xml_ref, str) else None
+        )
+        report_name = (
+            "ai_core_report.json"
+            if resume_from is None
+            else f"ai_core_report-resume-{datetime.now().strftime('%Y%m%d-%H%M%S')}.json"
+        )
+        writer.write_json(
+            report_name,
+            {
+                "schema": "studio-ai-core-run/1",
+                "job_id": str(result.job_id),
+                "state": result.state.value,
+                "profile_id": selected_profile,
+                "stages": [
+                    stage.model_dump(mode="json") for stage in result.stage_results
+                ],
+                "premiere_xml": (
+                    str(premiere_xml_path)
+                    if premiere_xml_path is not None and premiere_xml_path.is_file()
+                    else None
+                ),
+                "timeline_mode": inspection.get("timeline_mode", "unknown"),
+                "source_timeline_xml": (
+                    str(source_xml_path)
+                    if source_xml_path is not None and source_xml_path.is_file()
+                    else None
+                ),
+                "multicamera_source_timeline_exported": inspection.get(
+                    "multicamera_source_timeline_exported", False
+                ),
+                "ai_edit_cut_applied": inspection.get("ai_edit_cut_applied", False),
+                "camera_angle_selection_method": inspection.get(
+                    "camera_angle_selection_method", "sequential_edl"
+                ),
+                "camera_angle_switch_count": inspection.get("camera_angle_switch_count", 0),
+                "ai_edit_audio_included": inspection.get("ai_edit_audio_included", False),
+                "ai_edit_audio_clip_count": inspection.get("ai_edit_audio_clip_count", 0),
+                "ai_edit_audio_coverage_ratio": inspection.get(
+                    "ai_edit_audio_coverage_ratio", 0.0
+                ),
+                "human_review_required": True,
+                "premiere_import_applied": False,
+                "source_media_modified": False,
+                "premiere_project_modified": False,
+            },
+        )
+    except (WeddingEditorError, JobExecutionError, ValueError, OSError) as exc:
+        err_console.print(f"[red]AI Core ishga tushmadi:[/red] {exc}")
+        raise typer.Exit(code=1) from exc
+
+    console.print(f"AI Core holati: [bold]{result.state.value}[/bold]")
+    console.print(f"Bosqichlar: {len(result.stage_results)}")
+    console.print(f"Natijalar: {writer.root}", soft_wrap=True)
+    if checkpoint_paths:
+        console.print(f"Checkpoint: {checkpoint_paths[-1]}", soft_wrap=True)
+    if result.state is JobState.READY_FOR_REVIEW:
+        console.print("[green]Tayyor: EDL, Premiere XML va tekshiruv hisoboti yaratildi.[/green]")
+        if premiere_xml_path is not None and premiere_xml_path.is_file():
+            console.print(f"Premiere XML: {premiere_xml_path}", soft_wrap=True)
+        console.print("Premiere importi hali bajarilmadi; CEP panelida tasdiqlash talab qilinadi.")
+    else:
+        console.print("[yellow]Pipeline yakuniy tekshiruvga yetmadi; hisobotni ko'ring.[/yellow]")
 
 
 @app.command("bridge")
