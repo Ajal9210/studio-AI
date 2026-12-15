@@ -34,6 +34,7 @@ from .core.models import EDLSchema
 from .core.policy import PathRole, ProtectionPolicy, build_policy
 from .core.runtime_guard import install_runtime_audit_hook
 from .core.safe_io import SafeWriter
+from .core.subtitle_quality import analyze_subtitle_quality
 from .core.subtitles import TranscriptDocument, transcript_to_srt
 from .doctor import Check, has_failures, run_doctor
 from .orchestration import JobRequest, JobState, run_profile_job
@@ -228,6 +229,7 @@ def subtitles_build(
     try:
         document = TranscriptDocument.model_validate_json(source_path.read_text(encoding="utf-8"))
         srt_text = transcript_to_srt(document)
+        quality_report = analyze_subtitle_quality(document)
     except (OSError, UnicodeError, ValidationError, ValueError) as exc:
         err_console.print(f"[red]Transkript validatsiyasi xatosi:[/red] {exc}")
         raise typer.Exit(code=1) from exc
@@ -247,11 +249,25 @@ def subtitles_build(
 
     try:
         output_path = writer.write_text("subtitles.srt", srt_text, encoding="utf-8")
+        report_path = writer.write_json(
+            "subtitle_quality.json", quality_report.to_dict()
+        )
     except WeddingEditorError as exc:
-        err_console.print(f"[red]SRT yozish xatosi:[/red] {exc}")
+        err_console.print(f"[red]Subtitr natijasini yozish xatosi:[/red] {exc}")
         raise typer.Exit(code=1) from exc
     console.print(f"SRT: [bold]{output_path}[/bold]", soft_wrap=True)
+    console.print(f"Sifat hisoboti: [bold]{report_path}[/bold]", soft_wrap=True)
     console.print(f"Subtitrlar: {len(document.segments)} ta")
+    if quality_report.issue_count:
+        console.print(
+            f"[yellow]Sifat ogohlantirishlari: {quality_report.issue_count} ta[/yellow]"
+        )
+        for issue in quality_report.issues:
+            console.print(
+                f"  Cue {issue.segment_index} [{issue.code}]: {issue.message}"
+            )
+    else:
+        console.print("[green]Sifat tekshiruvi: ogohlantirish topilmadi.[/green]")
     console.print("ASR bajarilmadi: matn va timecode tayyor transkriptdan olindi.")
     console.print("Asl transkript va media fayllari o'zgartirilmadi.")
 
