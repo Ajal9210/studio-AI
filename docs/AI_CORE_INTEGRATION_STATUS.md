@@ -35,7 +35,7 @@ complete:
 - Model-backed semantic scene understanding and generative Creative Director.
 - Automatic audio mixing, music beat analysis and final audio mastering.
 - Model-backed speech recognition (ASR), diarization, translation, and animated Text Engine.
-- A deterministic transcript contract and SRT formatter are now available through `studio-ai subtitles build`; this accepts supplied text/timecodes and is not ASR or an AI Core stage. Premiere-native caption timeline export remains unimplemented.
+- A deterministic transcript contract, SRT formatter, and subtitle readability analyzer are available through `studio-ai subtitles build`; the command writes `subtitles.srt` and `subtitle_quality.json`, accepts supplied text/timecodes, and is not ASR or an AI Core stage. The analyzer flags reading speed, cue duration, line length/count, and cue overlap without rewriting source text. Premiere-native caption timeline export remains unimplemented.
 - Motion Engine and motion-graphics generation.
 - Automatic queuing of the AI Core XML artifact into the Premiere Bridge. The existing bridge still requires an explicit user-confirmed import action.
 - Semantic, story-aware camera-angle selection and generative editing. Current AI cut chooses
