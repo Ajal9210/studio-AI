@@ -12,6 +12,7 @@ import sys
 from datetime import datetime
 from pathlib import Path
 from typing import Annotated
+from uuid import uuid4
 
 import typer
 from pydantic import ValidationError
@@ -725,7 +726,7 @@ def core_run(
         raise typer.Exit(code=2) from exc
 
     request = JobRequest(
-        job_id=resume_from.job_id if resume_from is not None else None,
+        job_id=resume_from.job_id if resume_from is not None else uuid4(),
         source_root=source_root,
         output_root=writer.root,
         profile_id=selected_profile,
