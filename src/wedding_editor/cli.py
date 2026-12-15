@@ -38,7 +38,7 @@ from .core.safe_io import SafeWriter
 from .core.subtitle_quality import analyze_subtitle_quality
 from .core.subtitles import TranscriptDocument, transcript_to_srt
 from .doctor import Check, has_failures, run_doctor
-from .orchestration import JobCheckpoint, JobRequest, JobState, run_profile_job
+from .orchestration import JobCheckpoint, JobExecutionError, JobRequest, JobState, run_profile_job
 from .premiere_bridge import PremiereBridge
 
 app = typer.Typer(
@@ -733,6 +733,7 @@ def core_run(
         options=options,
     )
     checkpoints = []
+    checkpoint_paths: list[Path] = []
     checkpoint_counter = 0
 
     def persist_checkpoint(checkpoint: JobCheckpoint) -> None:
@@ -745,6 +746,7 @@ def core_run(
             f"{checkpoint.job_state.value}.json"
         )
         writer.write_json(checkpoint_name, checkpoint.model_dump(mode="json"))
+        checkpoint_paths.append(writer.path(checkpoint_name))
 
     try:
         result = run_profile_job(
@@ -827,13 +829,15 @@ def core_run(
                 "premiere_project_modified": False,
             },
         )
-    except (WeddingEditorError, ValueError, OSError) as exc:
+    except (WeddingEditorError, JobExecutionError, ValueError, OSError) as exc:
         err_console.print(f"[red]AI Core ishga tushmadi:[/red] {exc}")
         raise typer.Exit(code=1) from exc
 
     console.print(f"AI Core holati: [bold]{result.state.value}[/bold]")
     console.print(f"Bosqichlar: {len(result.stage_results)}")
     console.print(f"Natijalar: {writer.root}", soft_wrap=True)
+    if checkpoint_paths:
+        console.print(f"Checkpoint: {checkpoint_paths[-1]}", soft_wrap=True)
     if result.state is JobState.READY_FOR_REVIEW:
         console.print("[green]Tayyor: EDL, Premiere XML va tekshiruv hisoboti yaratildi.[/green]")
         if premiere_xml_path is not None and premiere_xml_path.is_file():
