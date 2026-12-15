@@ -234,3 +234,100 @@ def test_cancellation_is_recorded_as_terminal_state(tmp_path: Path) -> None:
 
     assert result.state is JobState.CANCELLED
     assert result.stage_results == ()
+
+
+
+def test_resume_from_checkpoint_skips_completed_stages(tmp_path: Path) -> None:
+    source, output, policy, writer = _setup_roots(tmp_path)
+    seen: list[str] = []
+    registry = _registry(
+        (
+            (
+                "media_inventory",
+                (),
+                True,
+                lambda _ctx: seen.append("inventory") or _result("media_inventory"),
+            ),
+            (
+                "scene_detection",
+                ("media_inventory",),
+                True,
+                lambda _ctx: seen.append("scenes") or _result("scene_detection"),
+            ),
+        )
+    )
+    request = JobRequest(
+        source_root=source,
+        output_root=output,
+        profile_id="wedding_cinematic",
+    )
+    cancellation_checks = 0
+
+    def cancel_after_first_stage() -> bool:
+        nonlocal cancellation_checks
+        cancellation_checks += 1
+        return cancellation_checks > 1
+
+    interrupted = run_job(
+        request,
+        policy=policy,
+        writer=writer,
+        registry=registry,
+        selected_module_ids=("scene_detection",),
+        source_manifest_digest=_DIGEST,
+        checkpoint_callback=lambda _checkpoint: None,
+        cancellation_requested=cancel_after_first_stage,
+    )
+
+    assert interrupted.state is JobState.CANCELLED
+    assert interrupted.checkpoint.completed_stage_ids == ("media_inventory",)
+    assert seen == ["inventory"]
+
+    resumed = run_job(
+        request,
+        policy=policy,
+        writer=writer,
+        registry=registry,
+        selected_module_ids=("scene_detection",),
+        source_manifest_digest=_DIGEST,
+        checkpoint_callback=lambda _checkpoint: None,
+        resume_from=interrupted.checkpoint,
+    )
+
+    assert resumed.state is JobState.READY_FOR_REVIEW
+    assert resumed.checkpoint.completed_stage_ids == ("media_inventory", "scene_detection")
+    assert seen == ["inventory", "scenes"]
+
+
+def test_resume_rejects_changed_source_manifest(tmp_path: Path) -> None:
+    source, output, policy, writer = _setup_roots(tmp_path)
+    registry = _registry(
+        (("media_inventory", (), True, lambda _ctx: _result("media_inventory")),)
+    )
+    request = JobRequest(
+        source_root=source,
+        output_root=output,
+        profile_id="wedding_cinematic",
+    )
+    interrupted = run_job(
+        request,
+        policy=policy,
+        writer=writer,
+        registry=registry,
+        selected_module_ids=("media_inventory",),
+        source_manifest_digest=_DIGEST,
+        checkpoint_callback=lambda _checkpoint: None,
+        cancellation_requested=lambda: True,
+    )
+
+    with pytest.raises(JobExecutionError, match="manifest digest"):
+        run_job(
+            request,
+            policy=policy,
+            writer=writer,
+            registry=registry,
+            selected_module_ids=("media_inventory",),
+            source_manifest_digest="b" * 64,
+            checkpoint_callback=lambda _checkpoint: None,
+            resume_from=interrupted.checkpoint,
+        )
