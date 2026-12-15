@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from itertools import combinations
 from pathlib import Path
 from typing import Any
 
@@ -151,85 +150,96 @@ def run_audio_sync(
     ordered_media = sorted(media_files, key=lambda item: (item.camera, item.path, item.id))
     pair_reports: list[dict[str, Any]] = []
     accepted_edges: list[SyncEdge] = []
-    for media_a, media_b in combinations(ordered_media, 2):
-        samples_a, rate_a = sf.read(wav_paths[media_a.id], dtype="float32", always_2d=False)
-        samples_b, rate_b = sf.read(wav_paths[media_b.id], dtype="float32", always_2d=False)
-        if rate_a != config.sync.sample_rate or rate_b != config.sync.sample_rate:
+    for media_index, media_a in enumerate(ordered_media):
+        samples_a, rate_a = sf.read(
+            wav_paths[media_a.id],
+            dtype="float32",
+            always_2d=False,
+        )
+        if rate_a != config.sync.sample_rate:
             raise MediaError("Audio sample rate kutilmagan.")
-        try:
-            estimate = estimate_audio_offset(
-                media_a.id,
-                media_b.id,
-                samples_a,
-                samples_b,
-                sample_rate=config.sync.sample_rate,
-                sequence_fps=(
-                    config.export.sequence_fps_num / config.export.sequence_fps_den
-                ),
-                max_offset_seconds=config.sync.coarse_window_s,
-                min_confidence_db=config.sync.min_confidence_db,
+        for media_b in ordered_media[media_index + 1 :]:
+            samples_b, rate_b = sf.read(
+                wav_paths[media_b.id],
+                dtype="float32",
+                always_2d=False,
             )
-            pair_status = estimate.status
-            drift_report: dict[str, Any] = {
-                "status": "not_assessed",
-                "reason": "coarse_pair_low_confidence",
-            }
-            if pair_status == "ok":
-                drift = estimate_audio_drift(
+            if rate_a != config.sync.sample_rate or rate_b != config.sync.sample_rate:
+                raise MediaError("Audio sample rate kutilmagan.")
+            try:
+                estimate = estimate_audio_offset(
                     media_a.id,
                     media_b.id,
                     samples_a,
                     samples_b,
                     sample_rate=config.sync.sample_rate,
-                    initial_offset_seconds=estimate.offset_seconds,
                     sequence_fps=(
                         config.export.sequence_fps_num / config.export.sequence_fps_den
                     ),
+                    max_offset_seconds=config.sync.coarse_window_s,
                     min_confidence_db=config.sync.min_confidence_db,
-                    window_seconds=config.sync.drift_window_s,
-                    step_seconds=config.sync.drift_step_s,
                 )
-                drift_report = drift.to_dict()
-                if drift.status in ("drift_detected", "review_required", "insufficient_data"):
-                    pair_status = "review_required"
-                else:
-                    accepted_edges.append(
-                        SyncEdge(
-                            media_a=media_a.id,
-                            media_b=media_b.id,
-                            offset_frames=estimate.offset_frames,
-                            confidence_db=estimate.confidence_db,
-                            status="ok",
-                            offset_seconds=estimate.offset_seconds,
-                        )
+                pair_status = estimate.status
+                drift_report: dict[str, Any] = {
+                    "status": "not_assessed",
+                    "reason": "coarse_pair_low_confidence",
+                }
+                if pair_status == "ok":
+                    drift = estimate_audio_drift(
+                        media_a.id,
+                        media_b.id,
+                        samples_a,
+                        samples_b,
+                        sample_rate=config.sync.sample_rate,
+                        initial_offset_seconds=estimate.offset_seconds,
+                        sequence_fps=(
+                            config.export.sequence_fps_num / config.export.sequence_fps_den
+                        ),
+                        min_confidence_db=config.sync.min_confidence_db,
+                        window_seconds=config.sync.drift_window_s,
+                        step_seconds=config.sync.drift_step_s,
                     )
-            pair_reports.append(
-                {
-                    "media_a": media_a.id,
-                    "media_b": media_b.id,
-                    "camera_a": media_a.camera,
-                    "camera_b": media_b.camera,
-                    "offset_frames": estimate.offset_frames,
-                    "offset_seconds": estimate.offset_seconds,
-                    "confidence_db": estimate.confidence_db,
-                    "method": estimate.method,
-                    "status": pair_status,
-                    "needs_manual_review": pair_status != "ok",
-                    "drift": drift_report,
-                }
-            )
-        except MediaError as exc:
-            pair_reports.append(
-                {
-                    "media_a": media_a.id,
-                    "media_b": media_b.id,
-                    "camera_a": media_a.camera,
-                    "camera_b": media_b.camera,
-                    "status": "failed",
-                    "needs_manual_review": True,
-                    "reason": str(exc),
-                }
-            )
+                    drift_report = drift.to_dict()
+                    if drift.status in ("drift_detected", "review_required", "insufficient_data"):
+                        pair_status = "review_required"
+                    else:
+                        accepted_edges.append(
+                            SyncEdge(
+                                media_a=media_a.id,
+                                media_b=media_b.id,
+                                offset_frames=estimate.offset_frames,
+                                confidence_db=estimate.confidence_db,
+                                status="ok",
+                                offset_seconds=estimate.offset_seconds,
+                            )
+                        )
+                pair_reports.append(
+                    {
+                        "media_a": media_a.id,
+                        "media_b": media_b.id,
+                        "camera_a": media_a.camera,
+                        "camera_b": media_b.camera,
+                        "offset_frames": estimate.offset_frames,
+                        "offset_seconds": estimate.offset_seconds,
+                        "confidence_db": estimate.confidence_db,
+                        "method": estimate.method,
+                        "status": pair_status,
+                        "needs_manual_review": pair_status != "ok",
+                        "drift": drift_report,
+                    }
+                )
+            except MediaError as exc:
+                pair_reports.append(
+                    {
+                        "media_a": media_a.id,
+                        "media_b": media_b.id,
+                        "camera_a": media_a.camera,
+                        "camera_b": media_b.camera,
+                        "status": "failed",
+                        "needs_manual_review": True,
+                        "reason": str(exc),
+                    }
+                )
 
     reference_media_id = ordered_media[0].id
     drift_blockers = [
