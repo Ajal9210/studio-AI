@@ -95,6 +95,23 @@ def test_run_audio_sync_indexes_every_file_and_writes_absolute_placements(
             needs_manual_review=False,
         )
 
+    class FakeStableDrift:
+        status = "stable"
+
+        def to_dict(self):
+            return {
+                "status": "stable",
+                "drift_ppm": 0.0,
+                "max_fit_residual_seconds": 0.0,
+                "windows": [],
+                "reason": None,
+            }
+
+    monkeypatch.setattr(
+        sync_runner,
+        "estimate_audio_drift",
+        lambda *_args, **_kwargs: FakeStableDrift(),
+    )
     monkeypatch.setattr(sync_runner, "SourceReader", FakeReader)
     monkeypatch.setattr(sync_runner, "load_pinned_tools", lambda _path: FakePinnedTools())
     monkeypatch.setattr(sync_runner, "run_tool", fake_run_tool)
@@ -123,7 +140,7 @@ def test_run_audio_sync_indexes_every_file_and_writes_absolute_placements(
     assert len({item["track"] for item in report["files"]}) == 3
     saved = json.loads((writer.root / "sync_report.json").read_text(encoding="utf-8"))
     assert saved["schema"] == "studio-ai-multicam-sync/2"
-    assert report["pairs"][0]["drift"]["status"] == "insufficient_data"
+    assert report["pairs"][0]["drift"]["status"] == "stable"
     assert {path: path.read_bytes() for path in original_hashes} == original_hashes
 
     drift_writer = SafeWriter(output / "sync-drift-run")
@@ -154,6 +171,39 @@ def test_run_audio_sync_indexes_every_file_and_writes_absolute_placements(
     assert any(
         pair["drift"]["status"] == "drift_detected"
         for pair in drift_report["pairs"]
+    )
+    assert {path: path.read_bytes() for path in original_hashes} == original_hashes
+
+    short_writer = SafeWriter(output / "sync-short-drift-run")
+    short_writer.ensure_root(fresh=True)
+
+    class FakeInsufficientDrift:
+        status = "insufficient_data"
+
+        def to_dict(self):
+            return {
+                "status": "insufficient_data",
+                "reason": "synthetic overlap too short",
+                "windows": [],
+            }
+
+    monkeypatch.setattr(
+        sync_runner,
+        "estimate_audio_drift",
+        lambda *_args, **_kwargs: FakeInsufficientDrift(),
+    )
+    short_report = sync_runner.run_audio_sync(
+        records,
+        source_root=source,
+        config=AppConfig(),
+        policy=policy,
+        writer=short_writer,
+    )
+    assert short_report["status"] == "review_required"
+    assert short_report["timeline_plan_generated"] is False
+    assert any(
+        pair["drift"]["status"] == "insufficient_data"
+        for pair in short_report["pairs"]
     )
     assert {path: path.read_bytes() for path in original_hashes} == original_hashes
 
