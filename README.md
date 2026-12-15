@@ -93,4 +93,4 @@ Run static checks:
 
 ### Multicamera drift safety
 
-Windowed audio-clock drift diagnostics are now part of the per-file synchronization runner. A detected variable offset or an unreliable local drift window blocks constant-offset timeline-plan generation and requires review. The estimator does not time-stretch media; automatic drift correction and variable-speed Premiere representation remain release gates.
+Windowed audio-clock drift diagnostics are now part of the per-file synchronization runner. A detected variable offset, unreliable local drift window, or insufficient drift evidence blocks constant-offset timeline-plan generation and requires review. The estimator does not time-stretch media; automatic drift correction and variable-speed Premiere representation remain release gates.
