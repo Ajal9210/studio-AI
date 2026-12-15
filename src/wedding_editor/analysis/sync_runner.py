@@ -233,7 +233,11 @@ def run_audio_sync(
     drift_blockers = [
         pair for pair in pair_reports
         if isinstance(pair.get("drift"), dict)
-        and pair["drift"].get("status") in ("drift_detected", "review_required", "insufficient_data")
+        and pair["drift"].get("status") in (
+            "drift_detected",
+            "review_required",
+            "insufficient_data",
+        )
     ]
     if drift_blockers:
         report = {
