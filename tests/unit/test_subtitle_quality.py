@@ -73,7 +73,9 @@ def test_subtitle_quality_rejects_invalid_thresholds() -> None:
         analyze_subtitle_quality(document, max_characters_per_second=0)
     for invalid in (math.nan, math.inf, -math.inf, True):
         with pytest.raises(ValueError, match="finite number"):
-            analyze_subtitle_quality(document, max_characters_per_second=invalid)  # type: ignore[arg-type]
+            analyze_subtitle_quality(  # type: ignore[arg-type]
+                document, max_characters_per_second=invalid
+            )
 
 
 @pytest.mark.parametrize(
