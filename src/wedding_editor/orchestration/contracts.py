@@ -126,7 +126,7 @@ class JobCheckpoint(FrozenModel):
             if result.status in {StageStatus.COMPLETED, StageStatus.SKIPPED, StageStatus.WARNING}
         }
         if not set(self.completed_stage_ids).issubset(completed_results):
-            raise ValueError("completed_stage_ids must refer to completed or skipped results.")
+            raise ValueError("completed_stage_ids must refer to completed, skipped or warning results.")
         return self
 
 
