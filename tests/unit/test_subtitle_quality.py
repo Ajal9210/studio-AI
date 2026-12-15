@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import math
+
 import pytest
 
 from wedding_editor.core.subtitle_quality import analyze_subtitle_quality
@@ -67,5 +69,33 @@ def test_subtitle_quality_accepts_explicit_multiline_cue_within_limits() -> None
 def test_subtitle_quality_rejects_invalid_thresholds() -> None:
     document = _document([{"start_ms": 0, "end_ms": 1000, "text": "Salom"}])
 
-    with pytest.raises(ValueError, match="greater than zero"):
+    with pytest.raises(ValueError, match="finite number"):
         analyze_subtitle_quality(document, max_characters_per_second=0)
+    for invalid in (math.nan, math.inf, -math.inf, True):
+        with pytest.raises(ValueError, match="finite number"):
+            analyze_subtitle_quality(document, max_characters_per_second=invalid)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize(
+    ("parameter", "value", "message"),
+    [
+        ("min_duration_ms", True, "must be an integer"),
+        ("max_duration_ms", 1.5, "must be an integer"),
+        ("max_line_characters", False, "must be an integer"),
+        ("max_lines", 2.5, "must be an integer"),
+    ],
+)
+def test_subtitle_quality_rejects_non_integer_limits(
+    parameter: str, value: object, message: str
+) -> None:
+    document = _document([{"start_ms": 0, "end_ms": 1000, "text": "Salom"}])
+
+    with pytest.raises(ValueError, match=message):
+        analyze_subtitle_quality(document, **{parameter: value})  # type: ignore[arg-type]
+
+
+def test_subtitle_quality_rejects_inverted_duration_limits() -> None:
+    document = _document([{"start_ms": 0, "end_ms": 1000, "text": "Salom"}])
+
+    with pytest.raises(ValueError, match="greater than or equal"):
+        analyze_subtitle_quality(document, min_duration_ms=2000, max_duration_ms=1000)
