@@ -75,7 +75,7 @@ def _checkpoint(
     completed = tuple(
         result.module_id
         for result in results
-        if result.status in {StageStatus.COMPLETED, StageStatus.SKIPPED}
+        if result.status in {StageStatus.COMPLETED, StageStatus.SKIPPED, StageStatus.WARNING}
     )
     return JobCheckpoint(
         job_id=request.job_id,
@@ -102,6 +102,7 @@ def run_job(
     progress_callback: ProgressCallback | None = None,
     cancellation_requested: Callable[[], bool] | None = None,
     resume_from: JobCheckpoint | None = None,
+    initial_artifacts: dict[str, Any] | None = None,
 ) -> JobExecutionResult:
     """Execute the selected profile's dependency graph without writing to SOURCE.
 
@@ -161,6 +162,7 @@ def run_job(
         request=request,
         policy=policy,
         writer=writer,
+        artifacts=dict(initial_artifacts or {}),
         cancellation_requested=cancellation_requested or (lambda: False),
     )
 
