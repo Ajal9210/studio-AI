@@ -26,7 +26,9 @@ from wedding_editor.core.config import AppConfig
 from wedding_editor.core.creative_profiles import CreativeProfile, load_profile_catalog
 from wedding_editor.core.errors import MediaError
 from wedding_editor.core.models import EDL, EDLSchema
+from wedding_editor.core.paths import validate_relative
 from wedding_editor.core.policy import PathRole
+from wedding_editor.core.safe_io import sha256_file
 from wedding_editor.core.source_reader import SourceReader
 
 from .contracts import JobCheckpoint, JobRequest, ModuleSpec, StageResult, StageStatus
@@ -35,6 +37,51 @@ from .registry import ModuleRegistry
 
 class AdapterSetupError(ValueError):
     """Raised when the AI Core adapters cannot be safely configured."""
+
+
+def _verify_index_sources(
+    records: list[Any],
+    source_root: Path,
+    policy: Any,
+) -> None:
+    """Verify indexed SOURCE paths and any available stat/hash baseline."""
+    root = source_root.resolve(strict=True)
+    for record in records:
+        if not isinstance(record, dict):
+            raise AdapterSetupError("Media index contains a non-object file record.")
+        try:
+            parts = validate_relative(str(record["relative_path"]))
+            source_path = root.joinpath(*parts).resolve(strict=True)
+            if (
+                not source_path.is_file()
+                or not source_path.is_relative_to(root)
+                or policy.role_of(source_path) is not PathRole.SOURCE
+            ):
+                raise AdapterSetupError(
+                    f"Media index path is outside approved SOURCE: {record['relative_path']}"
+                )
+            stat = source_path.stat()
+        except (KeyError, OSError, TypeError, ValueError) as exc:
+            raise AdapterSetupError(
+                f"Media index references an unavailable or unsafe source: "
+                f"{record.get('relative_path', '<unknown>')}"
+            ) from exc
+        expected_size = record.get("size_bytes")
+        if expected_size is not None and int(expected_size) != stat.st_size:
+            raise AdapterSetupError(
+                f"Media index is stale; file size changed: {record['relative_path']}"
+            )
+        expected_mtime = record.get("mtime_ns")
+        if expected_mtime is not None and int(expected_mtime) != stat.st_mtime_ns:
+            raise AdapterSetupError(
+                f"Media index is stale; modification time changed: {record['relative_path']}"
+            )
+        expected_hash = record.get("sha256")
+        if isinstance(expected_hash, str) and expected_hash:
+            if sha256_file(source_path) != expected_hash.casefold():
+                raise AdapterSetupError(
+                    f"Media index SHA-256 does not match SOURCE: {record['relative_path']}"
+                )
 
 
 def restore_default_artifacts(
@@ -68,6 +115,7 @@ def restore_default_artifacts(
     records = payload.get("files")
     if not isinstance(records, list) or not records:
         raise AdapterSetupError("Recovery media index has no file records.")
+    _verify_index_sources(records, source_root, policy)
 
     completed = set(checkpoint.completed_stage_ids)
     artifacts: dict[str, Any] = {
@@ -254,6 +302,7 @@ def create_default_registry(
         records = payload.get("files")
         if not isinstance(records, list) or not records:
             raise MediaError("Media index has no indexed files.")
+        _verify_index_sources(records, source_root, context.policy)
         context.artifacts["media_index"] = payload
         context.artifacts["source_root"] = source_root
         return payload
