@@ -90,6 +90,7 @@ def test_run_job_executes_dependencies_and_stops_for_human_review(tmp_path: Path
         source_root=source,
         output_root=output,
         profile_id="wedding_cinematic",
+        options={"limit": 2},
     )
 
     result = run_job(
@@ -105,6 +106,7 @@ def test_run_job_executes_dependencies_and_stops_for_human_review(tmp_path: Path
 
     assert seen == ["inventory", "scenes", "quality"]
     assert result.state is JobState.READY_FOR_REVIEW
+    assert result.checkpoint.options == {"limit": 2}
     assert result.checkpoint.completed_stage_ids == (
         "media_inventory",
         "scene_detection",
