@@ -16,7 +16,13 @@ from wedding_editor.orchestration.adapters import (
     create_default_registry,
     restore_default_artifacts,
 )
-from wedding_editor.orchestration.contracts import JobCheckpoint, JobRequest, JobState, StageResult, StageStatus
+from wedding_editor.orchestration.contracts import (
+    JobCheckpoint,
+    JobRequest,
+    JobState,
+    StageResult,
+    StageStatus,
+)
 
 
 def test_default_registry_exposes_only_real_local_pipeline_modules(tmp_path: Path) -> None:
