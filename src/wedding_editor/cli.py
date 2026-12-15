@@ -37,7 +37,7 @@ from .core.safe_io import SafeWriter
 from .core.subtitle_quality import analyze_subtitle_quality
 from .core.subtitles import TranscriptDocument, transcript_to_srt
 from .doctor import Check, has_failures, run_doctor
-from .orchestration import JobRequest, JobState, run_profile_job
+from .orchestration import JobCheckpoint, JobRequest, JobState, run_profile_job
 from .premiere_bridge import PremiereBridge
 
 app = typer.Typer(
@@ -662,8 +662,18 @@ def core_run(
     limit: Annotated[
         int | None, typer.Option("--limit", min=1, help="Ixtiyoriy sinov cheklovi: video soni.")
     ] = None,
+    resume_checkpoint: Annotated[
+        Path | None,
+        typer.Option(
+            "--resume-checkpoint",
+            exists=True,
+            dir_okay=False,
+            readable=True,
+            help="Avvalgi AI Core checkpoint faylidan xavfsiz davom etish.",
+        ),
+    ] = None,
 ) -> None:
-    """AI Core orqali profilga asoslangan himoyalangan montaj pipeline'ini ishga tushiradi."""
+    """AI Core pipeline'ini ishga tushiradi yoki tekshirilgan checkpointdan davom ettiradi."""
     cfg = _load_config_or_exit(config)
     policy = _build_policy_or_exit(cfg)
     try:
@@ -674,32 +684,67 @@ def core_run(
         if policy.role_of(source_root) is not PathRole.SOURCE:
             raise ValueError("Index source_root tasdiqlangan SOURCE emas.")
         catalog = load_profile_catalog()
-        selected_profile = profile_id or catalog.default_profile
+        resume_from = None
+        if resume_checkpoint is not None:
+            checkpoint_path = resume_checkpoint.resolve(strict=True)
+            output_root = checkpoint_path.parent
+            configured_output = policy.output_root.resolve(strict=True)
+            if (
+                not checkpoint_path.is_file()
+                or not checkpoint_path.is_relative_to(configured_output)
+                or policy.role_of(output_root) is not PathRole.OUTPUT
+            ):
+                raise ValueError("Checkpoint tasdiqlangan OUTPUT papkasi ichida bo'lishi shart.")
+            resume_from = JobCheckpoint.model_validate_json(
+                checkpoint_path.read_text(encoding="utf-8")
+            )
+            if profile_id is not None and profile_id != resume_from.profile_id:
+                raise ValueError("--profile checkpoint profiliga mos emas.")
+            if limit is not None and limit != resume_from.options.get("limit"):
+                raise ValueError("--limit checkpointdagi avvalgi limit bilan mos emas.")
+            selected_profile = resume_from.profile_id
+            options = resume_from.options
+            writer = SafeWriter(output_root)
+        else:
+            selected_profile = profile_id or catalog.default_profile
+            options = {"limit": limit} if limit is not None else {}
+            stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+            for suffix in range(1, 6):
+                tail = "" if suffix == 1 else f"-{suffix}"
+                writer = SafeWriter(policy.output_root / f"ai-core-{stamp}{tail}")
+                try:
+                    writer.ensure_root(fresh=True)
+                except FileExistsError:
+                    continue
+                break
+            else:
+                raise ValueError("AI Core output papkasini yaratib bo'lmadi.")
         catalog.get(selected_profile)
-    except (OSError, KeyError, TypeError, ValueError, json.JSONDecodeError) as exc:
+    except (OSError, KeyError, TypeError, ValueError, json.JSONDecodeError, ValidationError) as exc:
         err_console.print(f"[red]AI Core preflight xatosi:[/red] {exc}")
         raise typer.Exit(code=2) from exc
 
-    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-    for suffix in range(1, 6):
-        tail = "" if suffix == 1 else f"-{suffix}"
-        writer = SafeWriter(policy.output_root / f"ai-core-{stamp}{tail}")
-        try:
-            writer.ensure_root(fresh=True)
-        except FileExistsError:
-            continue
-        break
-    else:
-        err_console.print("[red]AI Core output papkasini yaratib bo'lmadi.[/red]")
-        raise typer.Exit(code=2)
-
     request = JobRequest(
+        job_id=resume_from.job_id if resume_from is not None else None,
         source_root=source_root,
         output_root=writer.root,
         profile_id=selected_profile,
-        options={"limit": limit} if limit is not None else {},
+        options=options,
     )
     checkpoints = []
+    checkpoint_counter = 0
+
+    def persist_checkpoint(checkpoint: JobCheckpoint) -> None:
+        nonlocal checkpoint_counter
+        checkpoint_counter += 1
+        checkpoints.append(checkpoint)
+        checkpoint_stamp = checkpoint.updated_at.strftime("%Y%m%dT%H%M%S%fZ")
+        checkpoint_name = (
+            f"checkpoint-{checkpoint_counter:04d}-{checkpoint_stamp}-"
+            f"{checkpoint.job_state.value}.json"
+        )
+        writer.write_json(checkpoint_name, checkpoint.model_dump(mode="json"))
+
     try:
         result = run_profile_job(
             request,
@@ -707,13 +752,12 @@ def core_run(
             index_path=index,
             policy=policy,
             writer=writer,
-            checkpoint_callback=checkpoints.append,
+            checkpoint_callback=persist_checkpoint,
             progress_callback=lambda module_id, current, total, state: console.print(
                 f"[cyan]{current}/{total}[/cyan] {module_id}: {state.value}"
             ),
+            resume_from=resume_from,
         )
-        if checkpoints:
-            writer.write_json("checkpoint.json", checkpoints[-1].model_dump(mode="json"))
         premiere_xml_ref = next(
             (
                 reference
@@ -737,8 +781,13 @@ def core_run(
         source_xml_path = (
             writer.path(source_xml_ref) if isinstance(source_xml_ref, str) else None
         )
+        report_name = (
+            "ai_core_report.json"
+            if resume_from is None
+            else f"ai_core_report-resume-{datetime.now().strftime('%Y%m%d-%H%M%S')}.json"
+        )
         writer.write_json(
-            "ai_core_report.json",
+            report_name,
             {
                 "schema": "studio-ai-core-run/1",
                 "job_id": str(result.job_id),
@@ -777,7 +826,7 @@ def core_run(
                 "premiere_project_modified": False,
             },
         )
-    except WeddingEditorError as exc:
+    except (WeddingEditorError, ValueError, OSError) as exc:
         err_console.print(f"[red]AI Core ishga tushmadi:[/red] {exc}")
         raise typer.Exit(code=1) from exc
 
