@@ -188,7 +188,7 @@ def run_audio_sync(
                     min_confidence_db=config.sync.min_confidence_db,
                 )
                 drift_report = drift.to_dict()
-                if drift.status in ("drift_detected", "review_required"):
+                if drift.status in ("drift_detected", "review_required", "insufficient_data"):
                     pair_status = "review_required"
                 else:
                     accepted_edges.append(
@@ -233,7 +233,7 @@ def run_audio_sync(
     drift_blockers = [
         pair for pair in pair_reports
         if isinstance(pair.get("drift"), dict)
-        and pair["drift"].get("status") in ("drift_detected", "review_required")
+        and pair["drift"].get("status") in ("drift_detected", "review_required", "insufficient_data")
     ]
     if drift_blockers:
         report = {
