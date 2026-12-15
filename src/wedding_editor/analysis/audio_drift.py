@@ -80,17 +80,29 @@ def estimate_audio_drift(
     in common global time, then local residual offsets are added to that
     coarse offset. The result is diagnostic only and never applies correction.
     """
+    numeric_parameters = (
+        sequence_fps,
+        window_seconds,
+        step_seconds,
+        max_residual_seconds,
+        min_confidence_db,
+        max_drift_ppm,
+        max_fit_residual_seconds,
+        initial_offset_seconds,
+    )
     if (
         sample_rate <= 0
+        or not all(isfinite(value) for value in numeric_parameters)
         or sequence_fps <= 0
         or window_seconds < 2.0
         or step_seconds <= 0
+        or not isinstance(max_windows, int)
+        or isinstance(max_windows, bool)
         or max_windows < 3
         or max_residual_seconds <= 0
         or min_confidence_db <= 0
         or max_drift_ppm < 0
         or max_fit_residual_seconds < 0
-        or not isfinite(initial_offset_seconds)
     ):
         raise ValueError("Audio drift estimator received invalid timing parameters.")
 
