@@ -76,7 +76,8 @@ def test_transcript_to_srt_wraps_display_lines_without_mutating_source() -> None
         "1\\n00:00:00,000 --> 00:00:02,500\\n"
         "Bugun biz Studio AI\\n"
         "loyihasining yangi\\n"
-        "bosqichini boshlaymiz\\n"
+        "bosqichini\\n"
+        "boshlaymiz\\n"
     )
     assert document.segments[0].text == (
         "Bugun biz Studio AI loyihasining yangi bosqichini boshlaymiz"
