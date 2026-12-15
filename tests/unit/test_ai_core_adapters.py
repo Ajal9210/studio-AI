@@ -5,11 +5,17 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
+
 from wedding_editor.core.config import AppConfig
 from wedding_editor.core.creative_profiles import load_profile_catalog
 from wedding_editor.core.policy import ProtectionPolicy
 from wedding_editor.core.safe_io import SafeWriter
-from wedding_editor.orchestration.adapters import create_default_registry, restore_default_artifacts
+from wedding_editor.orchestration.adapters import (
+    AdapterSetupError,
+    create_default_registry,
+    restore_default_artifacts,
+)
 from wedding_editor.orchestration.contracts import JobCheckpoint, JobRequest, JobState, StageResult, StageStatus
 
 
@@ -73,7 +79,9 @@ def test_restore_default_artifacts_rebuilds_media_inventory(tmp_path: Path) -> N
     output = tmp_path / "output"
     (source / "CAM_A").mkdir(parents=True)
     output.mkdir()
-    (source / "CAM_A" / "clip.mp4").write_bytes(b"synthetic-source")
+    source_file = source / "CAM_A" / "clip.mp4"
+    source_file.write_bytes(b"synthetic-source")
+    source_stat = source_file.stat()
     index_path = output / "index.json"
     index_path.write_text(
         json.dumps(
@@ -86,6 +94,8 @@ def test_restore_default_artifacts_rebuilds_media_inventory(tmp_path: Path) -> N
                         "relative_path": "CAM_A/clip.mp4",
                         "extension": ".mp4",
                         "duration_seconds": 10.0,
+                        "size_bytes": source_stat.st_size,
+                        "mtime_ns": source_stat.st_mtime_ns,
                         "streams": [
                             {
                                 "codec_type": "video",
@@ -138,3 +148,13 @@ def test_restore_default_artifacts_rebuilds_media_inventory(tmp_path: Path) -> N
     assert restored["source_root"] == source
     assert restored["video_records"][0]["id"] == "camera-a-001"
     assert restored["media_files"][0].id == "camera-a-001"
+
+    source_file.write_bytes(b"changed-source-size")
+    with pytest.raises(AdapterSetupError, match="file size changed"):
+        restore_default_artifacts(
+            request=request,
+            checkpoint=checkpoint,
+            index_path=index_path,
+            policy=policy,
+            writer=writer,
+        )
