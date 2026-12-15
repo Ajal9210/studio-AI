@@ -4,6 +4,7 @@ This module formats supplied transcript text only. It does not claim to perform 
 """
 from __future__ import annotations
 
+import textwrap
 from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -67,13 +68,44 @@ def _srt_timestamp(milliseconds: int) -> str:
     return f"{hours:02d}:{minutes:02d}:{seconds:02d},{millis:03d}"
 
 
-def transcript_to_srt(document: TranscriptDocument) -> str:
-    """Serialize validated transcript segments to UTF-8-compatible SRT text."""
+def _wrap_display_text(value: str, width: int) -> str:
+    """Wrap presentation text without splitting words or mutating the transcript."""
+    normalized = " ".join(value.split())
+    if not normalized:
+        return ""
+    return "\n".join(
+        textwrap.wrap(
+            normalized,
+            width=width,
+            break_long_words=False,
+            break_on_hyphens=False,
+        )
+    )
+
+
+def transcript_to_srt(
+    document: TranscriptDocument,
+    *,
+    line_width: int | None = None,
+) -> str:
+    """Serialize a transcript to SRT, optionally wrapping display lines.
+
+    Omitting line_width preserves the original text layout for backwards
+    compatibility. Wrapping affects only the generated SRT string, never the
+    immutable TranscriptDocument. Words longer than the width remain intact.
+    """
+    if line_width is not None and (
+        isinstance(line_width, bool) or not isinstance(line_width, int) or line_width <= 0
+    ):
+        raise ValueError("line_width must be a positive integer or None")
+
     blocks: list[str] = []
     for index, segment in enumerate(document.segments, start=1):
         text = segment.text
         if segment.speaker:
             text = f"{segment.speaker}: {text}"
+        if line_width is not None:
+            text = _wrap_display_text(text, line_width)
         blocks.append(
             f"{index}\n"
             f"{_srt_timestamp(segment.start_ms)} --> {_srt_timestamp(segment.end_ms)}\n"
