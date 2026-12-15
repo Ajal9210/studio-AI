@@ -17,6 +17,7 @@ from wedding_editor.core.safe_io import SafeWriter
 from wedding_editor.core.source_reader import SourceReader
 
 from .audio_sync import estimate_audio_offset
+from .audio_drift import estimate_audio_drift
 from .media_model import build_media_file
 from .multicam_sync_map import SyncEdge, resolve_sync_anchors
 from .multicam_timeline import build_multicam_timeline_plan
@@ -169,17 +170,37 @@ def run_audio_sync(
                 min_confidence_db=config.sync.min_confidence_db,
             )
             pair_status = estimate.status
+            drift_report: dict[str, Any] = {
+                "status": "not_assessed",
+                "reason": "coarse_pair_low_confidence",
+            }
             if pair_status == "ok":
-                accepted_edges.append(
-                    SyncEdge(
-                        media_a=media_a.id,
-                        media_b=media_b.id,
-                        offset_frames=estimate.offset_frames,
-                        confidence_db=estimate.confidence_db,
-                        status="ok",
-                        offset_seconds=estimate.offset_seconds,
-                    )
+                drift = estimate_audio_drift(
+                    media_a.id,
+                    media_b.id,
+                    samples_a,
+                    samples_b,
+                    sample_rate=config.sync.sample_rate,
+                    initial_offset_seconds=estimate.offset_seconds,
+                    sequence_fps=(
+                        config.export.sequence_fps_num / config.export.sequence_fps_den
+                    ),
+                    min_confidence_db=config.sync.min_confidence_db,
                 )
+                drift_report = drift.to_dict()
+                if drift.status in ("drift_detected", "review_required"):
+                    pair_status = "review_required"
+                else:
+                    accepted_edges.append(
+                        SyncEdge(
+                            media_a=media_a.id,
+                            media_b=media_b.id,
+                            offset_frames=estimate.offset_frames,
+                            confidence_db=estimate.confidence_db,
+                            status="ok",
+                            offset_seconds=estimate.offset_seconds,
+                        )
+                    )
             pair_reports.append(
                 {
                     "media_a": media_a.id,
@@ -191,7 +212,8 @@ def run_audio_sync(
                     "confidence_db": estimate.confidence_db,
                     "method": estimate.method,
                     "status": pair_status,
-                    "needs_manual_review": estimate.needs_manual_review,
+                    "needs_manual_review": pair_status != "ok",
+                    "drift": drift_report,
                 }
             )
         except MediaError as exc:
@@ -208,6 +230,33 @@ def run_audio_sync(
             )
 
     reference_media_id = ordered_media[0].id
+    drift_blockers = [
+        pair for pair in pair_reports
+        if isinstance(pair.get("drift"), dict)
+        and pair["drift"].get("status") in ("drift_detected", "review_required")
+    ]
+    if drift_blockers:
+        report = {
+            "schema": "studio-ai-multicam-sync/2",
+            "status": "review_required",
+            "reason": (
+                "Variable audio-clock drift or an unreliable local drift window was detected; "
+                "constant-offset timeline placement is unsafe."
+            ),
+            "reference_media_id": reference_media_id,
+            "camera_count": len(camera_names),
+            "file_count": len(media_files),
+            "pairs": pair_reports,
+            "files": [],
+            "excluded_files": excluded_files,
+            "source_policy": "read_only",
+            "extraction_method": "pinned_ffmpeg_pcm_wav",
+            "timeline_plan_generated": False,
+            "timeline_alignment_applied": False,
+        }
+        writer.write_json("sync_report.json", report)
+        return report
+
     try:
         anchors = resolve_sync_anchors(
             [media.id for media in ordered_media],
