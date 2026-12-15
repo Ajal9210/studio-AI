@@ -139,10 +139,11 @@ The CEP host import call only reports that Premiere accepted the import request.
 | RT-12 | Result acknowledgement retry | Retry reports the stored result without repeating the Premiere import call | Duplicate import after acknowledgement retry |
 | RT-13 | Premiere reopen | Disposable project reopens, expected sequence/tracks remain, and no staged media is offline | Missing media, corrupt project or unexplained sequence changes |
 | RT-14 | Integrity closeout | Original and staged SHA-256 values still match manifest; original project hash unchanged | Any original/source hash changes |
+| RT-15 | Variable audio-clock drift | Use a long, independently characterized recording pair; report local offsets/ppm and block timeline generation when drift is detected or evidence is insufficient | Known drift is flattened into a constant offset, or no review gate is raised |
 
 ### Explicit limitation
 
-Variable audio drift within a single recording is not implemented yet. Current synchronization resolves a constant per-file offset with sub-frame precision. RT-03 through RT-08 must not be interpreted as proof of drift correction. A drifted recording must be marked unsupported/review-required until a dedicated drift-segment implementation and tests exist.
+Windowed audio-clock drift detection is implemented in the synchronization runner and is covered by synthetic stable-clock, variable-clock and review-gate tests. It reports local offsets and drift ppm but does not correct or time-warp media. Detected drift, unreliable local windows, or insufficient drift evidence blocks timeline-plan generation and requires review. RT-15 validates the detection and fail-closed behavior on the Windows test workstation; it does not validate automatic correction.
 
 ## 5. Run order
 
@@ -162,7 +163,7 @@ Variable audio drift within a single recording is not implemented yet. Current s
 
 Real-test preparation is not a test result. Studio AI 1.1.0 remains unreleased until:
 - The complete synthetic CI workflow passes with visible logs.
-- RT-01 through RT-14 have evidence and no unresolved P0 failure.
+- RT-01 through RT-15 have evidence and no unresolved P0 failure.
 - Variable drift is either implemented and tested or explicitly excluded from the supported feature claims.
 - A Windows build/installer is created and validated.
 - The PR is reviewed and intentionally approved for merge. No automatic merge or release is permitted.
