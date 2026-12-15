@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import numpy as np
 
 from wedding_editor.analysis import sync_runner
-from wedding_editor.core.config import AppConfig
+from wedding_editor.core.config import AppConfig, SyncConfig
 from wedding_editor.core.policy import build_policy
 from wedding_editor.core.safe_io import SafeWriter
 
@@ -58,6 +58,7 @@ def test_run_audio_sync_indexes_every_file_and_writes_absolute_placements(
         original_hashes[path] = path.read_bytes()
 
     policy = build_policy(sources=(source,), output_root=output)
+    config = AppConfig(sync=SyncConfig(drift_window_s=10.0, drift_step_s=5.0))
     writer = SafeWriter(output / "sync-run")
     writer.ensure_root(fresh=True)
 
@@ -107,11 +108,13 @@ def test_run_audio_sync_indexes_every_file_and_writes_absolute_placements(
                 "reason": None,
             }
 
-    monkeypatch.setattr(
-        sync_runner,
-        "estimate_audio_drift",
-        lambda *_args, **_kwargs: FakeStableDrift(),
-    )
+    drift_calls: list[dict[str, object]] = []
+
+    def fake_stable_drift(*_args, **kwargs):
+        drift_calls.append(kwargs)
+        return FakeStableDrift()
+
+    monkeypatch.setattr(sync_runner, "estimate_audio_drift", fake_stable_drift)
     monkeypatch.setattr(sync_runner, "SourceReader", FakeReader)
     monkeypatch.setattr(sync_runner, "load_pinned_tools", lambda _path: FakePinnedTools())
     monkeypatch.setattr(sync_runner, "run_tool", fake_run_tool)
@@ -125,7 +128,7 @@ def test_run_audio_sync_indexes_every_file_and_writes_absolute_placements(
     report = sync_runner.run_audio_sync(
         records,
         source_root=source,
-        config=AppConfig(),
+        config=config,
         policy=policy,
         writer=writer,
     )
@@ -141,6 +144,9 @@ def test_run_audio_sync_indexes_every_file_and_writes_absolute_placements(
     saved = json.loads((writer.root / "sync_report.json").read_text(encoding="utf-8"))
     assert saved["schema"] == "studio-ai-multicam-sync/2"
     assert report["pairs"][0]["drift"]["status"] == "stable"
+    assert drift_calls
+    assert all(call["window_seconds"] == 10.0 for call in drift_calls)
+    assert all(call["step_seconds"] == 5.0 for call in drift_calls)
     assert {path: path.read_bytes() for path in original_hashes} == original_hashes
 
     drift_writer = SafeWriter(output / "sync-drift-run")
@@ -161,7 +167,7 @@ def test_run_audio_sync_indexes_every_file_and_writes_absolute_placements(
     drift_report = sync_runner.run_audio_sync(
         records,
         source_root=source,
-        config=AppConfig(),
+        config=config,
         policy=policy,
         writer=drift_writer,
     )
@@ -195,7 +201,7 @@ def test_run_audio_sync_indexes_every_file_and_writes_absolute_placements(
     short_report = sync_runner.run_audio_sync(
         records,
         source_root=source,
-        config=AppConfig(),
+        config=config,
         policy=policy,
         writer=short_writer,
     )
