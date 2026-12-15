@@ -5,13 +5,12 @@
 The profile-driven local pipeline is exposed through:
 
 - Python API: `wedding_editor.orchestration.run_profile_job`
-- CLI: `studio-ai core-run --index <media_index.json> --profile <profile_id>`
+- CLI: `studio-ai core-run --index <media_index.json> --profile <profile_id>`; resume with `--resume-checkpoint <checkpoint.json>`
 - Desktop GUI: `AI Core: Sinxron multicamera timeline` button; it runs the same facade in a
   background worker and exposes the AI cut and synchronized source XML through separate
   Premiere handoff buttons.
 
-The CLI creates a new output directory, stores a job checkpoint and AI Core report,
-and reports stage progress. It never edits SOURCE media or an existing Premiere
+The CLI creates a new output directory, stores a no-clobber checkpoint snapshot at each stage boundary and an AI Core report, and reports stage progress. A cancelled/interrupted job can resume from a checkpoint in the same output folder after identity and source checks. It never edits SOURCE media or an existing Premiere
 project. It stops at `ready_for_review`.
 
 ## Registered deterministic adapters
@@ -40,8 +39,6 @@ complete:
 - Automatic queuing of the AI Core XML artifact into the Premiere Bridge. The existing bridge still requires an explicit user-confirmed import action.
 - Semantic, story-aware camera-angle selection and generative editing. Current AI cut chooses
   among overlapping shots using deterministic visual-quality scores; it is not semantic AI.
-- Recovery/resume from a persisted checkpoint (checkpoint writing exists; resume
-  execution and idempotent replay still require implementation and tests).
 - End-to-end Windows/Premiere validation on the target editing PC.
 
 The existing `studio-ai auto` workflow remains available separately. In AI Core,
@@ -85,6 +82,8 @@ explicit import confirmation for each sequence. Human review remains mandatory.
   visual quality scores outside `[0, 1]` are rejected instead of silently ranked.
 - Added GUI tests for AI Core approval, background worker result handling, and XML
   handoff reporting in `tests/unit/test_gui_window.py`.
+- Added checkpoint recovery tests for completed-stage skipping, source-manifest mismatch rejection, warning-stage checkpoint safety and restoration of indexed media artifacts.
+- AI Core now rechecks indexed source existence, containment, and available size/mtime/SHA-256 metadata before a new run and before checkpoint recovery.
 - Added a split-recording regression test that verifies two independently synced
   reference-camera files provide continuous linked audio across adjacent AI video cuts.
 - CLI and desktop AI Core reports now expose camera-switch count, original-audio inclusion,
@@ -97,8 +96,7 @@ explicit import confirmation for each sequence. Human review remains mandatory.
   asserts the audio track and clip in the generated Premiere XML.
 - Existing `tests/unit/test_automation_multicam.py` already covers the underlying
   multicamera placement builder and V3 Premiere XML exporter.
-- GitHub Actions has repeatedly terminated jobs before any workflow step started;
-  GitHub reported runner ID 0 and empty step lists. Logs were unavailable.
+- GitHub Actions runs #372, #375, #384 and #432 repeatedly terminated jobs before any workflow step started; GitHub reported runner ID 0 and empty step lists. Logs were unavailable, including after retries.
 - Therefore Python tests, Ruff, mypy and Windows/Premiere parsing remain unverified.
   This is not evidence of a code failure, and it is not evidence of a passing build.
 
