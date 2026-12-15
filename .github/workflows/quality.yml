@@ -71,6 +71,9 @@ jobs:
             pyproject.toml
             uv.lock
 
+      - name: Verify lockfile matches project metadata
+        run: uv lock --check
+
       - name: Install locked dependencies
         run: uv sync --frozen --all-groups
 
