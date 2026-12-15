@@ -123,6 +123,38 @@ def test_run_audio_sync_indexes_every_file_and_writes_absolute_placements(
     assert len({item["track"] for item in report["files"]}) == 3
     saved = json.loads((writer.root / "sync_report.json").read_text(encoding="utf-8"))
     assert saved["schema"] == "studio-ai-multicam-sync/2"
+    assert report["pairs"][0]["drift"]["status"] == "insufficient_data"
+    assert {path: path.read_bytes() for path in original_hashes} == original_hashes
+
+    drift_writer = SafeWriter(output / "sync-drift-run")
+    drift_writer.ensure_root(fresh=True)
+
+    class FakeDrift:
+        status = "drift_detected"
+
+        def to_dict(self):
+            return {
+                "status": "drift_detected",
+                "drift_ppm": 240.0,
+                "reason": "synthetic variable clock drift",
+                "windows": [],
+            }
+
+    monkeypatch.setattr(sync_runner, "estimate_audio_drift", lambda *_args, **_kwargs: FakeDrift())
+    drift_report = sync_runner.run_audio_sync(
+        records,
+        source_root=source,
+        config=AppConfig(),
+        policy=policy,
+        writer=drift_writer,
+    )
+    assert drift_report["status"] == "review_required"
+    assert drift_report["timeline_plan_generated"] is False
+    assert drift_report["timeline_alignment_applied"] is False
+    assert any(
+        pair["drift"]["status"] == "drift_detected"
+        for pair in drift_report["pairs"]
+    )
     assert {path: path.read_bytes() for path in original_hashes} == original_hashes
 
 def test_run_audio_sync_blocks_export_when_any_video_has_no_audio(
