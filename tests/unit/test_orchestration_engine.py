@@ -147,6 +147,7 @@ def test_optional_module_failure_is_warning_and_pipeline_continues(tmp_path: Pat
 
     assert result.state is JobState.READY_FOR_REVIEW
     assert result.stage_results[1].status is StageStatus.WARNING
+    assert "scene_detection" in result.checkpoint.completed_stage_ids
     assert "optional unavailable" in result.stage_results[1].warnings[0]
 
 
