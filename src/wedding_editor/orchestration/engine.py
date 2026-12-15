@@ -101,6 +101,7 @@ def run_job(
     checkpoint_callback: CheckpointCallback,
     progress_callback: ProgressCallback | None = None,
     cancellation_requested: Callable[[], bool] | None = None,
+    resume_from: JobCheckpoint | None = None,
 ) -> JobExecutionResult:
     """Execute the selected profile's dependency graph without writing to SOURCE.
 
@@ -128,8 +129,34 @@ def run_job(
         raise JobExecutionError(str(exc)) from exc
 
     now = datetime.now(UTC)
-    results: list[StageResult] = []
-    state = JobState.CREATED
+    completed_ids: set[str] = set()
+    if resume_from is not None:
+        if resume_from.job_id != request.job_id:
+            raise JobExecutionError("Checkpoint job_id does not match the requested job.")
+        if resume_from.profile_id != request.profile_id:
+            raise JobExecutionError("Checkpoint profile_id does not match the requested profile.")
+        if resume_from.source_manifest_digest != source_manifest_digest:
+            raise JobExecutionError("Checkpoint source manifest digest has changed.")
+        if resume_from.protection_policy_id != policy.policy_id:
+            raise JobExecutionError("Checkpoint protection policy does not match.")
+        if resume_from.job_state in {JobState.READY_FOR_REVIEW, JobState.COMPLETED}:
+            raise JobExecutionError("Checkpoint is already complete; no resume is required.")
+        requested_ids = {spec.module_id for spec in ordered}
+        result_ids = {result.module_id for result in resume_from.stage_results}
+        completed_ids = set(resume_from.completed_stage_ids)
+        if not completed_ids.issubset(requested_ids) or not result_ids.issubset(requested_ids):
+            raise JobExecutionError("Checkpoint contains modules outside the selected job plan.")
+        results = [
+            result
+            for result in resume_from.stage_results
+            if result.module_id in completed_ids
+        ]
+        now = resume_from.created_at
+        state = JobState.RECOVERING
+    else:
+        results = []
+        state = JobState.CREATED
+
     context = JobExecutionContext(
         request=request,
         policy=policy,
@@ -144,13 +171,20 @@ def run_job(
         assert_transition(state, target)
         state = target
 
-    move(JobState.PREFLIGHT)
-    checkpoint_callback(
-        _checkpoint(request, state, results, source_manifest_digest, policy.policy_id, now)
-    )
-    move(JobState.INGESTING)
+    if resume_from is None:
+        move(JobState.PREFLIGHT)
+        checkpoint_callback(
+            _checkpoint(request, state, results, source_manifest_digest, policy.policy_id, now)
+        )
+        move(JobState.INGESTING)
+    else:
+        checkpoint_callback(
+            _checkpoint(request, state, results, source_manifest_digest, policy.policy_id, now)
+        )
 
     for index, spec in enumerate(ordered, start=1):
+        if spec.module_id in completed_ids:
+            continue
         if context.cancellation_requested():
             move(JobState.CANCELLED)
             break
@@ -201,6 +235,8 @@ def run_job(
             return JobExecutionResult(request.job_id, state, tuple(results), checkpoint)
 
     if state not in {JobState.CANCELLED, JobState.FAILED}:
+        if state is JobState.RECOVERING:
+            move(JobState.READY_FOR_REVIEW)
         if state is JobState.INGESTING:
             move(JobState.ANALYZING)
         if state in {JobState.ANALYZING, JobState.SYNCHRONIZING}:
