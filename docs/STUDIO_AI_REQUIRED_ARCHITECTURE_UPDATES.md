@@ -180,5 +180,5 @@ No software was installed, no registry setting was changed, Premiere was not lau
 - Added windowed audio-clock drift diagnostics for pairwise multicamera recordings.
 - Drift is measured at multiple points across the shared recording interval and summarized as ppm plus per-window offset/confidence.
 - Variable drift or unreliable local measurements block constant-offset timeline-plan generation and require manual review.
-- Short overlaps are reported as `insufficient_data`, not as a stable clock.
+- Short overlaps are reported as `insufficient_data` and block timeline-plan generation, not as a stable clock.
 - Automatic drift correction/time-warp and variable-speed Premiere serialization remain unimplemented release gates.
