@@ -10,8 +10,8 @@ from wedding_editor.core.config import AppConfig
 from wedding_editor.core.policy import ProtectionPolicy
 from wedding_editor.core.safe_io import SafeWriter
 
-from .adapters import create_default_registry
-from .contracts import JobRequest
+from .adapters import create_default_registry, restore_default_artifacts
+from .contracts import JobCheckpoint, JobRequest
 from .engine import (
     CheckpointCallback,
     JobExecutionResult,
@@ -30,6 +30,7 @@ def run_profile_job(
     checkpoint_callback: CheckpointCallback,
     progress_callback: ProgressCallback | None = None,
     cancellation_requested: Any | None = None,
+    resume_from: JobCheckpoint | None = None,
 ) -> JobExecutionResult:
     """Run the implemented profile pipeline through AI Core.
 
@@ -41,6 +42,17 @@ def run_profile_job(
     index_file = index_path.resolve(strict=True)
     digest = hashlib.sha256(index_file.read_bytes()).hexdigest()
     registry = create_default_registry(config=config, index_path=index_file)
+    initial_artifacts = (
+        restore_default_artifacts(
+            request=request,
+            checkpoint=resume_from,
+            index_path=index_file,
+            policy=policy,
+            writer=writer,
+        )
+        if resume_from is not None
+        else None
+    )
     selected = (
         "media_inventory",
         "scene_detection",
@@ -61,4 +73,6 @@ def run_profile_job(
         checkpoint_callback=checkpoint_callback,
         progress_callback=progress_callback,
         cancellation_requested=cancellation_requested,
+        resume_from=resume_from,
+        initial_artifacts=initial_artifacts,
     )
