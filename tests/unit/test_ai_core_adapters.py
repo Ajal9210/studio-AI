@@ -71,8 +71,9 @@ def test_profile_catalog_is_resolved_before_job_execution() -> None:
 def test_restore_default_artifacts_rebuilds_media_inventory(tmp_path: Path) -> None:
     source = tmp_path / "source"
     output = tmp_path / "output"
-    source.mkdir()
+    (source / "CAM_A").mkdir(parents=True)
     output.mkdir()
+    (source / "CAM_A" / "clip.mp4").write_bytes(b"synthetic-source")
     index_path = output / "index.json"
     index_path.write_text(
         json.dumps(
