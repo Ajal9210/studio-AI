@@ -89,3 +89,8 @@ Run static checks:
 - configs/creative_profiles.yaml: editable creative profiles.
 - tests/: virtual unit and integration tests.
 - docs/: architecture and security contracts.
+
+
+### Multicamera drift safety
+
+Windowed audio-clock drift diagnostics are now part of the per-file synchronization runner. A detected variable offset or an unreliable local drift window blocks constant-offset timeline-plan generation and requires review. The estimator does not time-stretch media; automatic drift correction and variable-speed Premiere representation remain release gates.
