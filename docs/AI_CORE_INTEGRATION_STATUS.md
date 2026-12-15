@@ -101,3 +101,8 @@ explicit import confirmation for each sequence. Human review remains mandatory.
   GitHub reported runner ID 0 and empty step lists. Logs were unavailable.
 - Therefore Python tests, Ruff, mypy and Windows/Premiere parsing remain unverified.
   This is not evidence of a code failure, and it is not evidence of a passing build.
+
+
+## Multicamera drift update
+
+Windowed audio-clock drift diagnostics are integrated into the per-file synchronization runner. Pairwise recordings are sampled across their common time interval; a detected variable offset or unreliable local window blocks timeline-plan generation and returns `review_required`. Short overlaps are explicitly reported as `insufficient_data`, not falsely labelled stable. This is detection only: automatic drift correction/time-warp and a variable-speed Premiere representation remain unimplemented and must not be claimed as complete.
