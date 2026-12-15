@@ -106,3 +106,13 @@ explicit import confirmation for each sequence. Human review remains mandatory.
 ## Multicamera drift update
 
 Windowed audio-clock drift diagnostics are integrated into the per-file synchronization runner. Pairwise recordings are sampled across their common time interval; a detected variable offset or unreliable local window blocks timeline-plan generation and returns `review_required`. Short overlaps are explicitly reported as `insufficient_data` and block timeline-plan generation, not falsely labelled stable. This is detection only: automatic drift correction/time-warp and a variable-speed Premiere representation remain unimplemented and must not be claimed as complete.
+
+
+## Checkpoint recovery
+
+- Each stage boundary publishes a unique, no-clobber checkpoint snapshot through SafeWriter.
+- The checkpoint stores job/profile identity, original options, completed stage IDs, stage outcomes, media-index SHA-256 and protection-policy ID.
+- `studio-ai core-run --resume-checkpoint <checkpoint.json>` resumes the same job in its existing OUTPUT folder.
+- Recovery validates the same index digest and protection policy, verifies indexed SOURCE paths and any available size/mtime/SHA-256 baselines, then reconstructs completed in-memory artifacts from the job's existing output files.
+- Completed, skipped and warning stages are treated as already executed and are not rerun. Failed/incomplete stages may be retried, but SafeWriter rejects collisions with partial prior outputs rather than overwriting them.
+- Resume tests cover completed-stage skipping, manifest mismatch rejection and restoration of indexed media artifacts. Full Windows/CI execution remains a release gate.
