@@ -246,8 +246,8 @@ def run_audio_sync(
             "schema": "studio-ai-multicam-sync/2",
             "status": "review_required",
             "reason": (
-                "Variable audio-clock drift was detected, or there was insufficient reliable evidence; "
-                "constant-offset timeline placement is unsafe."
+                "Variable audio-clock drift was detected, or reliable evidence was "
+                "insufficient; constant-offset timeline placement is unsafe."
             ),
             "reference_media_id": reference_media_id,
             "camera_count": len(camera_names),
