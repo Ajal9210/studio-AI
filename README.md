@@ -94,3 +94,13 @@ Run static checks:
 ### Multicamera drift safety
 
 Windowed audio-clock drift diagnostics are now part of the per-file synchronization runner. A detected variable offset, unreliable local drift window, or insufficient drift evidence blocks constant-offset timeline-plan generation and requires review. The estimator does not time-stretch media; automatic drift correction and variable-speed Premiere representation remain release gates.
+
+
+### AI Core checkpoint recovery
+
+```powershell
+studio-ai core-run --index "E:\StudioAI_RealTest\Job01\output\media_index.json"
+studio-ai core-run --index "E:\StudioAI_RealTest\Job01\output\media_index.json" --resume-checkpoint "E:\StudioAI_Output\ai-core-<job>\checkpoint-0004-<timestamp>-cancelled.json"
+```
+
+Every completed AI Core stage writes a separate, immutable checkpoint snapshot inside that job's output folder. Recovery validates the job ID, profile, original media-index SHA-256 and protection-policy ID, then rebuilds completed stage artifacts from the existing output files. Completed stages are skipped. Existing files are never overwritten; if a required recovery artifact is missing or a partial output blocks safe continuation, the run stops for review. Use the same media index and the checkpoint from the same job folder.
