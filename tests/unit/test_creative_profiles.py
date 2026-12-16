@@ -131,6 +131,18 @@ def test_all_eight_profiles_resolve_to_concrete_v3_track_templates() -> None:
         assert template.transition_frames == profile.transition_frames
 
 
+def test_motion_design_profile_has_title_and_layered_video_tracks() -> None:
+    profile = load_profile_catalog().get("motion_design")
+    template = build_timeline_template(profile)
+
+    assert profile.project_type == "motion_design"
+    assert profile.fps_num == 30
+    assert profile.aspect_ratio == "16:9"
+    assert any(track.role == "TITLE" for track in template.tracks)
+    assert any(track.role == "OVERLAY" for track in template.tracks)
+    assert any(track.role == "MUSIC" for track in template.tracks)
+
+
 def test_wedding_profile_resolves_warm_color_and_original_audio_tracks() -> None:
     profile = load_profile_catalog().get("wedding_cinematic")
     template = build_timeline_template(profile)
