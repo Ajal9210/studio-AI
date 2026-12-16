@@ -40,7 +40,7 @@ The orchestration package is still a foundation, not a complete end-to-end AI Co
 
 ## Profile discrepancy
 
-The current canonical profile catalogue has seven legacy profile IDs. The roadmap explicitly says to preserve those IDs and add Motion Design as the eighth profile only with migration and compatibility tests. The secondary README's claim that all eight profiles are already implemented is not evidence of implementation.
+The canonical catalogue had seven legacy profile IDs on the reviewed main commit. This branch adds `motion_design` as the eighth profile without renaming or changing any legacy ID, and extends catalogue/template tests. The secondary README's claim that all eight profiles were already implemented was not evidence of implementation.
 
 ## Security action required
 
@@ -48,6 +48,6 @@ The secondary repository contains a tracked `.env.txt`. Treat all values in it a
 
 ## Scope and verification
 
-This audit was read-only against both repositories. No source files, media, Premiere projects, secrets, or release binaries were copied. No installer was run and no test suite was claimed as passed.
+Repository inspection itself was read-only. The only repository changes are additive commits on this integration branch. No source files were copied from the secondary repository; no media, Premiere projects, secrets, or release binaries were copied. No installer was run and no full test suite is claimed as passed.
 
 The next implementation work belongs in the canonical repository: complete the Phase 1 orchestrator additively, preserve the existing pipeline, add synthetic tests for cancellation/required-vs-optional failures/checkpointing/source-integrity, then open a reviewable PR. Do not claim the phase complete until those tests and acceptance checks pass.
