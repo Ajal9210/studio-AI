@@ -12,7 +12,7 @@ from wedding_editor.core.creative_profiles import (
 )
 
 
-def test_catalog_contains_all_seven_product_directions() -> None:
+def test_catalog_contains_all_eight_product_directions() -> None:
     catalog = load_profile_catalog()
     assert {profile.project_type for profile in catalog.profiles.values()} == {
         "wedding",
@@ -21,6 +21,7 @@ def test_catalog_contains_all_seven_product_directions() -> None:
         "product",
         "social",
         "automotive",
+        "motion_design",
         "custom",
     }
     assert catalog.get(catalog.default_profile).project_type == "wedding"
@@ -35,6 +36,7 @@ def test_profile_defaults_are_valid_for_each_project_type() -> None:
         "product",
         "social",
         "automotive",
+        "motion_design",
         "custom",
     ):
         profile = catalog.default_for(project_type)
@@ -101,7 +103,7 @@ profiles:
         load_profile_catalog(path)
 
 
-def test_all_seven_profiles_resolve_to_concrete_v3_track_templates() -> None:
+def test_all_eight_profiles_resolve_to_concrete_v3_track_templates() -> None:
     catalog = load_profile_catalog()
     for profile in catalog.profiles.values():
         template = build_timeline_template(profile)
@@ -127,6 +129,18 @@ def test_all_seven_profiles_resolve_to_concrete_v3_track_templates() -> None:
         assert template.quality_thresholds == profile.quality_thresholds
         assert template.transition == profile.transition
         assert template.transition_frames == profile.transition_frames
+
+
+def test_motion_design_profile_has_title_and_layered_video_tracks() -> None:
+    profile = load_profile_catalog().get("motion_design")
+    template = build_timeline_template(profile)
+
+    assert profile.project_type == "motion_design"
+    assert profile.fps_num == 30
+    assert profile.aspect_ratio == "16:9"
+    assert any(track.role == "TITLE" for track in template.tracks)
+    assert any(track.role == "OVERLAY" for track in template.tracks)
+    assert any(track.role == "MUSIC" for track in template.tracks)
 
 
 def test_wedding_profile_resolves_warm_color_and_original_audio_tracks() -> None:
