@@ -207,6 +207,8 @@ class DesktopCloudWorker:
         supported_profiles: list[str] | None = None,
         stop_event: threading.Event | None = None,
         wait: Callable[[float], bool] | None = None,
+        authorization_check: Callable[[], bool] | None = None,
+        authorization_interval: float = 60.0,
     ) -> None:
         if not re.fullmatch(r"[A-Za-z0-9._:-]{8,128}", device_id):
             raise ValueError("Invalid device identifier.")
@@ -214,6 +216,8 @@ class DesktopCloudWorker:
             raise ValueError("poll_interval must be between 1 and 300 seconds.")
         if not poll_interval <= max_backoff <= 900.0:
             raise ValueError("max_backoff must be between poll_interval and 900 seconds.")
+        if not 1.0 <= authorization_interval <= 3600.0:
+            raise ValueError("authorization_interval must be between 1 and 3600 seconds.")
         unknown = set(handlers) - SUPPORTED_TASK_TYPES
         if unknown:
             raise ValueError("Handler registry contains unsupported task types.")
@@ -238,6 +242,9 @@ class DesktopCloudWorker:
         self._max_backoff = max_backoff
         self._stop_event = stop_event or threading.Event()
         self._wait = wait or self._stop_event.wait
+        self._authorization_check = authorization_check
+        self._authorization_interval = authorization_interval
+        self._last_authorization_check: float | None = None
 
     @property
     def enabled(self) -> bool:
@@ -252,6 +259,24 @@ class DesktopCloudWorker:
             return WorkerCycleResult("stopped")
         if not self._handlers:
             return WorkerCycleResult("disabled")
+
+        if self._authorization_check is not None:
+            now = time.monotonic()
+            due = (
+                self._last_authorization_check is None
+                or now - self._last_authorization_check >= self._authorization_interval
+            )
+            if due:
+                self._last_authorization_check = now
+                try:
+                    authorized = self._authorization_check() is True
+                except Exception:
+                    authorized = False
+                if not authorized:
+                    # Stop before claiming another task when either Cloud or local
+                    # device entitlement has expired or can no longer be verified.
+                    self._stop_event.set()
+                    return WorkerCycleResult("stopped")
 
         supported = sorted(self._handlers)
         try:

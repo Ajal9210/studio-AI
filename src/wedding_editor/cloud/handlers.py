@@ -128,6 +128,8 @@ def build_cloud_task_handlers() -> dict[str, TaskHandler]:
 def build_default_cloud_worker(
     connector: WorkerConnector,
     device_id: str,
+    *,
+    authorization_check: Any | None = None,
 ) -> DesktopCloudWorker:
     """Create the production worker with its tested handler/profile allowlist."""
     return DesktopCloudWorker(
@@ -135,4 +137,5 @@ def build_default_cloud_worker(
         device_id,
         handlers=build_cloud_task_handlers(),
         supported_profiles=list(SUPPORTED_CLOUD_PROFILES),
+        authorization_check=authorization_check,
     )

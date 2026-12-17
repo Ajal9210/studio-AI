@@ -35,6 +35,7 @@ def test_gui_worker_factory_registers_only_supported_wedding_tasks(monkeypatch) 
     connector = _IdleConnector()
     window = object.__new__(gui.WeddingEditorWindow)
     window.cloud_session_store = _SessionStore()
+    window._cloud_worker_license_active = lambda: True
     monkeypatch.setattr(gui, "CloudConnector", lambda _config: connector)
 
     worker = window._build_cloud_worker()

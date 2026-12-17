@@ -384,3 +384,50 @@ def test_run_forever_retries_unexpected_cycle_errors_with_bounded_backoff():
 
     assert attempts == 4
     assert delays == [1.0, 2.0, 4.0]
+
+
+def test_worker_rechecks_entitlement_before_first_cloud_claim():
+    connector = FakeConnector(task())
+    checks: list[bool] = []
+
+    def denied() -> bool:
+        checks.append(True)
+        return False
+
+    instance = worker(connector, authorization_check=denied)
+
+    assert instance.run_once().status == "stopped"
+    assert checks == [True]
+    assert connector.claimed_types is None
+    assert connector.completed == []
+
+
+def test_worker_stops_when_periodic_entitlement_recheck_fails():
+    connector = FakeConnector(task())
+    decisions = iter((True, False))
+    instance = worker(
+        connector,
+        authorization_check=lambda: next(decisions),
+        authorization_interval=1.0,
+    )
+
+    assert instance.run_once().status == "completed"
+    assert connector.completed
+    instance._last_authorization_check = -1.0
+
+    assert instance.run_once().status == "stopped"
+    assert instance._stop_event.is_set()
+    assert len(connector.completed) == 1
+
+
+def test_worker_fails_closed_when_entitlement_recheck_raises():
+    connector = FakeConnector(task())
+
+    def broken_check() -> bool:
+        raise RuntimeError("private license detail")
+
+    instance = worker(connector, authorization_check=broken_check)
+
+    assert instance.run_once().status == "stopped"
+    assert connector.claimed_types is None
+    assert connector.completed == []

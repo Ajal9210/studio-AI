@@ -870,7 +870,9 @@ class WeddingEditorWindow:
             return None
         try:
             connector = CloudConnector(CloudConfig(base_url, token))
-            return build_default_cloud_worker(connector, device_id)
+            return build_default_cloud_worker(
+                connector, device_id, authorization_check=self._cloud_worker_license_active
+            )
         except (CloudConnectorError, ValueError):
             return None
 
