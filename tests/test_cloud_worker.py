@@ -233,6 +233,9 @@ def test_cancel_request_is_cooperative_and_terminal():
         {"reference": "file:///Users/test-user/synthetic-clip.mp4"},
         {"reference": "file://C:/Users/test-user/synthetic-clip.mp4"},
         {"reference": "FILE:/home/test-user/synthetic-clip.wav"},
+        {"summary": "Diagnostic at C:\\Users\\test-user\\private.mp4"},
+        {"details": "cache=/Users/test-user/private.mov"},
+        {"note": "UNC location \\\\server\\share\\clip.wav"},
     ],
 )
 def test_local_paths_and_media_payloads_never_reach_cloud(bad_result):
