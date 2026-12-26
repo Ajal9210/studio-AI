@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from contextlib import nullcontext
+
 from wedding_editor import gui
 
 
@@ -58,6 +60,9 @@ def test_gui_resumes_saved_cloud_worker_on_a_background_thread() -> None:
     observed: list[tuple[str, bool]] = []
 
     class Lifecycle:
+        def account_operation(self):
+            return nullcontext()
+
         def start(self) -> str:
             current = threading.current_thread()
             observed.append((current.name, current.daemon))
@@ -66,6 +71,7 @@ def test_gui_resumes_saved_cloud_worker_on_a_background_thread() -> None:
 
     window = object.__new__(gui.WeddingEditorWindow)
     window.cloud_worker_lifecycle = Lifecycle()
+    window._cloud_worker_resume_cancelled = threading.Event()
     caller_thread = threading.get_ident()
 
     window._resume_cloud_worker()
@@ -73,6 +79,40 @@ def test_gui_resumes_saved_cloud_worker_on_a_background_thread() -> None:
     assert started.wait(1.0)
     assert observed == [("studio-cloud-worker-resume", True)]
     assert threading.get_ident() == caller_thread
+
+
+
+def test_gui_shutdown_cancels_a_cloud_worker_resume_that_has_not_started() -> None:
+    import threading
+    from contextlib import contextmanager
+
+    entered = threading.Event()
+    finished = threading.Event()
+    starts: list[bool] = []
+
+    class Lifecycle:
+        @contextmanager
+        def account_operation(self):
+            entered.set()
+            try:
+                yield
+            finally:
+                finished.set()
+
+        def start(self) -> str:
+            starts.append(True)
+            return "started"
+
+    window = object.__new__(gui.WeddingEditorWindow)
+    window.cloud_worker_lifecycle = Lifecycle()
+    window._cloud_worker_resume_cancelled = threading.Event()
+    window._cloud_worker_resume_cancelled.set()
+
+    window._resume_cloud_worker()
+
+    assert entered.wait(1.0)
+    assert finished.wait(1.0)
+    assert starts == []
 
 
 def test_diagnostic_flush_requires_the_exact_saved_session_and_consent() -> None:

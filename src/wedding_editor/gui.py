@@ -169,6 +169,7 @@ class WeddingEditorWindow:
         self.auto_thread: threading.Thread | None = None
         self.premiere_bridge: PremiereBridge | None = None
         self.cloud_session_store = CloudSessionStore()
+        self._cloud_worker_resume_cancelled = threading.Event()
         self.cloud_worker_lifecycle = CloudWorkerLifecycle(
             worker_factory=self._build_cloud_worker,
             entitlement_check=self._cloud_worker_license_active,
@@ -877,9 +878,18 @@ class WeddingEditorWindow:
             return None
 
     def _resume_cloud_worker(self) -> None:
-        """Resume a saved Cloud session without blocking the Tk event loop."""
+        """Resume a saved Cloud session unless shutdown won the lifecycle race."""
+
+        def resume() -> None:
+            # Share the account-operation lock with on_close(): either startup
+            # completes before shutdown (and is stopped), or shutdown marks the
+            # resume cancelled before this thread can start a worker.
+            with self.cloud_worker_lifecycle.account_operation():
+                if not self._cloud_worker_resume_cancelled.is_set():
+                    self.cloud_worker_lifecycle.start()
+
         threading.Thread(
-            target=self.cloud_worker_lifecycle.start,
+            target=resume,
             name="studio-cloud-worker-resume",
             daemon=True,
         ).start()
@@ -2236,13 +2246,15 @@ class WeddingEditorWindow:
                 parent=self.root,
             )
             return
-        if not self.cloud_worker_lifecycle.stop():
-            messagebox.showwarning(
-                "Cloud vazifasi davom etmoqda",
-                "Cloud fon vazifasi xavfsiz to'xtamadi. Oyna ochiq qoldirildi.",
-                parent=self.root,
-            )
-            return
+        with self.cloud_worker_lifecycle.account_operation():
+            if not self.cloud_worker_lifecycle.stop():
+                messagebox.showwarning(
+                    "Cloud vazifasi davom etmoqda",
+                    "Cloud fon vazifasi xavfsiz to'xtamadi. Oyna ochiq qoldirildi.",
+                    parent=self.root,
+                )
+                return
+            self._cloud_worker_resume_cancelled.set()
         if self.premiere_bridge is not None:
             self.premiere_bridge.stop()
             self.premiere_bridge = None
